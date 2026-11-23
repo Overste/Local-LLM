@@ -1,0 +1,8 @@
+@use "base/variables" as *;
+
+.news-card {
+    padding: var(--space-md);
+    background: var(--color-surface);
+    border-radius: var(--radius-md);
+    transition: var(--transition-fast);
+}

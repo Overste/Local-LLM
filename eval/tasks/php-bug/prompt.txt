@@ -1,0 +1,1 @@
+getTotal in src/PriceCalculator.php returns a total that is too low. Find the bug and fix it.

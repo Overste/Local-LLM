@@ -1,0 +1,1 @@
+In src/ReportBuilder.php, getRate317 must return 317 * 7, but it returns the wrong value. Fix only that method.

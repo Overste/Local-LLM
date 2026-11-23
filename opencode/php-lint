@@ -1,0 +1,21 @@
+#!/bin/sh
+# Checks the syntax of PHP files without running them. The build agent may call
+# this without asking. "php -l" itself also accepts options such as
+# -d extension=..., which can load and run code.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: php-lint <file.php> [<file.php> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  # A name that starts with "-" would be read as an option.
+  case "$file" in
+    -*) file="./$file" ;;
+  esac
+  # -n ignores php.ini files, which can also load code.
+  php -n -l "$file" || status=1
+done
+exit "$status"

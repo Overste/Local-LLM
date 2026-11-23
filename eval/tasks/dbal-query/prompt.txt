@@ -1,0 +1,1 @@
+Add a method getOrganisationByEdmoCode(string $edmoCode): ?array to src/Repository/OrganisationRepository.php. It returns the uuid, the name and the country name (as country_name) of the organisation whose edmo_code matches, or null when there is none. Get the country name by joining the country table on org.country = c.n_code.

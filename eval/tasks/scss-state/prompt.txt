@@ -1,0 +1,1 @@
+In assets/styles/card.scss, give .news-card a hover state that uses the project's highlight color as background, and use the large spacing as padding from the medium breakpoint up.

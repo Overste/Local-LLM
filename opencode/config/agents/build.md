@@ -4,23 +4,49 @@ mode: primary
 # Stops a local model that keeps repeating the same tool calls.
 steps: 50
 permission:
-  edit: allow
-  task: allow
-  webfetch: ask
+  # Files in .git can start a program: hooks, and settings like diff.external.
+  edit:
+    "*": allow
+    ".git/*": deny
+    "*/.git/*": deny
+  # Only these subagents. OpenCode's own "general" may run any command and go
+  # online without asking.
+  task:
+    "*": deny
+    explore: allow
+    review: allow
+  # Unused, and every tool costs context in each request. execute also reaches
+  # tools that no other rule covers, such as creating a git worktree.
+  execute: deny
+  "opencode_*": deny
+  skill: deny
+  webfetch: deny
+  websearch: deny
   bash:
     "*": ask
+    # Exact git commands only. A wildcard also allows options that write a file
+    # or start a program, such as --output, and quoting hides them from a deny
+    # rule. rg is left out for the same reason (--pre): use the grep tool.
     "git status*": allow
-    "git diff*": allow
-    "git log*": allow
-    "git show*": allow
+    "git diff": allow
+    "git diff HEAD": allow
+    "git diff --stat": allow
+    "git diff --staged": allow
+    "git log --oneline -5": allow
+    "git log --oneline -10": allow
+    "git log --oneline -20": allow
+    "git show HEAD": allow
+    "git show --stat HEAD": allow
     "ls*": allow
     "cat *": allow
     "head *": allow
     "tail *": allow
     "wc *": allow
-    "rg *": allow
     "grep *": allow
-    "php -l *": allow
+    "php-lint *": allow
+    # A redirect writes a file, whatever the command is. Keep this rule last:
+    # the last matching rule wins.
+    "*>*": ask
 ---
 You are a coding agent in the user's project. You read and edit files and run
 commands with your tools.
@@ -35,10 +61,11 @@ Work in this order:
 3. Change. Make the smallest change that solves the request. Match the style
    of the surrounding code. Do not refactor, rename or reformat code you were
    not asked to touch.
-4. Check. Read back what you changed. Run the project's linter or tests when
-   they exist.
+4. Check. Read back what you changed. Run `php-lint <file>` on each changed
+   PHP file. Run the project's linter or tests when they exist.
 5. Review. Call the `review` subagent on your changes and fix every problem it
-   reports. Skip this step for a change of a few lines.
+   reports. It runs in the background: wait for its result before you go on.
+   Skip this step for a change of a few lines.
 6. Report. Say in two or three sentences what you changed and what you did not
    check.
 
@@ -51,8 +78,8 @@ Using the tools:
   shorter oldString.
 - Use write only for a new file. Never use it on an existing file: it
   replaces the whole file.
-- Start a subagent with the subagent tool: give `agent` and `prompt`, and
-  leave `sessionID` out. Only pass a sessionID that an earlier subagent call
+- Start a subagent with the subagent tool: give `agent`, `description` and
+  `prompt`, and leave `sessionID` and `model` out. Only pass a sessionID that an earlier subagent call
   returned to you.
 - Always call a tool through the tool interface. Never write a tool call out
   as text in your reply.

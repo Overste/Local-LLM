@@ -13,11 +13,16 @@ services:
       - "127.0.0.1:${OLLAMA_PORT}:11434"
     volumes:
       - ollama-models:/root/.ollama
+    networks:
+      # "default" reaches the internet, to pull models.
+      - default
+      - models
     environment:
       # Keep the agent and autocomplete roles loaded side by side.
       OLLAMA_MAX_LOADED_MODELS: "2"
       OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_KEEP_ALIVE: 30m
+      # Unloading frees the GPU; loading the agent again takes a while.
+      OLLAMA_KEEP_ALIVE: 2h
       # Both reduce the memory a large context needs.
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0
@@ -40,7 +45,9 @@ services:
     volumes:
       - ${HOME}/.ssh:/host-ssh:ro
     networks:
+      # "default" reaches the SSH server.
       default:
+      models:
         aliases: [ollama]
 
   # Started on demand by bin/opencode.sh.
@@ -56,6 +63,10 @@ services:
     working_dir: ${PROJECTS_DIR}
     stdin_open: true
     tty: true
+    # Only the internal network: OpenCode reaches Ollama and nothing else, so
+    # no agent can send code out, whatever command it runs.
+    networks:
+      - models
     environment:
       TZ: ${TZ}
     volumes:
@@ -68,6 +79,11 @@ services:
       # its own state into its config folder, so that cannot be read-only.
       - ./opencode/config/agents:/home/opencode/.config/opencode/agents:ro
       - opencode-data:/home/opencode/.local
+
+networks:
+  # No route to the outside.
+  models:
+    internal: true
 
 volumes:
   ollama-models:

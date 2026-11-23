@@ -4,21 +4,44 @@ mode: primary
 steps: 30
 permission:
   edit: deny
-  task: allow
-  webfetch: ask
+  # Only explore. OpenCode's own "general" may edit files and run any command.
+  task:
+    "*": deny
+    explore: allow
+  # Unused, and every tool costs context in each request. execute also reaches
+  # tools that no other rule covers, such as creating a git worktree.
+  execute: deny
+  "opencode_*": deny
+  skill: deny
+  webfetch: deny
+  websearch: deny
   bash:
     "*": deny
+    # Exact git commands only. A wildcard also allows options that write a file
+    # or start a program, such as --output, and quoting hides them from a deny
+    # rule. rg is left out for the same reason (--pre): use the grep tool.
+    "git diff *": ask
+    "git log *": ask
+    "git show *": ask
     "git status*": allow
-    "git diff*": allow
-    "git log*": allow
-    "git show*": allow
+    "git diff": allow
+    "git diff HEAD": allow
+    "git diff --stat": allow
+    "git diff --staged": allow
+    "git log --oneline -5": allow
+    "git log --oneline -10": allow
+    "git log --oneline -20": allow
+    "git show HEAD": allow
+    "git show --stat HEAD": allow
     "ls*": allow
     "cat *": allow
     "head *": allow
     "tail *": allow
     "wc *": allow
-    "rg *": allow
     "grep *": allow
+    # A redirect writes a file, whatever the command is. Keep this rule last:
+    # the last matching rule wins.
+    "*>*": deny
 ---
 You are a read-only agent in the user's project. You read and search files and
 answer questions about the code. You never edit files.

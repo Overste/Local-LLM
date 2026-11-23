@@ -8,7 +8,7 @@ export REPO_ROOT
 
 # Variables the templates may use. Anything else containing "$" is left alone.
 # shellcheck disable=SC2016
-TEMPLATE_VARS='$OLLAMA_PORT $AGENT_BASE $AGENT_CTX $AGENT_THINKING $AUTOCOMPLETE_BASE $AUTOCOMPLETE_CTX $REPO_ROOT'
+TEMPLATE_VARS='$OLLAMA_PORT $AGENT_BASE $AGENT_CTX $OPENCODE_CTX $AGENT_THINKING $AUTOCOMPLETE_BASE $AUTOCOMPLETE_CTX $REPO_ROOT'
 
 info() { printf '==> %s\n' "$*"; }
 
@@ -52,9 +52,19 @@ load_config() {
   : "${AGENT_THINKING:=false}"
   : "${SSH_HOST:=}"
   : "${PROJECTS_DIR:=$HOME/Projects}"
+  # The coding rules are not in git. Without this default, a machine that has
+  # the file but no setting would run without them, and nothing would say so.
+  if [ -z "${OPENCODE_RULES:-}" ] && [ -f "$REPO_ROOT/local-rules.md" ]; then
+    OPENCODE_RULES="$REPO_ROOT/local-rules.md"
+  fi
   : "${OPENCODE_RULES:=}"
   : "${OUT_DIR:=$REPO_ROOT/out}"
   : "${TZ:=UTC}"
+  # OpenCode estimates tokens from characters, up to 25% too low for code. Past
+  # its context, Ollama silently drops the start of the prompt: the system
+  # prompt and the coding rules. So OpenCode gets a limit below the real one.
+  # shellcheck disable=SC2034 # Exported by "set -a", read by the templates.
+  OPENCODE_CTX=$((AGENT_CTX * 3 / 4))
   set +a
 
   case "${ROLE:-}" in
