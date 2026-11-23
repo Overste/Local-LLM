@@ -1,0 +1,1 @@
+Add an exported function formatDuration to src/duration.ts. It takes a number of seconds and returns minutes and seconds as m:ss, so 125 becomes 2:05. For a negative number it throws an Error whose message includes that number.

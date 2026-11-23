@@ -1,4 +1,6 @@
-FROM node:22-bookworm-slim
+# Trixie has PHP 8.4, which also parses code for 8.2 and 8.3. Bookworm stops at
+# 8.2 and would reject valid 8.3 syntax.
+FROM node:22-trixie-slim
 
 ARG OPENCODE_VERSION
 
@@ -8,10 +10,14 @@ RUN apt-get update \
         curl \
         ripgrep \
         fd-find \
+        php-cli \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}"
+
+COPY php-lint /usr/local/bin/php-lint
+RUN chmod 755 /usr/local/bin/php-lint
 
 # The container may run as any uid (see CONTAINER_USER in bin/lib.sh), so its
 # home is writable by all.

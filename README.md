@@ -54,7 +54,7 @@ On the server, `bin/up.sh` builds two Ollama models from the templates in
 
 | Role | Used for | Default model | Context |
 |---|---|---|---|
-| `agent` | Zed agent panel, OpenCode | `qwen3.6:27b` | 32,768 tokens |
+| `agent` | Zed agent panel, OpenCode | `qwen3.6:27b` | 65,536 tokens |
 | `autocomplete` | Zed edit predictions | `qwen2.5-coder:1.5b-base` | 4,096 tokens |
 
 A role is a thin layer over its base model: the same weights, plus a context
@@ -109,8 +109,8 @@ Then:
    [Zed](#zed).
 2. In Zed's agent panel, start an **OpenCode** thread, or run
    `bin/opencode.sh` in a terminal.
-3. Raise `AGENT_CTX` as far as it fits, as described under
-   [Tuning](#tuning-for-24-gb-of-vram).
+3. If `bin/verify.sh` reports that a role is not fully on the GPU, tune
+   `AGENT_CTX` as described under [Tuning](#tuning-for-24-gb-of-vram).
 
 ## Client setup
 
@@ -158,6 +158,11 @@ The container sees only the folder named by `PROJECTS_DIR` in `local.env`,
 mounted at the same path as on the host. Files it creates there belong to
 your user.
 
+OpenCode offers only the models on your Ollama server. Its own free cloud
+models are turned off with `enabled_providers` in
+`opencode/opencode.json.tmpl`, so no code can leave your machines through a
+wrong pick in the model menu.
+
 ### OpenCode in Zed
 
 With the `agent_servers` entry from `out/zed-settings.jsonc`, Zed starts
@@ -186,6 +191,13 @@ next time OpenCode starts.
 | `build` | The default. Reads first, makes small changes, checks them and calls `review`. Asks before any command that is not read-only. |
 | `plan` | Read-only. Investigates the code and writes a plan. Switch to it with Tab, or in Zed's mode menu. |
 | `review` | A subagent that checks the uncommitted changes against the coding rules and for bugs. |
+| `explore` | A read-only subagent that searches the code for `build` and `plan`. Replaces OpenCode's own `explore`, which may run any command and search the web without asking. |
+
+No agent goes online without asking: `build` and `plan` ask before a web
+search or fetch, and `review` and `explore` never go online. A web search
+sends its query to an outside service. `build` and `plan` cannot start
+OpenCode's own `general` subagent, which may run any command and go online
+without asking.
 
 The docs at opencode.ai describe OpenCode 1.x. Plugins and custom commands
 work differently in 2.x and are not part of this harness yet.
@@ -237,32 +249,51 @@ Things to keep in mind:
 
 ### Tuning for 24 GB of VRAM
 
-The default agent model takes 19 GB before its context is counted, so the
-defaults are close to the limit. If `bin/verify.sh` reports that a role is
-not fully on the GPU, or replies are slow, change these in order:
+The default agent model takes 19 GB before its context is counted. Its
+context is cheap: Qwen 3.6 keeps the context in memory in only 16 of its 64
+layers, which costs about 1.1 GB per 32,768 tokens. With 65,536 tokens and
+the `autocomplete` role, the defaults come to about 23 GB, close to the
+limit. Other models can need more memory for the same context.
 
-1. Lower `AGENT_CTX`, for example to `24576`.
+If `bin/verify.sh` reports that a role is not fully on the GPU, or replies are
+slow, change these in order:
+
+1. Lower `AGENT_CTX`, for example to `49152`.
 2. Turn off edit predictions in Zed. Ollama then never loads the
    `autocomplete` role, and its VRAM stays free.
 3. Use a smaller or more heavily quantised `AGENT_BASE`.
 
 If everything fits with room to spare, raise `AGENT_CTX` instead, in steps of
 `8192`, and run `bin/up.sh` and `bin/verify.sh` after each step. Agents work
-better with more context; aim for `65536` if it fits.
+better with more context.
 
-Models worth comparing once the defaults work:
+### Models worth comparing
 
-- **Agent, faster**: `qwen3.6:35b`, a mixture-of-experts model that is
-  quicker per token but scores lower on agentic coding. At 24 GB it spills a
-  little into system RAM.
-- **Agent, larger**: `qwen3-coder-next` (52 GB), which only fits with most of
-  it in system RAM. Needs 64 GB of RAM and is slower.
-- **Agent, previous default**: `qwen3-coder:30b`.
-- **Autocomplete**: Zeta 2.1, Zed's own prediction model. Only community
-  GGUF conversions exist; use `prompt_format: "zeta2_1"`.
+Once the defaults work, these agent models are worth a try. All are local
+Ollama models with tool support; the sizes are of their default tags.
 
-When you change `AGENT_BASE`, set `AGENT_THINKING` to match: `true` only for
-models with a thinking mode.
+| `AGENT_BASE` | Size | `AGENT_THINKING` | Notes |
+|---|---|---|---|
+| `qwen3.8:27b` | 18 GB | `true` | Successor of the default, at the same size. Its tool calling is new. |
+| `devstral-small-2:24b` | 15 GB | `false` | Mistral's model for agentic coding. Leaves the most VRAM for context. |
+| `glm-4.7-flash` | 19 GB | `true` | Mixture of experts: 3B of its 30B parameters work per token, so it is fast. |
+| `gpt-oss:20b` | 14 GB | `true` | Small and fast, with 128K context at most. |
+| `laguna-xs-2.1` | 20 GB | `true` | Mixture of experts for local agentic coding, 3B of 33B active. Leaves little VRAM for context. |
+| `qwen3.6:35b` | 23 GB | `true` | Mixture of experts, quicker per token. Spills a little into system RAM. |
+
+To try one on a machine, set `AGENT_BASE` and `AGENT_THINKING` in its
+`local.env`, which overrides `config.env`. Then run `bin/up.sh` and
+`bin/verify.sh`: the check that the agent returns a tool call matters most.
+Zed and OpenCode use the new model through the `agent` role. Merge
+`out/zed-settings.jsonc` again for the new display name and thinking toggle.
+Once a model does better on your own tasks, make it the default in
+`config.env`.
+
+DeepSeek is not in the list: its current models are cloud-only in Ollama or
+far too large for 24 GB, and the local ones that fit are older and weaker.
+
+For autocomplete, Zeta 2.1 is Zed's own prediction model. Only community GGUF
+conversions exist; use `prompt_format: "zeta2_1"`.
 
 ## Day-to-day
 
@@ -276,7 +307,7 @@ models with a thinking mode.
 | Stop, keeping the models | `docker compose -p local-llm down` |
 | Remove everything, models included | `docker compose -p local-llm down -v` |
 
-Models unload after 30 minutes without use, which frees the GPU. The first
+Models unload after 2 hours without use, which frees the GPU. The first
 request afterwards is slow while the model loads again.
 
 ### Updating
@@ -329,6 +360,12 @@ Check these in order:
 The model behind `agent` does not produce structured tool calls, so Zed and
 OpenCode cannot edit files with it. Choose another `AGENT_BASE`.
 
+**`opencode's build agent creates a file` fails in `bin/verify.sh`**
+OpenCode and the model do not manage a simple edit together. Run
+`bin/opencode.sh`, ask it to create a file, and watch what it does. A model
+that writes its tool calls as text needs another `AGENT_BASE`; a failure
+after raising `OPENCODE_VERSION` points at the new version.
+
 **A model pull fails with `503`**
 The Ollama registry is briefly unavailable. Rerun `bin/up.sh`; a pull
 resumes where it stopped.
@@ -359,7 +396,7 @@ project, so it does not disturb a real setup on the same machine.
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `modelfiles/` | One template per role |
 | `opencode/` | OpenCode image and config template |
-| `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review` |
+| `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `tunnel/` | SSH tunnel image |
 | `zed/` | Zed settings template |
 | `bin/prereqs.sh` | Server, once: GPU support for Docker |

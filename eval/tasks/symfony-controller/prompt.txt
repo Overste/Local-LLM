@@ -1,0 +1,1 @@
+Add an action to src/Controller/NewsController.php for the URL /news/archive with route name news-archive. It reads the page number from the query string (default 1), renders news/archive.html.twig with that page, and lets browsers and proxies cache the response publicly for one hour.

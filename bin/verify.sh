@@ -104,6 +104,22 @@ else
 fi
 rm -f "$PROJECTS_DIR/$probe" 2>/dev/null || true
 
+# The harness end to end: the build agent writes a file with OpenCode's own
+# tools. The tool call in check 3 does not prove this, and a new OpenCode
+# version or model can break it. "opencode run" rejects every permission
+# request that would ask, so this check cannot hang on a question.
+harness_dir="$PROJECTS_DIR/.local-llm-verify-harness.$$"
+mkdir -p "$harness_dir"
+harness_prompt="Create a file named hello.txt in the current folder that contains only the text OK."
+if compose run --build --quiet-build --rm -T --no-deps -w "$harness_dir" opencode \
+  opencode run --agent build "$harness_prompt" >/dev/null 2>&1 &&
+  [ "$(tr -d '[:space:]' <"$harness_dir/hello.txt" 2>/dev/null)" = OK ]; then
+  pass "opencode's build agent creates a file"
+else
+  fail "opencode's build agent creates a file" "run bin/opencode.sh and ask it to create a file, to see what goes wrong"
+fi
+rm -rf "$harness_dir"
+
 # 7. GPU
 if [ "$ROLE" = server ] && [ "$USE_GPU" = 1 ]; then
   if compose exec -T ollama nvidia-smi >/dev/null 2>&1; then
