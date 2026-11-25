@@ -69,6 +69,10 @@ services:
       - models
     environment:
       TZ: ${TZ}
+      # Read by acp-path-bridge.ts, which Zed on Windows starts. bin/opencode.sh
+      # leaves WINDOWS_PROJECTS_DIR empty outside WSL.
+      PROJECTS_DIR: ${PROJECTS_DIR}
+      WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR:-}
     volumes:
       - ${PROJECTS_DIR}:${PROJECTS_DIR}
       - ${OUT_DIR}/opencode.json:/home/opencode/.config/opencode/opencode.json:ro
