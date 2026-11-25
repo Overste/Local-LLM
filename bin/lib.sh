@@ -23,6 +23,29 @@ need() {
   command -v "$1" >/dev/null 2>&1 || die "'$1' is not installed" "$2"
 }
 
+# ask <question> [<default>]: prints the answer. Enter takes the default.
+ask() {
+  local question="$1" default="${2:-}" answer="" prompt="$1: "
+  if [ -n "$default" ]; then prompt="$question [$default]: "; fi
+  if ! read -r -p "$prompt" answer; then
+    [ -n "$default" ] || die "no answer to: $question"
+  fi
+  printf '%s' "${answer:-$default}"
+}
+
+# confirm <question>: true on Enter or yes. Closed input counts as no, so a run
+# without a terminal never installs anything.
+confirm() {
+  local answer=""
+  if ! read -r -p "$1 [Y/n]: " answer; then
+    return 1
+  fi
+  case "$answer" in
+    "" | y | Y | yes | Yes | j | J | ja | Ja) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Loads config.env, then local.env, then $CONFIG_OVERRIDE, and exports the lot
 # so that docker compose can interpolate it.
 load_config() {

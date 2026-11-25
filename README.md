@@ -65,50 +65,73 @@ behind a role is a server-side change, and no client needs to know.
 
 **Server**
 
-- Ubuntu with an NVIDIA GPU and working driver (`nvidia-smi` prints a table).
-  The defaults are sized for 24 GB of VRAM.
-- Docker Engine with the Compose plugin.
+- Ubuntu with an NVIDIA GPU. The defaults are sized for 24 GB of VRAM.
 - About 25 GB of free disk for the default models.
 - An SSH server, if other machines will connect.
 
 **Client**
 
-- Linux with Docker Engine and the Compose plugin.
+- Linux.
 - An SSH key that logs in to the server without a password prompt.
 
-**Both**: `curl`, `jq` and `envsubst` (`sudo apt-get install curl jq
-gettext-base`), and Zed if you want the editor integration.
+**Both**
+
+- Docker Engine with the Compose plugin, `curl`, `git`, `jq` and `envsubst`,
+  and on a server a working NVIDIA driver. On Ubuntu, `bin/setup.sh` offers
+  to install whatever is missing, which needs `sudo`. On another Linux,
+  install them yourself first.
+- Zed, if you want the editor integration.
 
 ## Server setup
 
 ```sh
 git clone <this repo> && cd local-llm
-cp local.env.example local.env   # keep ROLE=server and USE_GPU=1
-bin/prereqs.sh                   # once: lets Docker use the GPU, needs sudo
-bin/up.sh                        # start Ollama, pull models, build the roles
-bin/verify.sh                    # also builds the OpenCode image
+bin/setup.sh
 ```
 
-Before `bin/up.sh`, set these in `local.env`:
+`bin/setup.sh` asks for what it needs and does the rest, step by step. It is
+safe to rerun.
 
-- `PROJECTS_DIR`: the folder that holds your projects. OpenCode sees nothing
-  else.
-- `OPENCODE_RULES=$REPO_ROOT/local-rules.md`, after you copy `local-rules.md`
-  from a machine that has it, for example with
-  `scp other-machine:local-llm/local-rules.md .`. See
-  [the harness](#the-harness).
+1. **Questions.** On a first run it asks for the role of the machine, and
+   proposes `server` when it finds an NVIDIA GPU. It also asks for the folder
+   that holds your projects, as a full path. OpenCode can read and write all
+   of it, so it may not be your home folder or a folder above it, which would
+   hold `~/.ssh`. The answers go into `local.env`, so a rerun skips the
+   questions. To change an answer later, edit `local.env`.
+2. **Installs.** It offers to install what is missing: `curl`, `git`, `jq`
+   and `gettext-base`, the NVIDIA driver, and Docker with access for your
+   user. It asks first. If you say no, it stops and shows the command to run
+   yourself. After a driver install or new Docker access, it asks you to
+   restart and run `bin/setup.sh` again.
+3. **Coding rules.** If the repo has no `local-rules.md` yet and
+   `OPENCODE_RULES` is empty, it asks for the path to your copy, for example
+   one you fetched with `scp other-machine:local-llm/local-rules.md ~/`.
+   Press Enter to go on without. See [the harness](#the-harness).
+4. **GPU, models and checks.** When Docker cannot see the GPU yet, it runs
+   `bin/prereqs.sh`, which installs the NVIDIA container toolkit and restarts
+   Docker. Then it runs `bin/up.sh`, which downloads about 20 GB the first
+   time, and `bin/verify.sh`.
+5. **First project.** At the end it offers to create a project with
+   `bin/new-project.sh`.
 
-`bin/prereqs.sh` installs the NVIDIA container toolkit with `apt` and
-configures Docker to use it. It does not install GPU drivers or Docker.
+To set `local.env` by hand instead, copy `local.env.example` to `local.env`
+and edit it before you run `bin/setup.sh`. Setup then uses it and asks no
+questions about it.
 
-`bin/up.sh` downloads about 20 GB the first time. It is safe to rerun.
+In WSL, setup installs neither the NVIDIA driver nor Docker. Both come from
+Windows: the NVIDIA driver, and Docker Desktop with its WSL integration on.
 
 Then:
 
 1. Merge `out/zed-settings.jsonc` into your Zed settings, as described under
    [Zed](#zed).
-2. In Zed's agent panel, start an **OpenCode** thread, or run
-   `bin/opencode.sh` in a terminal.
+2. Start OpenCode in a project:
+   - `bin/new-project.sh` creates a new project in `PROJECTS_DIR`, with git
+     and an empty first commit, which the `review` agent needs. It offers to
+     start OpenCode in it.
+   - `bin/opencode.sh opencode <folder>` starts OpenCode in an existing
+     project, given its folder name in `PROJECTS_DIR`.
+   - In Zed's agent panel, start an **OpenCode** thread.
 3. If `bin/verify.sh` reports that a role is not fully on the GPU, tune
    `AGENT_CTX` as described under [Tuning](#tuning-for-24-gb-of-vram).
 
@@ -434,10 +457,14 @@ project, so it does not disturb a real setup on the same machine.
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `tunnel/` | SSH tunnel image |
 | `zed/` | Zed settings template |
+| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check |
+| `bin/setup.sh` | Set up this machine, step by step |
 | `bin/prereqs.sh` | Server, once: GPU support for Docker |
 | `bin/up.sh` | Start this machine's side |
 | `bin/verify.sh` | Check that everything works |
 | `bin/opencode.sh` | Run OpenCode |
+| `bin/new-project.sh` | Create a project in `PROJECTS_DIR` for OpenCode |
+| `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `bin/render.sh` | Write `out/` from the templates |
 | `out/` | Generated client config, not committed |
 | `docs/superpowers/specs/` | Design notes |
