@@ -19,6 +19,10 @@ RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}"
 COPY php-lint /usr/local/bin/php-lint
 RUN chmod 755 /usr/local/bin/php-lint
 
+# Translates paths for Zed on Windows. Node runs TypeScript files directly.
+COPY acp-path-bridge.ts /usr/local/bin/acp-path-bridge.ts
+RUN chmod 755 /usr/local/bin/acp-path-bridge.ts
+
 # The container may run as any uid (see CONTAINER_USER in bin/lib.sh), so its
 # home is writable by all.
 ENV HOME=/home/opencode

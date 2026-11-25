@@ -177,8 +177,43 @@ OpenCode 2.0.27 they return nothing over ACP.
 - **Build the image first.** `bin/verify.sh` does that, or run
   `bin/opencode.sh` once in a terminal. The first build takes minutes, and Zed
   shows no progress meanwhile.
-- **Linux only.** On Windows, Zed passes Windows paths that do not exist in
-  the container.
+- **On Windows, use the entry below instead.** Zed on Windows passes Windows
+  paths, which do not exist in the container.
+
+### OpenCode in Zed on Windows
+
+Zed on Windows starts the container through WSL. Between Zed and OpenCode,
+`opencode/acp-path-bridge.ts` rewrites each path under `PROJECTS_DIR` in the
+ACP messages: `E:\projects\app` for Zed, `/mnt/e/projects/app` for the
+container. `bin/opencode.sh` finds the Windows name of `PROJECTS_DIR` itself
+with `wslpath`.
+
+Requirements: the repo is cloned on a Windows drive and used from WSL,
+`PROJECTS_DIR` in `local.env` is a folder on a Windows drive such as
+`/mnt/e/projects`, and Docker Desktop runs with its WSL integration on.
+
+Add this entry to `agent_servers` in Zed's settings
+(`%APPDATA%\Zed\settings.json`), with your WSL distribution and the WSL path
+of this repo:
+
+```jsonc
+"OpenCode (container)": {
+  "type": "custom",
+  "command": "wsl.exe",
+  "args": ["-d", "Ubuntu", "--", "/mnt/e/projects/Local-LLM/bin/opencode.sh",
+           "acp-path-bridge.ts", "opencode", "acp"]
+}
+```
+
+- **Only projects under `PROJECTS_DIR`**, as on Linux.
+- **Paths in replies and tool titles show the container path**, such as
+  `/mnt/e/projects/app/src/Foo.php`. Only whole paths in the ACP messages are
+  rewritten, not text: the project folder, file locations, file links and
+  diff paths.
+- **A project's own `opencode.json` wins over the container's config.** One
+  that sets the `ollama` provider's `baseURL`, for example to `localhost` for
+  an OpenCode installed on Windows, makes every prompt fail with
+  `ECONNREFUSED` in the container. Remove that provider from the project file.
 
 ### The harness
 
