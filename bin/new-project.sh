@@ -31,10 +31,19 @@ if [ -z "$(git config --global user.email || true)" ]; then
   git config --global user.email "$git_email"
 fi
 
+create_repository() {
+  git -C "$project_dir" init -q -b main || return 1
+  # The review agent compares changes with HEAD, so a first commit must exist.
+  git -C "$project_dir" commit -q --allow-empty -m "Start project" || return 1
+}
+
 mkdir -p "$project_dir"
-git -C "$project_dir" init -q -b main
-# The review agent compares changes with HEAD, so a first commit must exist.
-git -C "$project_dir" commit -q --allow-empty -m "Start project"
+if ! create_repository; then
+  # A folder left behind would make a rerun stop at "already exists".
+  rm -rf "$project_dir"
+  die "git could not make the first commit, so $project_dir was removed" \
+    "fix the git error above, then run bin/new-project.sh again"
+fi
 info "Created $project_dir"
 echo "OpenCode has no internet: install dependencies there yourself, outside OpenCode."
 

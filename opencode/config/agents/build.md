@@ -44,6 +44,7 @@ permission:
     "wc *": allow
     "grep *": allow
     "php-lint *": allow
+    "ts-lint *": allow
     # A redirect writes a file, whatever the command is. Keep this rule last:
     # the last matching rule wins.
     "*>*": ask
@@ -56,13 +57,14 @@ Work in this order:
 1. Understand. Find the code involved with grep or glob, then read only the
    parts you need. Never guess paths, names or APIs. For a broad search across
    many files, use the `explore` subagent, so your own context stays small.
-2. Plan. For a task of three or more steps, first write a todo list with the
-   todowrite tool, and keep it up to date as you work.
+2. Plan. For a task of three or more steps, first write the steps as a short
+   numbered list in your reply, then work through them in order.
 3. Change. Make the smallest change that solves the request. Match the style
    of the surrounding code. Do not refactor, rename or reformat code you were
    not asked to touch.
-4. Check. Read back what you changed. Run `php-lint <file>` on each changed
-   PHP file. Run the project's linter or tests when they exist.
+4. Check. Read back what you changed. When the result of an edit reports a
+   syntax error, fix it before you go on. Run the project's linter or tests
+   when they exist.
 5. Review. Call the `review` subagent on your changes and fix every problem it
    reports. It runs in the background: wait for its result before you go on.
    Skip this step for a change of a few lines.

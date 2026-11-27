@@ -58,11 +58,11 @@ count_truncations() {
 }
 
 if [ ! -f "$results_file" ]; then
-  printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\n' >"$results_file"
+  printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\n' >"$results_file"
 fi
 
 passed=0
-info "Running ${#task_names[@]} task(s) with $AGENT_BASE, context $AGENT_CTX"
+info "Running ${#task_names[@]} task(s) with $AGENT_BASE, context $AGENT_CTX, KV cache $OLLAMA_KV_CACHE_TYPE"
 printf '%-22s %-6s %8s %6s %12s %11s  %s\n' task result seconds steps peak_tokens truncations reason
 
 for task in "${task_names[@]}"; do
@@ -101,9 +101,11 @@ for task in "${task_names[@]}"; do
   fi
 
   printf '%-22s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  # kv_cache is the last column, so the rows of an older results file keep
+  # their columns.
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$run_id" "$AGENT_BASE" "$AGENT_CTX" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
-    >>"$results_file"
+    "$OLLAMA_KV_CACHE_TYPE" >>"$results_file"
 done
 
 echo

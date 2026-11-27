@@ -18,6 +18,14 @@
       "model": "agent:latest",
       "enable_thinking": ${AGENT_THINKING}
     },
+    // Zed summarises the older messages when a thread nears the context size.
+    // Its default of 90% leaves too little room for a long thinking step and
+    // the answer. Past the context size, Ollama silently drops the start of
+    // the prompt.
+    "auto_compact": {
+      "enabled": true,
+      "threshold": "75%"
+    },
     // Every Zed task uses the agent role, so no second model takes VRAM next
     // to it. Short tasks skip the thinking step to answer sooner.
     "inline_assistant_model": {
@@ -57,6 +65,9 @@
           "name": "agent:latest",
           "display_name": "Agent (${AGENT_BASE})",
           "max_tokens": ${AGENT_CTX},
+          // Without this, Zed asks Ollama to keep the model loaded for good,
+          // which overrides OLLAMA_KEEP_ALIVE in compose.yaml.
+          "keep_alive": "2h",
           "supports_tools": true,
           "supports_thinking": ${AGENT_THINKING}
         }

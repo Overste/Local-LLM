@@ -25,7 +25,7 @@ services:
       OLLAMA_KEEP_ALIVE: 2h
       # Both reduce the memory a large context needs.
       OLLAMA_FLASH_ATTENTION: "1"
-      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE}
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 5s
@@ -79,9 +79,11 @@ services:
       # The user's coding rules (OPENCODE_RULES), read as the global AGENTS.md.
       # OpenCode 2.x ignores the "instructions" key of opencode.json.
       - ${OUT_DIR}/opencode-rules.md:/home/opencode/.config/opencode/AGENTS.md:ro
-      # The agents from this repo. Only this folder is mounted: OpenCode writes
-      # its own state into its config folder, so that cannot be read-only.
+      # The agents and plugins from this repo. Only these folders are mounted:
+      # OpenCode writes its own state into its config folder, so that cannot be
+      # read-only.
       - ./opencode/config/agents:/home/opencode/.config/opencode/agents:ro
+      - ./opencode/config/plugins:/home/opencode/.config/opencode/plugins:ro
       - opencode-data:/home/opencode/.local
 
 networks:

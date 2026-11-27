@@ -1,0 +1,904 @@
+This is the station list of the monitoring network. Each line has the station code, the name and the depth in metres. The task follows after the list.
+
+ST-5836 | Den Helder platform 6 | 74.7
+ST-4316 | Kornwerderzand wave rider 6 | 43.7
+ST-8970 | Hoek van Holland tide gauge 4 | 7.2
+ST-1099 | Brouwershaven pile 4 | 19.1
+ST-9583 | Bath tide gauge 3 | 67.7
+ST-5942 | Borssele buoy 8 | 26.4
+ST-9870 | Yerseke wave rider 4 | 65.5
+ST-7241 | Cadzand platform 5 | 70.5
+ST-8917 | Hoek van Holland light island 9 | 46.8
+ST-5762 | Maasmond tide gauge 1 | 70.1
+ST-1002 | Urk light island 7 | 14.3
+ST-6064 | Goeree light island 7 | 7.4
+ST-4716 | Kornwerderzand tide gauge 4 | 23.5
+ST-8871 | Stellendam tide gauge 5 | 70.8
+ST-7244 | Katwijk tide gauge 1 | 64.4
+ST-4869 | Eemshaven platform 2 | 8.5
+ST-6270 | Ameland light island 9 | 63.5
+ST-4700 | Den Helder pile 4 | 64.7
+ST-3168 | Hoek van Holland wave rider 7 | 46.6
+ST-3940 | Cadzand tide gauge 5 | 29.1
+ST-9558 | Terschelling pile 9 | 76.8
+ST-4094 | Petten pile 9 | 95.8
+ST-7964 | Hansweert platform 6 | 44.3
+ST-6574 | Oudeschild wave rider 6 | 9.2
+ST-5888 | Kornwerderzand buoy 4 | 95.7
+ST-1059 | Oudeschild buoy 7 | 69.8
+ST-8142 | Brouwershaven buoy 3 | 22.6
+ST-9318 | Stavoren wave rider 6 | 39.6
+ST-7918 | Borssele wave rider 2 | 18.2
+ST-2223 | Borssele tide gauge 7 | 70.8
+ST-0368 | Yerseke light island 7 | 37.5
+ST-6285 | Scheveningen buoy 2 | 69.6
+ST-4338 | Maasmond wave rider 5 | 61.9
+ST-0800 | Stavoren light island 8 | 79.7
+ST-7537 | Noordwijk light island 2 | 4.9
+ST-4948 | Scheveningen platform 7 | 27.7
+ST-1288 | Delfzijl buoy 1 | 17.4
+ST-8772 | Lemmer buoy 5 | 51.2
+ST-2636 | Vlissingen tide gauge 6 | 91.9
+ST-2539 | Hansweert tide gauge 2 | 61.5
+ST-8664 | Ameland platform 9 | 75.1
+ST-2145 | Hansweert platform 7 | 86.8
+ST-8975 | Cadzand tide gauge 6 | 8.9
+ST-0027 | Noordwijk buoy 8 | 32.4
+ST-0674 | Enkhuizen wave rider 2 | 56.2
+ST-5521 | Delfzijl tide gauge 4 | 81.4
+ST-6065 | Enkhuizen wave rider 6 | 8.9
+ST-3986 | Delfzijl pile 7 | 11.9
+ST-7687 | Hoek van Holland tide gauge 3 | 79.7
+ST-2509 | Lemmer platform 3 | 46.7
+ST-3728 | Kornwerderzand tide gauge 3 | 45.3
+ST-7024 | Stellendam wave rider 9 | 7.5
+ST-9866 | Yerseke wave rider 7 | 40.8
+ST-7325 | Terneuzen wave rider 9 | 30.4
+ST-3821 | Hansweert wave rider 4 | 87.6
+ST-3596 | Den Helder wave rider 1 | 40.8
+ST-9857 | Cadzand buoy 9 | 56.1
+ST-2738 | Delfzijl buoy 4 | 33.7
+ST-8461 | Schiermonnikoog light island 2 | 55.3
+ST-9766 | Bath wave rider 9 | 9.5
+ST-5253 | Brouwershaven buoy 5 | 26.5
+ST-0477 | Kornwerderzand tide gauge 2 | 20.7
+ST-7333 | Petten wave rider 4 | 8.9
+ST-4309 | Zandvoort wave rider 8 | 27.5
+ST-2523 | Borssele tide gauge 6 | 35.2
+ST-3237 | Zandvoort platform 7 | 4.1
+ST-5654 | Zandvoort tide gauge 1 | 45.7
+ST-2079 | Breskens wave rider 8 | 43.5
+ST-0144 | Terneuzen light island 5 | 54.4
+ST-3223 | Delfzijl wave rider 3 | 6.3
+ST-5300 | Oudeschild pile 3 | 46.7
+ST-5851 | Brouwershaven tide gauge 3 | 37.7
+ST-1664 | Oosterschelde buoy 8 | 81.6
+ST-8780 | Breskens light island 2 | 69.7
+ST-2598 | Terneuzen light island 5 | 87.2
+ST-6050 | Borssele wave rider 6 | 50.7
+ST-4486 | Stavoren buoy 7 | 35.2
+ST-3256 | Callantsoog tide gauge 3 | 41.7
+ST-9091 | Callantsoog pile 5 | 58.4
+ST-3414 | Kornwerderzand buoy 3 | 49.2
+ST-1336 | Urk buoy 2 | 45.4
+ST-9261 | Hoek van Holland light island 4 | 24.6
+ST-9577 | Brouwershaven pile 8 | 41.8
+ST-5609 | Callantsoog light island 3 | 62.4
+ST-6635 | Katwijk wave rider 4 | 71.9
+ST-9470 | Vlieland wave rider 1 | 4.2
+ST-9172 | Oosterschelde wave rider 1 | 92.2
+ST-5992 | Borssele buoy 6 | 87.4
+ST-8199 | Schiermonnikoog tide gauge 6 | 63.3
+ST-0330 | Hoek van Holland pile 1 | 48.6
+ST-6675 | Lemmer buoy 5 | 65.3
+ST-9266 | Petten buoy 3 | 31.6
+ST-3038 | Scheveningen pile 4 | 80.7
+ST-5552 | Schiermonnikoog buoy 6 | 51.2
+ST-6690 | Maasmond platform 3 | 5.2
+ST-2927 | Bath light island 6 | 16.6
+ST-2792 | Terneuzen pile 7 | 39.1
+ST-3319 | Brouwershaven wave rider 8 | 29.6
+ST-0740 | Texel pile 9 | 51.5
+ST-2400 | Noordwijk buoy 2 | 92.2
+ST-6557 | Brouwershaven light island 4 | 6.4
+ST-5173 | Texel tide gauge 1 | 14.8
+ST-1707 | IJmuiden pile 9 | 75.2
+ST-6615 | Brouwershaven tide gauge 7 | 51.9
+ST-5650 | Terschelling pile 3 | 45.2
+ST-1679 | Borssele wave rider 7 | 60.9
+ST-8768 | Petten buoy 1 | 2.6
+ST-7607 | Breskens platform 7 | 84.7
+ST-3968 | Zandvoort wave rider 8 | 89.6
+ST-3202 | Texel light island 3 | 88.3
+ST-2171 | Stavoren tide gauge 6 | 45.7
+ST-2424 | Stellendam pile 3 | 78.2
+ST-7859 | Ameland light island 2 | 41.5
+ST-4481 | Borssele tide gauge 1 | 14.8
+ST-4631 | Breskens pile 6 | 85.3
+ST-5739 | Hoek van Holland light island 7 | 4.5
+ST-6199 | Terschelling light island 3 | 13.5
+ST-8907 | Lauwersoog wave rider 6 | 84.5
+ST-4139 | Hoek van Holland platform 5 | 8.9
+ST-7245 | Schiermonnikoog buoy 3 | 91.2
+ST-9506 | Callantsoog buoy 9 | 21.2
+ST-7685 | Lemmer light island 3 | 18.2
+ST-8750 | Lemmer platform 1 | 94.1
+ST-2932 | Eemshaven platform 5 | 81.4
+ST-1980 | Maasmond platform 6 | 18.8
+ST-7655 | Yerseke platform 7 | 90.1
+ST-4993 | Ameland light island 3 | 60.1
+ST-2317 | Noordwijk pile 5 | 60.7
+ST-5211 | Harlingen tide gauge 3 | 62.5
+ST-9130 | Terschelling buoy 2 | 51.2
+ST-3180 | Hoek van Holland light island 3 | 27.1
+ST-6246 | Lemmer buoy 3 | 34.6
+ST-5168 | Breskens pile 2 | 6.4
+ST-1784 | Schiermonnikoog tide gauge 4 | 17.8
+ST-5337 | Hansweert pile 1 | 67.4
+ST-7080 | IJmuiden pile 7 | 21.1
+ST-6559 | Cadzand wave rider 9 | 78.6
+ST-2497 | Oosterschelde buoy 1 | 42.7
+ST-0469 | Schiermonnikoog tide gauge 9 | 38.3
+ST-7995 | Vlieland wave rider 5 | 50.2
+ST-8430 | Eemshaven buoy 6 | 37.4
+ST-5642 | Katwijk wave rider 1 | 93.3
+ST-6354 | Hoek van Holland light island 6 | 87.2
+ST-5206 | Bath light island 4 | 29.5
+ST-1560 | Ameland buoy 5 | 44.7
+ST-3207 | Lauwersoog wave rider 8 | 51.4
+ST-1031 | Lemmer pile 5 | 75.8
+ST-4669 | Hoek van Holland tide gauge 1 | 84.9
+ST-0240 | Cadzand wave rider 9 | 46.8
+ST-4944 | Callantsoog pile 8 | 32.9
+ST-5360 | Lauwersoog tide gauge 4 | 32.3
+ST-2852 | Egmond buoy 3 | 68.6
+ST-6085 | Goeree pile 4 | 7.5
+ST-2594 | Lemmer wave rider 3 | 38.7
+ST-5871 | Goeree platform 8 | 70.5
+ST-6572 | Schiermonnikoog light island 4 | 31.6
+ST-6102 | Urk buoy 2 | 59.1
+ST-9085 | Brouwershaven pile 9 | 51.2
+ST-6784 | Delfzijl pile 3 | 9.9
+ST-8113 | Petten buoy 9 | 86.9
+ST-7486 | Scheveningen light island 5 | 7.6
+ST-7132 | Harlingen wave rider 9 | 44.4
+ST-7797 | Vlissingen buoy 5 | 83.9
+ST-8416 | Borssele light island 1 | 79.8
+ST-0913 | Noordwijk wave rider 6 | 66.2
+ST-3745 | Cadzand buoy 9 | 60.1
+ST-2369 | Egmond buoy 6 | 6.1
+ST-5902 | Kornwerderzand platform 4 | 57.7
+ST-0671 | IJmuiden platform 9 | 57.1
+ST-1972 | Lemmer platform 5 | 58.9
+ST-5015 | Westkapelle platform 1 | 84.4
+ST-0216 | Breskens light island 4 | 81.4
+ST-7939 | Borssele buoy 1 | 14.6
+ST-0555 | Lemmer tide gauge 5 | 86.1
+ST-2227 | Scheveningen platform 8 | 33.1
+ST-3150 | Cadzand platform 9 | 77.5
+ST-6333 | Kornwerderzand tide gauge 7 | 71.8
+ST-4368 | Borssele tide gauge 8 | 47.8
+ST-6500 | Schiermonnikoog buoy 2 | 47.9
+ST-8370 | Stellendam platform 4 | 58.4
+ST-3984 | Petten light island 6 | 16.1
+ST-1979 | Noordwijk buoy 8 | 76.9
+ST-8227 | Enkhuizen wave rider 4 | 86.2
+ST-9528 | Zandvoort light island 8 | 31.6
+ST-7592 | Hansweert light island 5 | 28.7
+ST-9262 | Urk buoy 9 | 29.4
+ST-8516 | Scheveningen light island 8 | 85.7
+ST-1049 | Den Helder platform 9 | 52.1
+ST-8863 | Lauwersoog light island 7 | 49.4
+ST-3323 | Bath buoy 3 | 33.2
+ST-8060 | Yerseke wave rider 2 | 55.5
+ST-3409 | Hoek van Holland light island 9 | 11.9
+ST-5479 | Lauwersoog pile 2 | 66.6
+ST-5800 | Vlieland wave rider 9 | 22.3
+ST-4606 | Lemmer light island 5 | 54.9
+ST-4133 | Maasmond tide gauge 6 | 79.8
+ST-6473 | Borssele pile 4 | 63.3
+ST-2110 | Stavoren pile 1 | 71.8
+ST-6382 | Ameland tide gauge 7 | 51.4
+ST-0571 | Enkhuizen light island 9 | 68.8
+ST-1832 | Vlissingen pile 8 | 72.2
+ST-7844 | Vlissingen tide gauge 2 | 95.4
+ST-7663 | Schiermonnikoog light island 2 | 66.5
+ST-7280 | Urk pile 9 | 77.5
+ST-5539 | Maasmond tide gauge 6 | 32.9
+ST-6541 | IJmuiden wave rider 9 | 81.7
+ST-4727 | Ameland wave rider 3 | 6.3
+ST-7751 | Terschelling buoy 7 | 85.3
+ST-5327 | Schiermonnikoog buoy 2 | 52.5
+ST-2043 | Brouwershaven platform 2 | 67.2
+ST-3665 | Terneuzen platform 7 | 87.7
+ST-8609 | Egmond wave rider 5 | 30.7
+ST-3684 | Bath light island 8 | 48.3
+ST-5512 | Lauwersoog platform 8 | 73.7
+ST-9903 | Hansweert light island 4 | 67.8
+ST-6592 | Zandvoort tide gauge 9 | 31.5
+ST-3921 | Cadzand platform 1 | 56.8
+ST-1867 | Yerseke wave rider 2 | 49.8
+ST-4894 | Enkhuizen buoy 9 | 46.3
+ST-4242 | Brouwershaven pile 6 | 9.6
+ST-0020 | Yerseke tide gauge 1 | 53.9
+ST-7300 | Eemshaven wave rider 8 | 47.7
+ST-2622 | Vlissingen tide gauge 8 | 15.4
+ST-2929 | Enkhuizen buoy 3 | 13.4
+ST-8217 | Noordwijk pile 2 | 39.8
+ST-9563 | Hoek van Holland buoy 4 | 57.9
+ST-7197 | Eemshaven pile 8 | 71.7
+ST-0818 | IJmuiden tide gauge 8 | 13.8
+ST-2258 | Enkhuizen buoy 4 | 49.1
+ST-4549 | Borssele pile 3 | 21.1
+ST-9947 | Harlingen pile 5 | 16.8
+ST-9688 | Hansweert wave rider 4 | 72.9
+ST-5773 | Egmond pile 8 | 30.6
+ST-4520 | Goeree platform 1 | 79.5
+ST-1586 | Oosterschelde wave rider 7 | 92.2
+ST-7037 | Zandvoort wave rider 1 | 61.3
+ST-2955 | Vlissingen light island 4 | 19.6
+ST-4812 | Scheveningen platform 8 | 25.3
+ST-1829 | Noordwijk tide gauge 3 | 39.4
+ST-9270 | Bath tide gauge 2 | 86.7
+ST-9694 | Schiermonnikoog platform 3 | 33.8
+ST-6954 | Lemmer wave rider 1 | 28.1
+ST-8968 | Texel tide gauge 1 | 81.9
+ST-2061 | Goeree pile 5 | 47.3
+ST-6047 | Hoek van Holland pile 3 | 58.3
+ST-9201 | Harlingen platform 5 | 26.8
+ST-6388 | Lauwersoog light island 7 | 77.9
+ST-3673 | Stavoren platform 3 | 53.1
+ST-6027 | Oosterschelde tide gauge 2 | 71.3
+ST-7305 | Brouwershaven pile 7 | 40.1
+ST-5224 | Marken platform 2 | 53.4
+ST-2254 | Vlissingen tide gauge 4 | 45.9
+ST-1809 | Enkhuizen wave rider 3 | 49.9
+ST-0196 | Westkapelle platform 4 | 77.2
+ST-1839 | Goeree light island 5 | 8.4
+ST-3430 | Urk pile 3 | 60.8
+ST-4011 | Katwijk pile 4 | 3.9
+ST-8386 | Katwijk buoy 4 | 3.8
+ST-6963 | Vlissingen wave rider 1 | 50.5
+ST-8997 | Hansweert tide gauge 9 | 48.8
+ST-1795 | Texel buoy 8 | 58.6
+ST-2931 | Harlingen tide gauge 3 | 33.8
+ST-9257 | Egmond tide gauge 9 | 59.5
+ST-1611 | Katwijk light island 4 | 66.6
+ST-0507 | Brouwershaven light island 5 | 18.2
+ST-5598 | Eemshaven pile 5 | 67.2
+ST-1473 | Stavoren light island 9 | 18.4
+ST-2834 | Stellendam pile 2 | 10.9
+ST-4229 | Den Helder platform 8 | 45.5
+ST-1647 | Den Helder wave rider 2 | 25.9
+ST-1772 | Goeree tide gauge 3 | 93.5
+ST-5254 | Borssele pile 5 | 46.9
+ST-2783 | Callantsoog light island 9 | 80.7
+ST-8618 | Ameland light island 4 | 87.1
+ST-9087 | Schiermonnikoog wave rider 8 | 91.8
+ST-8714 | Eemshaven tide gauge 8 | 76.8
+ST-0635 | Maasmond pile 8 | 43.9
+ST-0902 | Stavoren platform 4 | 69.9
+ST-0094 | Katwijk platform 5 | 60.2
+ST-3956 | Oudeschild light island 5 | 72.9
+ST-4355 | Zandvoort pile 6 | 95.3
+ST-3028 | Stavoren pile 9 | 79.7
+ST-3373 | Enkhuizen pile 7 | 65.7
+ST-1481 | Oosterschelde platform 5 | 42.5
+ST-0854 | Yerseke wave rider 5 | 27.7
+ST-3918 | Borssele platform 2 | 89.6
+ST-4853 | Ameland wave rider 9 | 56.8
+ST-7720 | Goeree buoy 7 | 63.6
+ST-7884 | Vlissingen platform 5 | 95.2
+ST-3033 | Den Helder platform 4 | 45.1
+ST-5575 | Brouwershaven light island 2 | 73.7
+ST-8745 | Vlissingen buoy 6 | 26.7
+ST-4652 | Urk wave rider 2 | 74.1
+ST-9751 | Brouwershaven tide gauge 1 | 31.1
+ST-9462 | Egmond pile 6 | 75.8
+ST-6251 | IJmuiden tide gauge 9 | 52.6
+ST-7400 | Oosterschelde buoy 5 | 83.1
+ST-9546 | Texel buoy 7 | 15.5
+ST-2991 | Noordwijk tide gauge 4 | 45.3
+ST-6009 | Schiermonnikoog wave rider 8 | 31.2
+ST-7015 | Lemmer pile 8 | 87.2
+ST-6839 | IJmuiden pile 1 | 84.2
+ST-2910 | Schiermonnikoog buoy 1 | 90.3
+ST-1122 | Texel buoy 5 | 5.2
+ST-0690 | Maasmond wave rider 6 | 23.5
+ST-9972 | Harlingen platform 8 | 57.5
+ST-1984 | Maasmond pile 3 | 58.7
+ST-6294 | Den Helder tide gauge 8 | 62.9
+ST-8626 | Maasmond light island 8 | 58.4
+ST-3158 | Stavoren wave rider 1 | 74.7
+ST-7072 | Schiermonnikoog pile 6 | 87.6
+ST-9649 | Oosterschelde platform 2 | 64.5
+ST-5792 | Terneuzen light island 5 | 49.1
+ST-7949 | Stellendam pile 6 | 80.2
+ST-6851 | Ameland wave rider 1 | 40.3
+ST-8978 | Zandvoort pile 9 | 61.7
+ST-2637 | Lauwersoog platform 4 | 9.6
+ST-2595 | Oudeschild wave rider 2 | 61.8
+ST-0745 | Noordwijk light island 3 | 89.8
+ST-1813 | Harlingen pile 5 | 15.3
+ST-6715 | Brouwershaven light island 4 | 83.7
+ST-0457 | Kornwerderzand platform 6 | 59.3
+ST-5822 | Hansweert platform 2 | 32.7
+ST-5418 | Marken tide gauge 4 | 23.6
+ST-9365 | Terschelling light island 5 | 79.6
+ST-3610 | Den Helder platform 2 | 59.7
+ST-7178 | Yerseke platform 6 | 53.7
+ST-6012 | Urk wave rider 7 | 38.7
+ST-0893 | Noordwijk tide gauge 3 | 10.2
+ST-5826 | Callantsoog wave rider 9 | 31.3
+ST-8168 | Callantsoog platform 6 | 19.1
+ST-7683 | Schiermonnikoog platform 6 | 75.6
+ST-7129 | Goeree tide gauge 4 | 5.4
+ST-1485 | Eemshaven tide gauge 3 | 68.3
+ST-9936 | Zandvoort wave rider 6 | 72.9
+ST-4251 | Schiermonnikoog wave rider 6 | 17.6
+ST-6885 | Terneuzen light island 9 | 61.9
+ST-7398 | Terschelling buoy 5 | 3.9
+ST-1606 | Ameland buoy 8 | 6.4
+ST-8797 | Stellendam light island 5 | 59.3
+ST-6939 | Westkapelle pile 9 | 9.1
+ST-9373 | Terschelling wave rider 1 | 73.3
+ST-0051 | Vlissingen platform 5 | 3.8
+ST-1453 | Zandvoort tide gauge 5 | 79.8
+ST-1879 | Zandvoort tide gauge 4 | 26.4
+ST-7543 | Egmond platform 4 | 61.1
+ST-1500 | Lemmer wave rider 7 | 74.7
+ST-3187 | Scheveningen tide gauge 7 | 63.5
+ST-0327 | Stavoren tide gauge 9 | 15.1
+ST-6380 | Egmond platform 5 | 10.1
+ST-4034 | Bath pile 7 | 42.6
+ST-1693 | Breskens wave rider 5 | 93.3
+ST-5540 | Goeree buoy 2 | 39.2
+ST-5864 | Oudeschild platform 9 | 7.9
+ST-1852 | Egmond light island 5 | 52.6
+ST-4424 | Goeree light island 7 | 22.7
+ST-5500 | Vlieland wave rider 6 | 30.3
+ST-2903 | Brouwershaven tide gauge 4 | 45.1
+ST-7237 | Zandvoort pile 1 | 35.7
+ST-8372 | Harlingen light island 9 | 19.1
+ST-8798 | Zandvoort pile 1 | 86.6
+ST-3022 | Terschelling platform 3 | 36.4
+ST-5854 | Petten light island 8 | 17.1
+ST-5330 | Ameland tide gauge 2 | 77.4
+ST-0927 | Lauwersoog buoy 7 | 26.5
+ST-3100 | Hoek van Holland buoy 4 | 93.4
+ST-8956 | Egmond buoy 8 | 38.7
+ST-7071 | Breskens wave rider 8 | 76.8
+ST-9296 | Den Helder platform 7 | 37.6
+ST-4436 | Bath buoy 7 | 31.9
+ST-2173 | Urk buoy 7 | 13.8
+ST-0684 | Zandvoort light island 6 | 55.8
+ST-8219 | Yerseke light island 4 | 22.1
+ST-4908 | Eemshaven tide gauge 8 | 82.5
+ST-1895 | Borssele pile 5 | 68.4
+ST-3799 | Vlissingen light island 5 | 18.6
+ST-1869 | Eemshaven tide gauge 7 | 22.2
+ST-8171 | Hansweert pile 1 | 34.2
+ST-9000 | Lemmer pile 6 | 48.5
+ST-8004 | IJmuiden buoy 4 | 41.7
+ST-7712 | Yerseke buoy 2 | 66.8
+ST-2702 | IJmuiden buoy 6 | 93.2
+ST-3148 | Hansweert light island 6 | 63.7
+ST-3862 | Cadzand buoy 8 | 8.4
+ST-2656 | Westkapelle buoy 5 | 20.4
+ST-5249 | Lemmer platform 6 | 91.8
+ST-2075 | Hoek van Holland buoy 3 | 58.9
+ST-4027 | Vlissingen light island 3 | 41.7
+ST-9666 | Den Helder tide gauge 2 | 93.3
+ST-6617 | Scheveningen light island 1 | 11.3
+ST-9759 | Enkhuizen buoy 4 | 53.7
+ST-7915 | Bath buoy 6 | 6.3
+ST-6791 | Vlieland pile 9 | 24.7
+ST-3144 | Marken pile 3 | 5.8
+ST-4402 | Vlieland buoy 7 | 63.2
+ST-2115 | Brouwershaven light island 9 | 14.5
+ST-9275 | Oudeschild platform 9 | 60.2
+ST-1903 | Vlissingen pile 6 | 57.4
+ST-1422 | Ameland wave rider 8 | 52.1
+ST-8214 | Katwijk tide gauge 4 | 85.9
+ST-1532 | Goeree tide gauge 4 | 21.1
+ST-5405 | Bath tide gauge 8 | 2.9
+ST-2769 | Maasmond pile 3 | 15.4
+ST-6105 | Hansweert tide gauge 2 | 85.4
+ST-1904 | Oudeschild buoy 2 | 49.5
+ST-5146 | Hansweert platform 9 | 74.8
+ST-4122 | Marken platform 5 | 79.6
+ST-9414 | Delfzijl pile 1 | 31.4
+ST-1285 | Kornwerderzand wave rider 2 | 44.6
+ST-3588 | Petten wave rider 5 | 75.5
+ST-4086 | Petten light island 2 | 66.1
+ST-9248 | Egmond platform 6 | 2.4
+ST-7662 | Egmond wave rider 2 | 36.3
+ST-7327 | IJmuiden platform 7 | 53.1
+ST-8228 | Zandvoort pile 7 | 20.6
+ST-9852 | Vlissingen light island 2 | 51.8
+ST-8146 | Lemmer pile 1 | 38.4
+ST-9109 | Kornwerderzand wave rider 7 | 81.5
+ST-1141 | Brouwershaven light island 4 | 21.4
+ST-2337 | Lemmer pile 3 | 63.9
+ST-7261 | Lauwersoog tide gauge 7 | 42.8
+ST-6146 | Zandvoort light island 3 | 66.7
+ST-3696 | Petten platform 3 | 66.6
+ST-5965 | IJmuiden wave rider 2 | 17.5
+ST-3827 | Marken light island 3 | 9.9
+ST-9834 | Ameland platform 3 | 4.5
+ST-7470 | Schiermonnikoog light island 5 | 92.9
+ST-2130 | Cadzand platform 2 | 46.9
+ST-0728 | Marken platform 8 | 51.5
+ST-9942 | IJmuiden wave rider 3 | 28.7
+ST-9938 | Delfzijl tide gauge 4 | 11.1
+ST-0588 | Urk wave rider 6 | 54.2
+ST-4114 | Scheveningen wave rider 6 | 49.3
+ST-9814 | Westkapelle pile 3 | 34.9
+ST-9039 | Texel platform 2 | 41.9
+ST-7895 | Borssele wave rider 5 | 5.7
+ST-5929 | Stellendam pile 4 | 49.3
+ST-9398 | Breskens pile 8 | 30.2
+ST-0949 | Cadzand pile 7 | 17.5
+ST-2979 | Breskens light island 8 | 4.5
+ST-6872 | Hoek van Holland platform 6 | 59.4
+ST-0842 | Egmond light island 3 | 58.2
+ST-6389 | Callantsoog buoy 6 | 28.6
+ST-6283 | Oosterschelde buoy 4 | 43.8
+ST-0257 | Lemmer wave rider 5 | 26.5
+ST-8362 | Noordwijk wave rider 4 | 74.2
+ST-9747 | Kornwerderzand buoy 7 | 91.1
+ST-1896 | Egmond wave rider 7 | 14.6
+ST-6669 | Lemmer wave rider 4 | 39.7
+ST-9175 | Terschelling tide gauge 4 | 54.9
+ST-9088 | Delfzijl tide gauge 6 | 74.3
+ST-6575 | Yerseke tide gauge 7 | 90.6
+ST-4226 | Enkhuizen platform 5 | 48.2
+ST-3206 | Hoek van Holland platform 2 | 70.6
+ST-8753 | Cadzand tide gauge 1 | 58.4
+ST-1209 | Vlissingen buoy 7 | 88.9
+ST-3356 | Terneuzen platform 1 | 40.4
+ST-1669 | Maasmond tide gauge 4 | 87.5
+ST-0598 | Schiermonnikoog platform 7 | 41.2
+ST-1883 | Yerseke wave rider 7 | 52.7
+ST-7039 | Den Helder tide gauge 7 | 53.6
+ST-8583 | Callantsoog tide gauge 2 | 79.8
+ST-4859 | Enkhuizen tide gauge 4 | 95.2
+ST-6889 | Texel wave rider 6 | 72.4
+ST-5857 | Kornwerderzand tide gauge 9 | 41.6
+ST-8534 | Scheveningen buoy 8 | 71.3
+ST-0214 | Stellendam tide gauge 9 | 80.7
+ST-4175 | Hoek van Holland buoy 4 | 95.4
+ST-9386 | Kornwerderzand tide gauge 4 | 79.7
+ST-2148 | Egmond pile 6 | 77.8
+ST-3200 | Bath pile 8 | 2.8
+ST-8748 | Hansweert tide gauge 4 | 55.6
+ST-2553 | Oosterschelde buoy 8 | 61.9
+ST-8571 | Egmond tide gauge 4 | 78.8
+ST-0105 | Noordwijk light island 3 | 10.2
+ST-1147 | Den Helder light island 2 | 55.9
+ST-6362 | Lauwersoog platform 4 | 5.1
+ST-4583 | Egmond pile 2 | 3.6
+ST-0380 | Enkhuizen wave rider 2 | 56.3
+ST-0288 | Marken light island 4 | 12.5
+ST-0592 | Lauwersoog tide gauge 2 | 3.9
+ST-7691 | Hansweert pile 4 | 12.3
+ST-0485 | Borssele wave rider 9 | 5.5
+ST-9082 | Goeree buoy 9 | 95.3
+ST-2488 | Den Helder wave rider 5 | 91.2
+ST-0131 | Hansweert light island 7 | 25.8
+ST-0869 | Stavoren wave rider 5 | 2.1
+ST-3631 | Katwijk tide gauge 7 | 79.7
+ST-4535 | Terneuzen tide gauge 2 | 32.6
+ST-7427 | Maasmond buoy 7 | 31.2
+ST-3182 | Texel buoy 9 | 22.9
+ST-7588 | Hansweert tide gauge 9 | 13.6
+ST-6233 | Vlieland wave rider 8 | 81.8
+ST-8131 | Callantsoog platform 6 | 89.6
+ST-0249 | Egmond pile 5 | 27.5
+ST-4868 | Callantsoog tide gauge 6 | 7.6
+ST-5105 | Petten light island 7 | 6.6
+ST-4891 | Schiermonnikoog pile 6 | 93.4
+ST-9107 | Hoek van Holland platform 3 | 84.6
+ST-6671 | Hoek van Holland light island 7 | 30.4
+ST-9502 | Borssele buoy 4 | 65.4
+ST-7251 | Ameland light island 5 | 69.9
+ST-1092 | Borssele wave rider 8 | 57.9
+ST-5170 | Maasmond buoy 4 | 22.9
+ST-3633 | Vlieland tide gauge 6 | 76.9
+ST-6622 | Delfzijl platform 5 | 9.7
+ST-1579 | Terschelling light island 4 | 47.4
+ST-2037 | Oosterschelde pile 4 | 84.5
+ST-0566 | Stavoren wave rider 7 | 7.5
+ST-9503 | Oudeschild pile 4 | 4.5
+ST-9923 | Stavoren wave rider 1 | 43.9
+ST-9867 | Noordwijk platform 4 | 69.9
+ST-8124 | Bath pile 8 | 94.9
+ST-3276 | Stavoren wave rider 4 | 53.3
+ST-8345 | Eemshaven light island 3 | 41.3
+ST-4611 | Scheveningen tide gauge 6 | 63.8
+ST-8590 | Yerseke pile 5 | 51.9
+ST-8342 | Maasmond light island 8 | 45.2
+ST-9215 | Lemmer tide gauge 4 | 8.7
+ST-6544 | Vlissingen light island 2 | 25.6
+ST-5497 | Callantsoog pile 6 | 7.7
+ST-7472 | Petten wave rider 6 | 47.8
+ST-4279 | Terschelling pile 5 | 18.7
+ST-5918 | Scheveningen light island 1 | 49.7
+ST-0641 | Westkapelle platform 4 | 10.9
+ST-3128 | Katwijk tide gauge 2 | 33.5
+ST-5389 | Urk pile 9 | 67.9
+ST-0763 | Borssele buoy 5 | 95.2
+ST-1323 | Stellendam tide gauge 9 | 21.2
+ST-3582 | Hoek van Holland light island 4 | 3.6
+ST-6128 | Urk light island 2 | 26.1
+ST-4825 | Texel tide gauge 4 | 46.6
+ST-9303 | Terneuzen wave rider 6 | 14.5
+ST-8622 | Kornwerderzand wave rider 7 | 14.2
+ST-8879 | Vlissingen wave rider 3 | 46.5
+ST-3538 | Texel tide gauge 8 | 46.5
+ST-5736 | IJmuiden wave rider 9 | 74.1
+ST-0910 | Maasmond buoy 1 | 33.4
+ST-5416 | Oudeschild tide gauge 4 | 95.7
+ST-1104 | Harlingen buoy 9 | 74.7
+ST-2579 | Oosterschelde platform 8 | 68.5
+ST-1637 | Marken buoy 3 | 34.6
+ST-5939 | Schiermonnikoog tide gauge 7 | 83.2
+ST-7614 | Eemshaven tide gauge 6 | 2.9
+ST-2310 | Vlissingen light island 6 | 69.8
+ST-5208 | Hansweert wave rider 5 | 73.5
+ST-0966 | Borssele buoy 6 | 82.4
+ST-4077 | Urk buoy 2 | 45.2
+ST-4491 | Brouwershaven light island 9 | 42.1
+ST-1269 | Urk tide gauge 3 | 66.9
+ST-0678 | Lemmer pile 8 | 22.6
+ST-0278 | Enkhuizen wave rider 6 | 82.4
+ST-2519 | Katwijk light island 8 | 63.5
+ST-8139 | Stellendam platform 7 | 13.6
+ST-5751 | Westkapelle tide gauge 4 | 13.7
+ST-3804 | Borssele wave rider 1 | 35.9
+ST-4827 | Maasmond buoy 6 | 71.5
+ST-5649 | Kornwerderzand pile 7 | 53.8
+ST-8396 | Vlissingen tide gauge 4 | 40.5
+ST-3734 | Schiermonnikoog light island 1 | 39.2
+ST-2997 | Harlingen tide gauge 7 | 48.9
+ST-2193 | Cadzand buoy 3 | 86.7
+ST-1069 | Callantsoog wave rider 3 | 49.8
+ST-1458 | Goeree buoy 5 | 27.9
+ST-7408 | Lauwersoog buoy 7 | 78.2
+ST-7882 | Goeree light island 1 | 91.3
+ST-1296 | Yerseke buoy 5 | 93.3
+ST-7399 | Lauwersoog platform 4 | 89.5
+ST-5714 | Urk light island 1 | 46.7
+ST-7561 | Delfzijl buoy 8 | 55.8
+ST-4917 | Cadzand buoy 3 | 19.2
+ST-5689 | Callantsoog buoy 7 | 18.7
+ST-4772 | Hansweert platform 1 | 3.8
+ST-4916 | Katwijk light island 3 | 11.6
+ST-1349 | Stavoren wave rider 6 | 71.3
+ST-6518 | Borssele buoy 7 | 11.6
+ST-5962 | Terneuzen tide gauge 2 | 38.5
+ST-5868 | Stellendam wave rider 8 | 93.9
+ST-7158 | Oosterschelde buoy 4 | 18.1
+ST-0606 | Urk buoy 8 | 88.2
+ST-8873 | Kornwerderzand buoy 3 | 27.7
+ST-6822 | Maasmond wave rider 2 | 57.2
+ST-8947 | Hansweert wave rider 2 | 30.7
+ST-3351 | Lemmer wave rider 7 | 95.5
+ST-2398 | Cadzand pile 1 | 38.4
+ST-7405 | Stavoren tide gauge 9 | 44.3
+ST-5665 | Breskens tide gauge 1 | 33.1
+ST-9374 | Enkhuizen platform 3 | 15.7
+ST-7762 | Zandvoort tide gauge 1 | 79.7
+ST-5176 | Stavoren light island 1 | 76.9
+ST-2471 | Harlingen platform 5 | 45.6
+ST-6066 | Harlingen platform 1 | 50.4
+ST-2500 | Harlingen platform 1 | 68.3
+ST-4443 | Ameland platform 1 | 21.5
+ST-3784 | Yerseke light island 1 | 32.7
+ST-1143 | Terneuzen platform 1 | 31.9
+ST-7855 | IJmuiden light island 3 | 23.5
+ST-9297 | Maasmond platform 1 | 22.5
+ST-9268 | Oudeschild wave rider 6 | 22.6
+ST-9788 | Cadzand platform 7 | 19.8
+ST-5590 | Stellendam platform 4 | 69.9
+ST-2354 | Kornwerderzand platform 9 | 27.6
+ST-9060 | Hansweert platform 1 | 75.9
+ST-7718 | Delfzijl tide gauge 8 | 23.3
+ST-1212 | Kornwerderzand buoy 3 | 23.2
+ST-8323 | Terneuzen platform 5 | 4.4
+ST-5741 | Terschelling wave rider 3 | 93.7
+ST-2964 | Schiermonnikoog tide gauge 9 | 60.7
+ST-0267 | Lauwersoog pile 3 | 71.9
+ST-9690 | Den Helder light island 2 | 92.2
+ST-0626 | Maasmond pile 9 | 79.7
+ST-7145 | Den Helder tide gauge 7 | 58.2
+ST-0337 | Lauwersoog tide gauge 3 | 60.2
+ST-0977 | Lemmer wave rider 7 | 93.6
+ST-9427 | Vlissingen buoy 2 | 22.8
+ST-4529 | Yerseke pile 5 | 72.6
+ST-8736 | Hoek van Holland light island 9 | 23.7
+ST-6337 | Kornwerderzand tide gauge 8 | 82.4
+ST-7110 | Hansweert pile 6 | 71.3
+ST-5318 | Ameland pile 9 | 12.9
+ST-0887 | Petten platform 5 | 52.9
+ST-8261 | Harlingen platform 8 | 23.6
+ST-9542 | Noordwijk tide gauge 6 | 75.1
+ST-9981 | Stellendam tide gauge 5 | 81.1
+ST-4738 | Callantsoog platform 6 | 44.2
+ST-2456 | Brouwershaven platform 6 | 37.4
+ST-3250 | Kornwerderzand platform 3 | 46.9
+ST-6757 | Noordwijk buoy 5 | 19.6
+ST-2711 | Egmond wave rider 8 | 62.4
+ST-9096 | Enkhuizen light island 7 | 95.3
+ST-3603 | Stavoren pile 6 | 25.5
+ST-5183 | Oosterschelde pile 8 | 87.5
+ST-7552 | Enkhuizen pile 9 | 72.4
+ST-2908 | Delfzijl light island 5 | 2.4
+ST-1253 | Egmond light island 2 | 30.6
+ST-1287 | Lemmer buoy 9 | 48.9
+ST-3275 | Borssele pile 5 | 87.8
+ST-5754 | Terschelling light island 6 | 25.1
+ST-5954 | Katwijk buoy 8 | 50.9
+ST-6048 | Terneuzen platform 7 | 95.4
+ST-9281 | Den Helder pile 7 | 58.9
+ST-5989 | Zandvoort buoy 2 | 12.1
+ST-2379 | Terneuzen tide gauge 1 | 45.2
+ST-8302 | Stellendam wave rider 2 | 78.5
+ST-8603 | Yerseke pile 2 | 17.6
+ST-2334 | Schiermonnikoog wave rider 8 | 93.6
+ST-7125 | Delfzijl platform 8 | 37.7
+ST-6252 | IJmuiden buoy 7 | 7.2
+ST-0191 | Vlissingen pile 4 | 44.4
+ST-2506 | Callantsoog tide gauge 5 | 71.1
+ST-2847 | Stavoren platform 5 | 11.2
+ST-0834 | Marken pile 9 | 38.6
+ST-6364 | Eemshaven light island 7 | 24.8
+ST-6588 | Terneuzen pile 8 | 41.7
+ST-1523 | Vlissingen buoy 8 | 5.8
+ST-4580 | Borssele wave rider 6 | 3.8
+ST-4572 | Egmond light island 7 | 70.9
+ST-9211 | Eemshaven wave rider 6 | 51.6
+ST-2915 | Lemmer wave rider 3 | 72.4
+ST-1786 | Cadzand tide gauge 6 | 20.2
+ST-1836 | Ameland tide gauge 8 | 40.8
+ST-1355 | Stavoren platform 8 | 62.9
+ST-3691 | Goeree light island 2 | 85.9
+ST-1993 | Bath pile 3 | 68.6
+ST-5884 | Egmond buoy 5 | 4.8
+ST-8667 | Schiermonnikoog platform 7 | 45.3
+ST-8569 | Ameland tide gauge 1 | 13.7
+ST-9089 | IJmuiden pile 9 | 61.9
+ST-3208 | Lemmer platform 8 | 54.2
+ST-6430 | Harlingen buoy 1 | 47.4
+ST-3890 | Lemmer pile 3 | 42.1
+ST-4752 | Terschelling platform 3 | 14.8
+ST-8653 | Harlingen light island 8 | 87.5
+ST-8987 | Westkapelle buoy 1 | 93.8
+ST-7780 | Hansweert buoy 2 | 46.1
+ST-8707 | Katwijk pile 1 | 36.8
+ST-5666 | Breskens light island 4 | 85.8
+ST-9152 | Oosterschelde wave rider 7 | 18.9
+ST-5022 | Brouwershaven wave rider 2 | 81.3
+ST-1282 | Den Helder wave rider 9 | 42.4
+ST-8029 | Bath light island 8 | 28.4
+ST-4116 | Breskens tide gauge 3 | 77.2
+ST-0533 | Texel wave rider 2 | 48.6
+ST-1528 | Westkapelle buoy 8 | 8.2
+ST-8286 | Urk pile 7 | 30.4
+ST-1321 | Oudeschild pile 9 | 27.9
+ST-0901 | Katwijk wave rider 8 | 61.5
+ST-3805 | Egmond wave rider 3 | 16.9
+ST-7191 | Vlieland light island 6 | 92.1
+ST-4943 | Petten pile 9 | 26.1
+ST-7931 | Den Helder light island 1 | 2.2
+ST-2691 | Yerseke tide gauge 2 | 80.1
+ST-2052 | Borssele wave rider 3 | 91.5
+ST-0993 | Vlieland tide gauge 9 | 47.9
+ST-2447 | Terneuzen light island 6 | 44.1
+ST-4654 | Petten tide gauge 8 | 88.5
+ST-1710 | Lemmer platform 1 | 17.2
+ST-9514 | Texel light island 8 | 79.3
+ST-7961 | Ameland buoy 3 | 80.8
+ST-4504 | Cadzand tide gauge 5 | 5.7
+ST-0282 | Urk light island 3 | 72.4
+ST-0459 | Stavoren platform 7 | 44.3
+ST-1706 | Marken pile 6 | 35.5
+ST-7177 | Callantsoog pile 5 | 75.3
+ST-3067 | Harlingen wave rider 4 | 31.7
+ST-0169 | Yerseke buoy 5 | 13.1
+ST-3379 | Marken buoy 9 | 17.5
+ST-6613 | Borssele wave rider 8 | 59.7
+ST-1256 | Kornwerderzand pile 5 | 15.8
+ST-5155 | Harlingen buoy 4 | 60.6
+ST-2299 | Bath wave rider 2 | 7.1
+ST-3692 | Vlissingen buoy 9 | 23.3
+ST-1007 | Vlissingen light island 4 | 7.5
+ST-2035 | Bath pile 2 | 72.7
+ST-8509 | Hoek van Holland pile 6 | 18.5
+ST-1483 | Schiermonnikoog buoy 9 | 85.1
+ST-3396 | Lauwersoog light island 2 | 12.6
+ST-7686 | Hoek van Holland buoy 8 | 48.6
+ST-5647 | Borssele tide gauge 1 | 21.8
+ST-0634 | Urk pile 5 | 81.4
+ST-1235 | Brouwershaven buoy 9 | 44.8
+ST-0787 | Oosterschelde buoy 9 | 9.4
+ST-6552 | Katwijk tide gauge 8 | 10.5
+ST-8908 | Yerseke platform 3 | 62.9
+ST-6593 | Stavoren platform 7 | 58.4
+ST-6025 | Borssele pile 2 | 91.9
+ST-1940 | Petten tide gauge 8 | 47.5
+ST-5967 | Cadzand light island 1 | 15.8
+ST-9341 | Hoek van Holland platform 1 | 6.8
+ST-9008 | Ameland pile 7 | 15.4
+ST-6759 | Texel wave rider 3 | 59.1
+ST-6237 | Kornwerderzand pile 1 | 66.2
+ST-0521 | Egmond pile 4 | 36.1
+ST-2018 | Scheveningen wave rider 7 | 79.4
+ST-2750 | Goeree pile 3 | 26.5
+ST-6008 | Vlissingen platform 3 | 70.6
+ST-2776 | Delfzijl platform 2 | 67.2
+ST-5267 | Noordwijk tide gauge 4 | 31.9
+ST-7805 | Lemmer wave rider 5 | 48.5
+ST-5548 | Goeree light island 3 | 92.2
+ST-6155 | Kornwerderzand buoy 2 | 55.9
+ST-6602 | Yerseke platform 3 | 66.7
+ST-5366 | Breskens light island 8 | 48.1
+ST-1052 | Westkapelle buoy 7 | 11.9
+ST-8264 | Egmond pile 5 | 82.9
+ST-8698 | Lauwersoog tide gauge 8 | 27.2
+ST-7633 | Lauwersoog pile 4 | 32.9
+ST-7642 | Maasmond buoy 1 | 4.4
+ST-1719 | Harlingen platform 7 | 21.8
+ST-0275 | Zandvoort buoy 8 | 24.7
+ST-8784 | Enkhuizen pile 9 | 69.1
+ST-8367 | Lemmer tide gauge 3 | 5.2
+ST-8843 | Cadzand wave rider 3 | 4.1
+ST-1351 | Urk platform 3 | 10.8
+ST-7395 | Bath platform 2 | 77.4
+ST-2867 | Callantsoog tide gauge 2 | 54.9
+ST-8559 | Bath tide gauge 9 | 27.8
+ST-9321 | Lemmer wave rider 8 | 56.5
+ST-4805 | Scheveningen tide gauge 7 | 83.9
+ST-9812 | Lauwersoog tide gauge 8 | 69.8
+ST-1080 | Stavoren buoy 6 | 48.3
+ST-1716 | Goeree buoy 8 | 46.1
+ST-8579 | Harlingen wave rider 7 | 4.4
+ST-2067 | Brouwershaven buoy 1 | 59.3
+ST-3778 | Yerseke buoy 3 | 69.1
+ST-1863 | Vlieland platform 3 | 95.3
+ST-8755 | Stellendam buoy 2 | 28.4
+ST-4967 | Schiermonnikoog pile 9 | 12.8
+ST-4599 | Yerseke platform 9 | 19.5
+ST-0182 | Breskens buoy 4 | 51.4
+ST-9977 | Vlissingen wave rider 1 | 47.9
+ST-0855 | Kornwerderzand tide gauge 6 | 88.7
+ST-5574 | Texel tide gauge 3 | 80.4
+ST-8432 | Callantsoog light island 6 | 20.3
+ST-3934 | Brouwershaven pile 3 | 53.5
+ST-7114 | Petten light island 2 | 55.3
+ST-2307 | Oosterschelde light island 3 | 45.6
+ST-6481 | Vlieland pile 6 | 26.7
+ST-2010 | Bath light island 8 | 85.4
+ST-8940 | Vlieland light island 1 | 64.4
+ST-2169 | Texel pile 1 | 5.8
+ST-1985 | Maasmond wave rider 6 | 44.7
+ST-7200 | Stavoren wave rider 8 | 56.9
+ST-9517 | Noordwijk tide gauge 2 | 38.9
+ST-9839 | Lauwersoog pile 5 | 34.7
+ST-1280 | Zandvoort buoy 9 | 82.7
+ST-1941 | Cadzand light island 2 | 27.9
+ST-6564 | Vlieland buoy 5 | 94.2
+ST-0245 | Maasmond tide gauge 5 | 89.8
+ST-0086 | Zandvoort tide gauge 2 | 95.9
+ST-9344 | Urk pile 2 | 81.1
+ST-9379 | Petten buoy 2 | 59.7
+ST-9429 | Eemshaven pile 1 | 17.1
+ST-5133 | Den Helder wave rider 2 | 21.1
+ST-5052 | Vlieland wave rider 3 | 12.8
+ST-6262 | Vlieland pile 6 | 3.2
+ST-2462 | Schiermonnikoog light island 2 | 45.8
+ST-7772 | Katwijk wave rider 2 | 58.1
+ST-3347 | Ameland buoy 2 | 33.1
+ST-0853 | Callantsoog platform 1 | 41.9
+ST-6607 | Egmond pile 2 | 24.6
+ST-9725 | Urk wave rider 1 | 42.8
+ST-6981 | Texel platform 9 | 14.5
+ST-2941 | Zandvoort buoy 2 | 53.3
+ST-7331 | Katwijk tide gauge 9 | 85.1
+ST-9005 | Yerseke light island 9 | 23.6
+ST-2135 | Scheveningen light island 8 | 26.1
+ST-8475 | Noordwijk light island 3 | 87.9
+ST-2905 | Schiermonnikoog pile 6 | 88.2
+ST-9763 | Egmond pile 8 | 78.3
+ST-3847 | Den Helder buoy 4 | 66.9
+ST-0701 | Stavoren pile 5 | 87.6
+ST-4092 | Vlissingen wave rider 1 | 88.4
+ST-3023 | Scheveningen wave rider 8 | 46.4
+ST-3386 | Kornwerderzand buoy 5 | 28.1
+ST-7854 | Eemshaven buoy 3 | 86.7
+ST-6510 | Hoek van Holland wave rider 2 | 16.5
+ST-7004 | Vlieland wave rider 5 | 11.6
+ST-4739 | Bath pile 6 | 52.8
+ST-8933 | Goeree light island 2 | 26.7
+ST-3129 | Petten platform 6 | 46.1
+ST-5212 | Egmond platform 7 | 95.6
+ST-3082 | Delfzijl platform 9 | 54.1
+ST-2240 | Noordwijk light island 9 | 81.7
+ST-0044 | Hoek van Holland light island 1 | 13.7
+ST-9620 | Harlingen wave rider 8 | 71.7
+ST-4913 | Hoek van Holland pile 8 | 55.9
+ST-7673 | Petten platform 5 | 30.4
+ST-6168 | Terneuzen platform 6 | 89.2
+ST-9452 | Oudeschild light island 8 | 60.4
+ST-4111 | Callantsoog platform 3 | 95.8
+ST-5986 | Westkapelle wave rider 6 | 79.7
+ST-3184 | Kornwerderzand light island 9 | 60.2
+ST-2709 | Lauwersoog light island 3 | 65.9
+ST-9964 | Delfzijl tide gauge 7 | 17.1
+ST-2486 | Kornwerderzand platform 2 | 65.9
+ST-9217 | Delfzijl buoy 3 | 54.2
+ST-8361 | Goeree light island 5 | 79.1
+ST-2953 | Oudeschild platform 9 | 12.6
+ST-1977 | Oosterschelde platform 1 | 70.1
+ST-7568 | Terschelling platform 2 | 51.7
+ST-8927 | Texel wave rider 2 | 94.3
+ST-3587 | Oosterschelde wave rider 1 | 3.8
+ST-3651 | Harlingen wave rider 3 | 61.9
+ST-1392 | Brouwershaven buoy 8 | 75.1
+ST-9622 | Yerseke light island 6 | 93.1
+ST-3029 | Westkapelle pile 7 | 95.1
+ST-7782 | Scheveningen buoy 7 | 51.2
+ST-9901 | Callantsoog tide gauge 7 | 71.7
+ST-2266 | Schiermonnikoog platform 4 | 31.5
+ST-8094 | Goeree buoy 5 | 81.4
+ST-6224 | Harlingen buoy 6 | 51.8
+ST-1238 | Breskens buoy 5 | 5.9
+ST-6216 | Oosterschelde pile 3 | 58.6
+ST-3492 | Schiermonnikoog buoy 5 | 89.3
+ST-6782 | Den Helder platform 5 | 50.2
+ST-8860 | Hoek van Holland buoy 8 | 2.6
+ST-1746 | Cadzand platform 3 | 29.5
+ST-3810 | Yerseke platform 5 | 30.9
+ST-3908 | Den Helder light island 6 | 40.5
+ST-5692 | Hansweert wave rider 7 | 51.3
+ST-9127 | Brouwershaven pile 5 | 11.7
+ST-8872 | Ameland platform 8 | 12.6
+ST-0633 | Terneuzen buoy 1 | 55.3
+ST-8497 | Callantsoog platform 2 | 70.3
+ST-1144 | Delfzijl pile 3 | 29.5
+ST-1753 | Katwijk wave rider 7 | 4.1
+ST-2458 | Zandvoort pile 1 | 29.7
+ST-9760 | Lauwersoog buoy 3 | 88.7
+ST-3020 | Oosterschelde platform 5 | 37.9
+ST-1037 | Westkapelle platform 8 | 4.4
+ST-9028 | Petten wave rider 9 | 52.9
+ST-8841 | Maasmond light island 3 | 17.9
+ST-5096 | Delfzijl buoy 5 | 28.9
+ST-2668 | Lemmer light island 4 | 59.3
+ST-7467 | Schiermonnikoog platform 6 | 27.9
+ST-9966 | Katwijk buoy 9 | 34.8
+ST-3720 | Westkapelle light island 8 | 86.9
+ST-4807 | Hoek van Holland tide gauge 2 | 41.9
+ST-1800 | Lauwersoog buoy 5 | 41.2
+ST-4300 | Bath platform 2 | 82.7
+ST-5195 | Delfzijl tide gauge 9 | 45.7
+ST-3194 | Goeree tide gauge 4 | 83.3
+ST-7580 | Oosterschelde platform 4 | 18.9
+ST-3377 | Katwijk tide gauge 9 | 75.2
+ST-2378 | Terschelling light island 4 | 47.9
+ST-1936 | Schiermonnikoog light island 2 | 85.9
+ST-1488 | Vlissingen wave rider 5 | 11.8
+ST-8207 | Goeree pile 9 | 40.5
+ST-7293 | Delfzijl tide gauge 3 | 2.7
+ST-9289 | Oudeschild tide gauge 1 | 18.1
+ST-6260 | Den Helder pile 2 | 37.9
+ST-3479 | Zandvoort pile 8 | 86.4
+ST-0725 | Eemshaven buoy 7 | 93.2
+ST-3017 | Terschelling wave rider 4 | 86.3
+ST-9565 | Westkapelle wave rider 7 | 39.1
+ST-9259 | Breskens pile 9 | 85.8
+ST-0542 | Callantsoog pile 3 | 57.4
+ST-3381 | Egmond tide gauge 7 | 82.2
+ST-5123 | Oudeschild tide gauge 5 | 72.6
+
+Task: add a method getStationDepths(): array to src/StationService.php. It returns the depth of these eight stations from the list above, as an array with the station code as key and the depth as a float: ST-8124, ST-8416, ST-0275, ST-2738, ST-9127, ST-3028, ST-1253, ST-9275. Change no other file.

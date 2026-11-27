@@ -1,0 +1,29 @@
+#!/bin/sh
+# Checks the syntax of TypeScript and JavaScript files without running them.
+# Types and imports are not checked. The build agent may call this without
+# asking. "tsc" itself also accepts options that write files, such as --outDir.
+# One false alarm: tsc rejects an old octal number such as 0755 in JavaScript,
+# which browsers accept outside strict mode.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: ts-lint <file.ts> [<file.ts> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  # A name that starts with "-" would be read as an option, and one that
+  # starts with "@" as a file with options.
+  case "$file" in
+    -* | @*) file="./$file" ;;
+  esac
+  # --ignoreConfig keeps a tsconfig.json out of it: only these options count.
+  # --noCheck and --noResolve limit the check to the syntax of this one file.
+  if tsc --ignoreConfig --noEmit --noCheck --noResolve --allowJs --jsx preserve --pretty false "$file"; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"
