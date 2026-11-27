@@ -19,6 +19,13 @@ RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}"
 COPY php-lint /usr/local/bin/php-lint
 RUN chmod 755 /usr/local/bin/php-lint
 
+# The TypeScript compiler, for ts-lint: it checks the syntax of TypeScript and
+# JavaScript files.
+RUN npm install -g "typescript@7.0.2"
+
+COPY ts-lint /usr/local/bin/ts-lint
+RUN chmod 755 /usr/local/bin/ts-lint
+
 # Translates paths for Zed on Windows. Node runs TypeScript files directly.
 COPY acp-path-bridge.ts /usr/local/bin/acp-path-bridge.ts
 RUN chmod 755 /usr/local/bin/acp-path-bridge.ts

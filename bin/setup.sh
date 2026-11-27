@@ -48,7 +48,7 @@ read_local_setting() {
 }
 
 ask_settings() {
-  local default_role=client role ssh_host="" projects_dir
+  local default_role=client role ssh_host="" projects_dir use_gpu=0
   if has_nvidia_gpu; then default_role=server; fi
 
   echo "A server runs the models on its GPU. A client reaches a server over SSH."
@@ -57,6 +57,15 @@ ask_settings() {
     if [ "$role" = server ] || [ "$role" = client ]; then break; fi
     echo "Type server or client."
   done
+
+  # A server uses the NVIDIA GPU. Without one, setup would offer to install
+  # its driver on every run.
+  if [ "$role" = server ]; then
+    use_gpu=1
+    if ! has_nvidia_gpu && confirm "No NVIDIA GPU found. Run the models on the processor instead, which is slow?"; then
+      use_gpu=0
+    fi
+  fi
 
   if [ "$role" = client ]; then
     while true; do
@@ -78,20 +87,24 @@ ask_settings() {
     esac
     # OpenCode can read and write this whole folder, so it must not contain
     # the home folder with ~/.ssh.
-    case "$HOME/" in
-      "$projects_dir/"*)
-        echo "Choose a folder inside your home folder, not the home folder itself."
-        continue
-        ;;
-    esac
+    if is_inside "$HOME" "$projects_dir"; then
+      echo "Choose a folder inside your home folder, not the home folder itself."
+      continue
+    fi
+    # It must not contain this repo either: an agent could then change its own
+    # permission rules and the scripts in bin/.
+    if is_inside "$REPO_ROOT" "$projects_dir"; then
+      echo "Choose a folder that does not contain this repo ($REPO_ROOT)."
+      continue
+    fi
     break
   done
 
   cp "$REPO_ROOT/local.env.example" "$REPO_ROOT/local.env"
   set_local_setting ROLE "$role"
   set_local_setting PROJECTS_DIR "$projects_dir"
+  set_local_setting USE_GPU "$use_gpu"
   if [ "$role" = client ]; then
-    set_local_setting USE_GPU 0
     set_local_setting SSH_HOST "$ssh_host"
   fi
   info "Saved your answers in local.env"
@@ -132,7 +145,7 @@ install_nvidia_driver() {
 }
 
 install_docker() {
-  local user_name
+  local user_name compose_package
   user_name="$(id -un)"
 
   if ! command -v docker >/dev/null 2>&1; then
@@ -144,6 +157,22 @@ install_docker() {
     sudo apt-get update
     sudo apt-get install -y docker.io docker-compose-v2
     sudo systemctl enable --now docker
+  fi
+
+  if ! docker compose version >/dev/null 2>&1; then
+    if is_wsl; then
+      die "Docker Compose is not available in WSL" "update Docker Desktop and enable its WSL integration"
+    fi
+    # Docker from Docker's own repository (docker-ce) names the package
+    # differently than Docker from Ubuntu (docker.io).
+    compose_package=docker-compose-v2
+    if dpkg -s docker-ce >/dev/null 2>&1; then
+      compose_package=docker-compose-plugin
+    fi
+    confirm "The Docker Compose plugin is missing. Install $compose_package now (needs sudo)?" ||
+      die "the Docker Compose plugin is needed" "sudo apt-get install $compose_package"
+    sudo apt-get update
+    sudo apt-get install -y "$compose_package"
   fi
 
   if docker info >/dev/null 2>&1; then

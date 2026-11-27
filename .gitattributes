@@ -1,0 +1,3 @@
+# The scripts run in Linux containers and under WSL, where a CRLF line end
+# breaks them. Git for Windows would otherwise check files out with CRLF.
+* text=auto eol=lf

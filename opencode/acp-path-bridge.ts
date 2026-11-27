@@ -4,12 +4,17 @@
 //
 // Zed and OpenCode talk ACP: one JSON-RPC message per line on stdin and stdout.
 // Zed names files by their Windows path (E:\projects\app), while the container
-// has the same folder at PROJECTS_DIR (/mnt/e/projects/app). This rewrites each
-// JSON string that is a whole path or file URI under the projects folder, in
-// both directions. Running text and file contents are left alone.
+// has the same folder at PROJECTS_DIR (/mnt/e/projects/app). This rewrites the
+// ACP fields that hold a path or a file URI under the projects folder, in both
+// directions. Every other string is text or file content and stays as it is.
 
 import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
+
+// The ACP fields that hold a path or a file URI: the project folder and the
+// extra folders of a session, file locations, diff paths and file links.
+const pathFieldNames = ["cwd", "additionalDirectories", "path", "uri"];
 
 const linuxProjectsDir = withoutTrailingSlash(process.env.PROJECTS_DIR ?? "");
 const windowsProjectsDir = withoutTrailingSlash(process.env.WINDOWS_PROJECTS_DIR ?? "");
@@ -26,9 +31,11 @@ if (command === undefined) {
     process.exit(1);
 }
 
-// Zed writes a Windows file URI as file:///E:/projects/app.
-const windowsUriPrefix = "file:///" + windowsProjectsDir.replaceAll("\\", "/");
-const linuxUriPrefix = "file://" + linuxProjectsDir;
+// Zed writes a Windows file URI as file:///E:/projects/app. A file URI writes
+// a space as %20 and encodes other special characters likewise, so the
+// prefixes are made the same way.
+const windowsUriPrefix = pathToFileURL(windowsProjectsDir, { windows: true }).href;
+const linuxUriPrefix = pathToFileURL(linuxProjectsDir, { windows: false }).href;
 
 function withoutTrailingSlash(path: string): string {
     return path.replace(/[\\/]+$/, "");
@@ -69,17 +76,23 @@ function toWindowsPath(value: string): string {
     return value;
 }
 
-function rewriteStrings(value: unknown, rewrite: (text: string) => string): unknown {
+// Rewrites the strings in the path fields of a message. fieldName is the name
+// of the field that holds value. The items of a list belong to the field that
+// holds the list, as in additionalDirectories.
+function rewritePathFields(value: unknown, fieldName: string, rewrite: (text: string) => string): unknown {
     if (typeof value === "string") {
-        return rewrite(value);
+        if (pathFieldNames.includes(fieldName)) {
+            return rewrite(value);
+        }
+        return value;
     }
     if (Array.isArray(value)) {
-        return value.map((item) => rewriteStrings(item, rewrite));
+        return value.map((item) => rewritePathFields(item, fieldName, rewrite));
     }
     if (value !== null && typeof value === "object") {
         const result: Record<string, unknown> = {};
         for (const [key, item] of Object.entries(value)) {
-            result[key] = rewriteStrings(item, rewrite);
+            result[key] = rewritePathFields(item, key, rewrite);
         }
         return result;
     }
@@ -96,7 +109,30 @@ function rewriteLine(line: string, rewrite: (text: string) => string): string {
         console.error(`acp-path-bridge: passing on a line that is not JSON (${String(error)}): ${line.slice(0, 200)}`);
         return line;
     }
-    return JSON.stringify(rewriteStrings(message, rewrite));
+    return JSON.stringify(rewritePathFields(message, "", rewrite));
+}
+
+// Calls handleLine for each line of the stream, and handleEnd after the last
+// one. Only "\n" ends a line. Node's readline also ends a line at U+2028 and
+// U+2029, which a JSON string may hold as they are, so it would cut such a
+// message in two.
+function readLines(stream: Readable, handleLine: (line: string) => void, handleEnd: () => void): void {
+    let unfinishedLine = "";
+    stream.setEncoding("utf8");
+    stream.on("data", (chunk: string) => {
+        const lines = (unfinishedLine + chunk).split("\n");
+        // The last part has no "\n" yet: it waits for the next chunk.
+        unfinishedLine = lines.pop() ?? "";
+        for (const line of lines) {
+            handleLine(line);
+        }
+    });
+    stream.on("end", () => {
+        if (unfinishedLine !== "") {
+            handleLine(unfinishedLine);
+        }
+        handleEnd();
+    });
 }
 
 const child = spawn(command, commandArgs, { stdio: ["pipe", "pipe", "inherit"] });
@@ -106,7 +142,10 @@ child.on("error", (error) => {
     process.exit(1);
 });
 child.on("close", (exitCode) => {
-    process.exit(exitCode ?? 1);
+    // process.exit() would drop output that is still on its way to Zed. So set
+    // the exit code and stop reading: Node then ends once stdout is empty.
+    process.exitCode = exitCode ?? 1;
+    process.stdin.destroy();
 });
 
 // This script is the container's main process, which ignores SIGTERM unless it
@@ -114,15 +153,22 @@ child.on("close", (exitCode) => {
 process.on("SIGTERM", () => child.kill("SIGTERM"));
 process.on("SIGINT", () => child.kill("SIGINT"));
 
-const linesFromZed = createInterface({ input: process.stdin, crlfDelay: Infinity });
-linesFromZed.on("line", (line) => {
-    child.stdin.write(rewriteLine(line, toContainerPath) + "\n");
-});
-linesFromZed.on("close", () => {
-    child.stdin.end();
-});
+readLines(
+    process.stdin,
+    (line) => {
+        child.stdin.write(rewriteLine(line, toContainerPath) + "\n");
+    },
+    () => {
+        child.stdin.end();
+    },
+);
 
-const linesFromOpenCode = createInterface({ input: child.stdout, crlfDelay: Infinity });
-linesFromOpenCode.on("line", (line) => {
-    process.stdout.write(rewriteLine(line, toWindowsPath) + "\n");
-});
+readLines(
+    child.stdout,
+    (line) => {
+        process.stdout.write(rewriteLine(line, toWindowsPath) + "\n");
+    },
+    () => {
+        // Nothing to do: the "close" event of OpenCode above ends this script.
+    },
+);

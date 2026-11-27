@@ -46,6 +46,19 @@ confirm() {
   esac
 }
 
+# is_inside <path> <folder>: true when path is the folder itself or lies in it.
+# Both are resolved first, so a symlink or ".." cannot hide it. Neither has to
+# exist.
+is_inside() {
+  local path folder
+  path="$(realpath -m -- "$1")"
+  folder="$(realpath -m -- "$2")"
+  case "$path/" in
+    "${folder%/}/"*) return 0 ;;
+  esac
+  return 1
+}
+
 # Loads config.env, then local.env, then $CONFIG_OVERRIDE, and exports the lot
 # so that docker compose can interpolate it.
 load_config() {
@@ -95,9 +108,17 @@ load_config() {
     *) die "ROLE must be 'server' or 'client', got '${ROLE:-}'" "set ROLE in local.env" ;;
   esac
 
+  # OpenCode can write everything in PROJECTS_DIR. With this repo in there, an
+  # agent could change its own permission rules and the scripts in bin/, which
+  # run on the host.
+  if is_inside "$REPO_ROOT" "$PROJECTS_DIR"; then
+    die "this repo ($REPO_ROOT) is inside PROJECTS_DIR ($PROJECTS_DIR)" \
+      "move the repo out of that folder, or set PROJECTS_DIR in local.env to a folder without it"
+  fi
+
   need docker "install Docker Engine: https://docs.docker.com/engine/install/ubuntu/"
   docker compose version >/dev/null 2>&1 ||
-    die "the Docker Compose plugin is missing" "sudo apt-get install docker-compose-plugin"
+    die "the Docker Compose plugin is missing" "run bin/setup.sh, which installs it on Ubuntu"
 
   # Rootless Docker maps container root to the host user. Rootful Docker does
   # not, so there the OpenCode container runs under the host user's ids.

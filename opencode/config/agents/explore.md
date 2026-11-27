@@ -1,6 +1,8 @@
 ---
 description: Searches the project and answers questions about its code. Use it for a broad search across many files. Say how thorough to be - quick, medium or very thorough. It never edits files and never goes online.
 mode: subagent
+# Stops a local model that keeps repeating the same tool calls.
+steps: 30
 # Replaces OpenCode's own explore agent, which may run any command and search
 # the web without asking.
 permission:

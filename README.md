@@ -93,14 +93,16 @@ bin/setup.sh
 safe to rerun.
 
 1. **Questions.** On a first run it asks for the role of the machine, and
-   proposes `server` when it finds an NVIDIA GPU. It also asks for the folder
-   that holds your projects, as a full path. OpenCode can read and write all
-   of it, so it may not be your home folder or a folder above it, which would
-   hold `~/.ssh`. The answers go into `local.env`, so a rerun skips the
-   questions. To change an answer later, edit `local.env`.
+   proposes `server` when it finds an NVIDIA GPU. For a server without one,
+   it asks whether the models may run on the processor. It also asks for the
+   folder that holds your projects, as a full path. OpenCode can read and
+   write all of it, so it may not be your home folder or a folder above it,
+   which would hold `~/.ssh`. It may not contain this repo either: an agent
+   could then change its own rules. The answers go into `local.env`, so a
+   rerun skips the questions. To change an answer later, edit `local.env`.
 2. **Installs.** It offers to install what is missing: `curl`, `git`, `jq`
-   and `gettext-base`, the NVIDIA driver, and Docker with access for your
-   user. It asks first. If you say no, it stops and shows the command to run
+   and `gettext-base`, the NVIDIA driver, and Docker with its Compose plugin
+   and access for your user. It asks first. If you say no, it stops and shows the command to run
    yourself. After a driver install or new Docker access, it asks you to
    restart and run `bin/setup.sh` again.
 3. **Coding rules.** If the repo has no `local-rules.md` yet and
@@ -169,6 +171,12 @@ subagents and summaries. So no second model takes VRAM next to it. To offer a
 model from `EXTRA_MODELS` as well, add it to `available_models` in your Zed
 settings.
 
+Zed's own agent does not read your coding rules from this repo; only OpenCode
+does. To give them to Zed's agent as well, add the text of `local-rules.md`
+to `~/.config/zed/AGENTS.md`, on Windows `%APPDATA%\Zed\AGENTS.md`. Zed then
+follows them in every project. A project's own instruction file, such as
+`.rules` or `AGENTS.md`, wins where the two conflict.
+
 ## OpenCode
 
 ```sh
@@ -211,9 +219,10 @@ ACP messages: `E:\projects\app` for Zed, `/mnt/e/projects/app` for the
 container. `bin/opencode.sh` finds the Windows name of `PROJECTS_DIR` itself
 with `wslpath`.
 
-Requirements: the repo is cloned on a Windows drive and used from WSL,
-`PROJECTS_DIR` in `local.env` is a folder on a Windows drive such as
-`/mnt/e/projects`, and Docker Desktop runs with its WSL integration on.
+Requirements: the repo is cloned on a Windows drive, outside `PROJECTS_DIR`,
+and used from WSL. `PROJECTS_DIR` in `local.env` is a folder on a Windows
+drive such as `/mnt/e/projects`, and Docker Desktop runs with its WSL
+integration on.
 
 Add this entry to `agent_servers` in Zed's settings
 (`%APPDATA%\Zed\settings.json`), with your WSL distribution and the WSL path
@@ -223,7 +232,7 @@ of this repo:
 "OpenCode (container)": {
   "type": "custom",
   "command": "wsl.exe",
-  "args": ["-d", "Ubuntu", "--", "/mnt/e/projects/Local-LLM/bin/opencode.sh",
+  "args": ["-d", "Ubuntu", "--", "/mnt/e/local-llm/bin/opencode.sh",
            "acp-path-bridge.ts", "opencode", "acp"]
 }
 ```
@@ -251,14 +260,19 @@ next time OpenCode starts.
 | `review` | A subagent that checks the uncommitted changes against the coding rules and for bugs. |
 | `explore` | A read-only subagent that searches the code for `build` and `plan`. Replaces OpenCode's own `explore`, which may run any command and search the web without asking. |
 
-No agent goes online without asking: `build` and `plan` ask before a web
-search or fetch, and `review` and `explore` never go online. A web search
-sends its query to an outside service. `build` and `plan` cannot start
-OpenCode's own `general` subagent, which may run any command and go online
-without asking.
+No agent goes online: web search and web fetch are turned off in all four.
+`build` and `plan` cannot start OpenCode's own `general` subagent, which may
+run any command and go online without asking.
 
-The docs at opencode.ai describe OpenCode 1.x. Plugins and custom commands
-work differently in 2.x and are not part of this harness yet.
+**A syntax check after each edit.** The plugin in `opencode/config/plugins/`
+runs `php-lint` or `ts-lint` on each PHP, TypeScript or JavaScript file an
+agent edits or writes. When the file has a syntax error, the agent reads that
+error in the result of its edit. So the check does not depend on the model
+remembering to run it. The plugin is mounted into the container like the
+agents.
+
+The docs at opencode.ai describe OpenCode 1.x. Custom commands work
+differently in 2.x and are not part of this harness yet.
 
 **Your own coding rules.** Write them in `local-rules.md` in the repo folder,
 which git ignores, and set `OPENCODE_RULES=$REPO_ROOT/local-rules.md` in
@@ -289,6 +303,7 @@ Edit `config.env` on the server, then run `bin/up.sh` there.
 | Swap the agent model | `AGENT_BASE`, and `AGENT_THINKING` to match |
 | Swap the autocomplete model | `AUTOCOMPLETE_BASE` |
 | Change a context size | `AGENT_CTX`, `AUTOCOMPLETE_CTX` |
+| Change how much memory the context takes | `OLLAMA_KV_CACHE_TYPE` |
 | Add models to choose from in Zed | `EXTRA_MODELS`, then `available_models` in your Zed settings |
 | Change sampling or add a system prompt | `modelfiles/<role>.Modelfile.tmpl` |
 
@@ -301,6 +316,10 @@ Things to keep in mind:
   model family, also change `prompt_format` in `zed/settings.jsonc.tmpl`.
 - **A context size or `AGENT_THINKING` change alters the Zed snippet.** Merge
   `out/zed-settings.jsonc` again on each machine running Zed.
+- **Zed's agent sends its own temperature.** It asks for 1.0 unless
+  `agent.model_parameters` in your Zed settings sets another value. That is
+  also the default of `qwen3.6`. For a base model with another default, which
+  `ollama show <model>` lists, set that value there.
 - **Models from Hugging Face** are written `hf.co/<user>/<repo>:<quant>`.
 - **Commit and pull `config.env`** on the other machines afterwards, so that
   every copy of the repo agrees.
@@ -309,9 +328,29 @@ Things to keep in mind:
 
 The default agent model takes 19 GB before its context is counted. Its
 context is cheap: Qwen 3.6 keeps the context in memory in only 16 of its 64
-layers, which costs about 1.1 GB per 32,768 tokens. With 65,536 tokens and
-the `autocomplete` role, the defaults come to about 23 GB, close to the
-limit. Other models can need more memory for the same context.
+layers. Ollama stores that memory, the KV cache, at 8 bits
+(`OLLAMA_KV_CACHE_TYPE=q8_0`), which costs about 1.1 GB per 32,768 tokens.
+With 65,536 tokens and the `autocomplete` role, the defaults come to about
+23 GB, close to the limit. Other models can need more memory for the same
+context.
+
+At 4 bits (`q4_0`) the KV cache costs about 0.6 GB per 32,768 tokens, so
+`AGENT_CTX=131072` fits. The model then recalls details from long prompts
+less accurately, and the loss grows with the length of the prompt. So the
+extra context costs accuracy exactly when it is in use. Use 4 bits only when
+a task needs the larger context.
+
+A desktop on the same GPU takes VRAM from the models: Ubuntu and Zed draw
+their windows with it. `nvidia-smi` on the host shows how much. If the
+processor has its own graphics, as an Intel Core i9-14900K does, connect the
+monitor to the motherboard instead of the graphics card. The integrated
+graphics may need to be turned on in the BIOS first. Nearly all 24 GB is then
+free for the models.
+
+Zed can still draw with the graphics card after that. Its log,
+`~/.local/share/zed/logs/Zed.log`, names the GPU in the line `Using GPU:`. To
+move Zed to the integrated graphics, start it with `ZED_DEVICE_ID=<id>`, with
+the id that `lspci -nn | grep VGA` shows, for example `ZED_DEVICE_ID=0xa780`.
 
 If `bin/verify.sh` reports that a role is not fully on the GPU, or replies are
 slow, change these in order:
@@ -396,6 +435,20 @@ The server's host key is not in `~/.ssh/known_hosts`. Run
 The models do not fit in VRAM. See
 [Tuning](#tuning-for-24-gb-of-vram).
 
+**Replies are suddenly much slower**
+The Ollama container may have lost the GPU and gone on with the processor.
+`docker compose -p local-llm exec ollama ollama ps` then shows `CPU` in its
+`PROCESSOR` column, and `bin/verify.sh` fails its GPU checks. Two known
+causes:
+- A `systemctl daemon-reload`, which a package upgrade can run, takes the GPU
+  away from a running container. Run `docker compose -p local-llm down`, then
+  `bin/up.sh`. To prevent it, add
+  `"exec-opts": ["native.cgroupdriver=cgroupfs"]` to `/etc/docker/daemon.json`
+  and run `sudo systemctl restart docker`.
+- After the machine wakes from suspend, the NVIDIA driver may not find the GPU
+  again. Run `docker compose -p local-llm down`, then
+  `sudo rmmod nvidia_uvm && sudo modprobe nvidia_uvm`, then `bin/up.sh`.
+
 **The Zed agent forgets earlier parts of a conversation**
 Zed asks Ollama for a 4,096-token context unless told otherwise. Check that
 `language_models.ollama` from `out/zed-settings.jsonc` is in your Zed
@@ -455,6 +508,7 @@ project, so it does not disturb a real setup on the same machine.
 | `modelfiles/` | One template per role |
 | `opencode/` | OpenCode image and config template |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
+| `opencode/config/plugins/` | OpenCode plugin: a syntax check after each edit |
 | `tunnel/` | SSH tunnel image |
 | `zed/` | Zed settings template |
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check |
@@ -475,4 +529,5 @@ project, so it does not disturb a real setup on the same machine.
   reached remotely through SSH; do not bind it to another interface.
 - The tunnel container reads a copy of `~/.ssh`, mounted read-only.
 - The OpenCode container can read and write everything in `PROJECTS_DIR`,
-  and nothing else on the host.
+  and nothing else on the host. So the scripts refuse to run when this repo
+  is inside `PROJECTS_DIR`.
