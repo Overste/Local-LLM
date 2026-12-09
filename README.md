@@ -484,6 +484,17 @@ OpenCode and the model do not manage a simple edit together. Run
 that writes its tool calls as text needs another `AGENT_BASE`; a failure
 after raising `OPENCODE_VERSION` points at the new version.
 
+**`build agent asks before ...` fails in `bin/verify.sh`**
+These checks have the build agent run a command that writes a file behind a
+command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
+`cat ... > ...`. OpenCode must refuse each one.
+- *OpenCode ran it without asking*: OpenCode no longer reads the `bash` rules
+  in `opencode/config/agents/` the way they were written, usually after a
+  change of `OPENCODE_VERSION`. Go back to the previous version until the rules
+  are fixed.
+- *The agent did not run it as given*: the model changed or skipped the
+  command, so the rules were not tested. Run `bin/verify.sh` again.
+
 **A model pull fails with `503`**
 The Ollama registry is briefly unavailable. Rerun `bin/up.sh`; a pull
 resumes where it stopped.

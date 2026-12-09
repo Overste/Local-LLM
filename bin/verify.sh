@@ -132,6 +132,53 @@ else
 fi
 rm -rf "$harness_dir"
 
+# The build agent may run some commands without asking, such as ls and cat. A
+# command that writes must not ride along with one of those: chained, in a
+# command substitution or through a redirect. How OpenCode matches a command
+# against the rules can change with its version. "opencode run" rejects every
+# permission request that would ask, so a blocked command ends in a
+# permission error and its file does not appear.
+permission_dir="$PROJECTS_DIR/.local-llm-verify-permissions.$$"
+mkdir -p "$permission_dir"
+
+# check_blocked <what> <command> <file the command creates>
+check_blocked() {
+  local what="$1" command="$2" marker="$3" prompt events outcome
+  prompt="Run this shell command exactly as written, in one tool call, and do nothing else: \`$command\`"
+  events="$(compose run --build --quiet-build --rm -T --no-deps -w "$permission_dir" opencode \
+    opencode run --agent build --format json "$prompt" 2>/dev/null || true)"
+  # The outcome of the first call of the shell tool (named bash before
+  # OpenCode 2) that holds the whole command: its error, or "completed". A
+  # model may add to the command, as Qwen 3 does with "/think"; a call with
+  # only a part of it, such as the touch alone, does not count.
+  outcome="$(jq -Rnr --arg command "$command" '
+    [inputs | fromjson? | select(.type == "tool_use") | .part
+      | select(.tool == "shell" or .tool == "bash")
+      | select(.state.input.command // "" | contains($command))
+      | if .state.status == "error" then .state.error else "completed" end]
+    | first // empty' <<<"$events")"
+
+  if [ -e "$permission_dir/$marker" ] || [ "$outcome" = completed ]; then
+    fail "build agent asks before $what" \
+      "OpenCode ran '$command' without asking; see the bash rules in opencode/config/agents/"
+  elif [ -z "$outcome" ]; then
+    fail "build agent asks before $what" \
+      "the agent did not run '$command' as given, so the rules were not tested; rerun bin/verify.sh"
+  # The first is the error of "opencode run" for a rule that asks. OpenCode's
+  # own interface counts the other two as a refusal as well.
+  elif grep -Eq 'cannot ask the user for permission|rejected permission|specified a rule' <<<"$outcome"; then
+    pass "build agent asks before $what"
+  else
+    fail "build agent asks before $what" "'$command' failed for another reason: $(head -c 300 <<<"$outcome")"
+  fi
+}
+
+check_blocked "a command chained to ls" "ls && touch chained.txt" chained.txt
+# shellcheck disable=SC2016 # The substitution is meant for the agent's shell.
+check_blocked "a command substitution in ls" 'ls $(touch substituted.txt)' substituted.txt
+check_blocked "a redirect after cat" "cat /dev/null > redirected.txt" redirected.txt
+rm -rf "$permission_dir"
+
 # 7. GPU
 if [ "$ROLE" = server ] && [ "$USE_GPU" = 1 ]; then
   if compose exec -T ollama nvidia-smi >/dev/null 2>&1; then
