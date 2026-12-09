@@ -96,6 +96,18 @@ else
   fail "opencode container gets a reply from http://ollama:11434/v1" "reply was: $(head -c 300 <<<"$reply")"
 fi
 
+# The proxy passes on only the chat endpoint. Through /api/pull Ollama would
+# fetch from any host on the internet. ".invalid" never resolves, so a pull
+# that gets through still reaches no one.
+pull_request='{"model":"blocked.invalid/check/model","stream":false}'
+pull_status="$(oc curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' \
+  http://ollama:11434/api/pull -d "$pull_request" 2>/dev/null || true)"
+if [ "$pull_status" = 403 ]; then
+  pass "ollama-proxy blocks Ollama's pull for opencode"
+else
+  fail "ollama-proxy blocks Ollama's pull for opencode" "got HTTP $pull_status for /api/pull; run bin/up.sh"
+fi
+
 probe=".local-llm-verify.$$"
 if oc touch "$PROJECTS_DIR/$probe" 2>/dev/null && [ "$(stat -c %u "$PROJECTS_DIR/$probe")" = "$(id -u)" ]; then
   pass "files created by opencode belong to $(id -un)"

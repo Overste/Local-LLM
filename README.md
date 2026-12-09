@@ -29,7 +29,10 @@ client (computer)                         server (GPU machine)
 │          │                    │         │          │                    │
 │ ┌────────▼─────────┐          │   SSH   │ ┌────────▼─────────┐          │
 │ │ tunnel           ├──────────┼────────►│ │ ollama ── GPU    │          │
-│ │ (named "ollama") │          │         │ │                  │          │
+│ └────────▲─────────┘          │         │ └────────▲─────────┘          │
+│ ┌────────┴─────────┐          │         │ ┌────────┴─────────┐          │
+│ │ ollama-proxy     │          │         │ │ ollama-proxy     │          │
+│ │ (named "ollama") │          │         │ │ (named "ollama") │          │
 │ └────────▲─────────┘          │         │ └────────▲─────────┘          │
 │ ┌────────┴─────────┐          │         │ ┌────────┴─────────┐          │
 │ │ opencode         │          │         │ │ opencode         │          │
@@ -46,6 +49,10 @@ Because the tunnel takes Ollama's place on a client, the addresses never
 change. Zed always uses `http://localhost:11434`, and the OpenCode container
 always uses `http://ollama:11434/v1`. The Zed and OpenCode config is the
 same on every machine.
+
+For OpenCode, the name `ollama` belongs to `ollama-proxy`, an nginx container
+in front of Ollama or the tunnel. It passes on only the chat endpoint: see
+[Security](#security).
 
 ### Roles instead of model names
 
@@ -409,9 +416,9 @@ request afterwards is slow while the model loads again.
 
 ### Updating
 
-Raise `OLLAMA_IMAGE_TAG` or `OPENCODE_VERSION` in `config.env`, then run
-`bin/up.sh` for Ollama. OpenCode rebuilds the next time `bin/opencode.sh`
-runs.
+Raise `OLLAMA_IMAGE_TAG`, `NGINX_IMAGE_TAG` or `OPENCODE_VERSION` in
+`config.env`, then run `bin/up.sh` for Ollama and the proxy. OpenCode rebuilds
+the next time `bin/opencode.sh` runs.
 
 ## Troubleshooting
 
@@ -502,7 +509,7 @@ project, so it does not disturb a real setup on the same machine.
 | `config.env` | Shared settings |
 | `local.env.example` | Template for this machine's `local.env` |
 | `config.test.env` | Overrides for testing without a GPU |
-| `compose.yaml` | The `ollama`, `tunnel` and `opencode` services |
+| `compose.yaml` | The `ollama`, `tunnel`, `ollama-proxy` and `opencode` services |
 | `compose.gpu.yaml` | Adds the NVIDIA GPU to `ollama` |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `modelfiles/` | One template per role |
@@ -510,6 +517,7 @@ project, so it does not disturb a real setup on the same machine.
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `opencode/config/plugins/` | OpenCode plugin: a syntax check after each edit |
 | `tunnel/` | SSH tunnel image |
+| `ollama-proxy/` | The nginx config of the proxy between OpenCode and Ollama |
 | `zed/` | Zed settings template |
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check |
 | `bin/setup.sh` | Set up this machine, step by step |
@@ -531,3 +539,10 @@ project, so it does not disturb a real setup on the same machine.
 - The OpenCode container can read and write everything in `PROJECTS_DIR`,
   and nothing else on the host. So the scripts refuse to run when this repo
   is inside `PROJECTS_DIR`.
+- The OpenCode container has no route to the internet. It reaches Ollama only
+  through `ollama-proxy`, which passes on `/v1/chat/completions` and
+  `/v1/models` and answers 403 to the rest. Ollama itself can reach the
+  internet: `/api/pull` fetches from any host in a model name, the way
+  `hf.co/...` works, and `/api/push` uploads to one. Without the proxy, an
+  agent could send code out that way. Zed on the host still reaches all of
+  Ollama.

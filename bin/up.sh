@@ -62,6 +62,11 @@ up_client() {
 
 if [ "$ROLE" = server ]; then up_server; else up_client; fi
 
+# OpenCode reaches Ollama only through this proxy. A change to its nginx.conf
+# does not change the compose config, so only a new container picks it up.
+info "Starting the proxy for OpenCode"
+compose up -d --wait --force-recreate ollama-proxy
+
 "$REPO_ROOT/bin/render.sh"
 
 echo
