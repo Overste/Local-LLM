@@ -151,16 +151,32 @@ Then:
 git clone <this repo> && cd local-llm
 cp local.env.example local.env   # set ROLE=client and SSH_HOST=user@server
 ssh user@server true             # once, to record the server's host key
-bin/up.sh                        # start the tunnel
-bin/verify.sh
+bin/setup.sh                     # creates the tunnel key, starts the tunnel and checks it
 ```
 
 - **Port 11434 must be free.** If a local Ollama holds it, stop that first.
-- **The tunnel gets one key.** It reads `~/.ssh/id_ed25519`, or the key that
-  `TUNNEL_SSH_KEY` in `local.env` names, plus `~/.ssh/known_hosts` and
-  `~/.ssh/config`. Your other keys stay out of the container.
-- **Keys with a passphrase** need `TUNNEL_USE_AGENT=1` in `local.env` and a
-  running SSH agent. A key without a passphrase needs nothing extra.
+- **The tunnel gets a key of its own.** `bin/setup.sh` creates
+  `~/.ssh/local-llm-tunnel`, without a passphrase, and shows a line to add to
+  `~/.ssh/authorized_keys` on the server:
+
+  ```
+  restrict,port-forwarding,permitopen="127.0.0.1:11434",command="/bin/false" ssh-ed25519 AAAA... local-llm-tunnel@laptop
+  ```
+
+  `authorized_keys` lists the keys that may log in, each with its own limits.
+  These limits let the key open a connection to Ollama's port and nothing
+  else: no shell and no commands. So a copy of the key in the container gives
+  no shell on the server. The key itself is in `~/.ssh/local-llm-tunnel.pub`.
+  When you change `OLLAMA_PORT`, change the port in this line too.
+- **Only that key goes into the container**: the one `TUNNEL_SSH_KEY` in
+  `local.env` names, plus `~/.ssh/known_hosts` and `~/.ssh/config`. Your other
+  keys stay out of it.
+- **To move a client to its own key**, set
+  `TUNNEL_SSH_KEY=$HOME/.ssh/local-llm-tunnel` in `local.env` and run
+  `bin/setup.sh`.
+- **Keys with a passphrase**, such as your own key, need `TUNNEL_USE_AGENT=1`
+  in `local.env` and a running SSH agent. The tunnel may then log in with any
+  key in the agent, without the limits above.
 - **The tunnel restarts with Docker**, so it comes back after a reboot.
 
 ## Zed
@@ -459,9 +475,13 @@ Another program holds the port, usually another Ollama. Find it with
 
 **`the tunnel did not reach Ollama`**
 Check each of these from the client:
-- `ssh -o IdentitiesOnly=yes -i <TUNNEL_SSH_KEY> <SSH_HOST> true` succeeds
+- `ssh -o IdentitiesOnly=yes -i <TUNNEL_SSH_KEY> <SSH_HOST> true` logs in
   without asking anything. The tunnel has no other key file, even when your
-  own `ssh` logs in with another one.
+  own `ssh` logs in with another one. The tunnel key from `bin/setup.sh` may
+  run no command, so a login with it ends without output, while a failed one
+  says `Permission denied`.
+- The line from `bin/setup.sh` is in `~/.ssh/authorized_keys` on the server,
+  with the port in `OLLAMA_PORT`.
 - `bin/up.sh` has run on the server.
 - The server's SSH daemon allows TCP forwarding. Ubuntu does by default.
 - The tunnel's logs, for the exact SSH error.
@@ -602,7 +622,8 @@ project, so it does not disturb a real setup on the same machine.
   reached remotely through SSH; do not bind it to another interface.
 - The tunnel container reads one SSH key, `TUNNEL_SSH_KEY`, with
   `~/.ssh/known_hosts` and `~/.ssh/config`, each mounted read-only. The rest
-  of `~/.ssh` stays out of it.
+  of `~/.ssh` stays out of it. The key that `bin/setup.sh` creates for it may
+  only open a connection to Ollama on the server.
 - The OpenCode container can read and write everything in `PROJECTS_DIR`,
   and nothing else on the host. So the scripts refuse to run when this repo
   is inside `PROJECTS_DIR`, or when `PROJECTS_DIR` holds your home folder or,

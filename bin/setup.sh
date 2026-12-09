@@ -211,6 +211,28 @@ ask_for_rules() {
   done
 }
 
+# The tunnel gets a key of its own, without a passphrase. The line for the
+# server lets that key open a connection to Ollama and nothing else: no shell
+# and no commands. So a copy of the key in the container gives no shell on the
+# server.
+create_tunnel_key() {
+  local public_key
+  confirm "Create $TUNNEL_SSH_KEY, a key only for the tunnel?" ||
+    die "the SSH key $TUNNEL_SSH_KEY does not exist" \
+      "set TUNNEL_SSH_KEY in local.env to the key that logs in to $SSH_HOST"
+  ssh-keygen -q -t ed25519 -N "" -C "local-llm-tunnel@$HOSTNAME" -f "$TUNNEL_SSH_KEY"
+  public_key="$(cat "$TUNNEL_SSH_KEY.pub")"
+
+  echo
+  echo "Add this line to ~/.ssh/authorized_keys on $SSH_HOST:"
+  echo
+  echo "restrict,port-forwarding,permitopen=\"127.0.0.1:$OLLAMA_PORT\",command=\"/bin/false\" $public_key"
+  echo
+  read -r -p "Press Enter once the line is there. " ||
+    die "the tunnel key is not on $SSH_HOST yet" \
+      "add the line above to ~/.ssh/authorized_keys on $SSH_HOST, then run bin/up.sh"
+}
+
 if [ -f "$REPO_ROOT/local.env" ]; then
   info "Using the settings in local.env"
 else
@@ -246,6 +268,9 @@ if [ "$ROLE" = client ]; then
   ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" true ||
     die "cannot log in to $SSH_HOST without a prompt" \
       "ssh-keygen -t ed25519 if you have no key, then ssh-copy-id $SSH_HOST"
+  if [ ! -f "$TUNNEL_SSH_KEY" ]; then
+    create_tunnel_key
+  fi
 fi
 
 # prereqs.sh restarts Docker, so it only runs when a container cannot see the

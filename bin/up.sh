@@ -49,7 +49,7 @@ up_client() {
   # The tunnel mounts both files. Docker would create a missing one as an empty
   # folder.
   [ -f "$TUNNEL_SSH_KEY" ] || die "the SSH key $TUNNEL_SSH_KEY does not exist" \
-    "set TUNNEL_SSH_KEY in local.env to the key that logs in to $SSH_HOST, or create one with ssh-keygen -t ed25519"
+    "run bin/setup.sh, which creates it, or set TUNNEL_SSH_KEY in local.env to the key that logs in to $SSH_HOST"
   [ -f "$HOME/.ssh/known_hosts" ] || die "$HOME/.ssh/known_hosts does not exist" \
     "run 'ssh $SSH_HOST true' once and accept the server's host key"
 
@@ -62,7 +62,7 @@ up_client() {
   done
   compose logs --tail 20 tunnel >&2 || true
   die "the tunnel did not reach Ollama on $SSH_HOST" \
-    "check 'ssh $SSH_HOST' works without a prompt, and that bin/up.sh has run on the server"
+    "check that $TUNNEL_SSH_KEY logs in to $SSH_HOST, and that bin/up.sh has run on the server; see Troubleshooting in README.md"
 }
 
 if [ "$ROLE" = server ]; then up_server; else up_client; fi
