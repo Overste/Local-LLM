@@ -3,6 +3,7 @@
 # that models, prompts and settings can be compared on the same work.
 #   bin/eval.sh                  all tasks in eval/tasks
 #   bin/eval.sh php-bug large-file   only these tasks
+#   EVAL_REPEAT=3 bin/eval.sh    each task three times
 # Every run is added to out/eval-results.tsv.
 
 # shellcheck source=lib.sh
@@ -14,6 +15,11 @@ need jq "sudo apt-get install jq"
 
 tasks_dir="$REPO_ROOT/eval/tasks"
 task_timeout="${EVAL_TIMEOUT:-900}"
+# A local model does not answer the same way twice, so one run of a task says
+# little about how often the model solves it.
+repeat_count="${EVAL_REPEAT:-1}"
+[[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
+  die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval.sh"
 results_file="$OUT_DIR/eval-results.tsv"
 run_id="$(date +%Y%m%d-%H%M%S)"
 
@@ -62,52 +68,64 @@ if [ ! -f "$results_file" ]; then
 fi
 
 passed=0
-info "Running ${#task_names[@]} task(s) with $AGENT_BASE, context $AGENT_CTX, KV cache $OLLAMA_KV_CACHE_TYPE"
-printf '%-22s %-6s %8s %6s %12s %11s  %s\n' task result seconds steps peak_tokens truncations reason
+declare -A passed_by_task
+info "Running ${#task_names[@]} task(s) $repeat_count time(s) each with $AGENT_BASE, context $AGENT_CTX, KV cache $OLLAMA_KV_CACHE_TYPE"
+printf '%-22s %3s %-6s %8s %6s %12s %11s  %s\n' task try result seconds steps peak_tokens truncations reason
 
 for task in "${task_names[@]}"; do
-  task_dir="$run_dir/$task"
-  project_dir="$task_dir/project"
-  events="$task_dir/events.jsonl"
-  prepare_project "$task" "$project_dir"
-  prompt="$(cat "$tasks_dir/$task/prompt.txt")"
-  started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  started_seconds="$SECONDS"
+  passed_by_task[$task]=0
+  for attempt in $(seq 1 "$repeat_count"); do
+    # Each attempt starts from a fresh copy of the task's project.
+    task_dir="$run_dir/$task.$attempt"
+    project_dir="$task_dir/project"
+    events="$task_dir/events.jsonl"
+    prepare_project "$task" "$project_dir"
+    prompt="$(cat "$tasks_dir/$task/prompt.txt")"
+    started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    started_seconds="$SECONDS"
 
-  # "opencode run" rejects every permission request that would ask, so a task
-  # cannot hang on a question. A run that stops early still gets checked.
-  agent_stopped=0
-  compose run --rm -T --no-deps -w "$project_dir" opencode \
-    timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
-    >"$events" 2>/dev/null || agent_stopped=1
-  seconds=$((SECONDS - started_seconds))
+    # "opencode run" rejects every permission request that would ask, so a task
+    # cannot hang on a question. A run that stops early still gets checked.
+    agent_stopped=0
+    compose run --rm -T --no-deps -w "$project_dir" opencode \
+      timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
+      >"$events" 2>/dev/null || agent_stopped=1
+    seconds=$((SECONDS - started_seconds))
 
-  steps="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish")] | length' "$events")"
-  peak_tokens="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish") | .part.tokens | .input + .cache.read] | max // 0' "$events")"
-  truncations="$(count_truncations "$started_at")"
+    steps="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish")] | length' "$events")"
+    peak_tokens="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish") | .part.tokens | .input + .cache.read] | max // 0' "$events")"
+    truncations="$(count_truncations "$started_at")"
 
-  # The check is copied only now, so the agent cannot read it during the task.
-  cp "$tasks_dir/$task/check.sh" "$REPO_ROOT/eval/check-lib.sh" "$task_dir/"
-  result=FAIL
-  reason=""
-  if check_output="$(compose run --rm -T --no-deps -w "$project_dir" opencode sh ../check.sh 2>/dev/null)"; then
-    result=PASS
-    passed=$((passed + 1))
-  else
-    reason="$(tail -n 1 <<<"$check_output")"
-  fi
-  if [ "$agent_stopped" = 1 ]; then
-    reason="agent stopped early; $reason"
-  fi
+    # The check is copied only now, so the agent cannot read it during the task.
+    cp "$tasks_dir/$task/check.sh" "$REPO_ROOT/eval/check-lib.sh" "$task_dir/"
+    result=FAIL
+    reason=""
+    if check_output="$(compose run --rm -T --no-deps -w "$project_dir" opencode sh ../check.sh 2>/dev/null)"; then
+      result=PASS
+      passed=$((passed + 1))
+      passed_by_task[$task]=$((${passed_by_task[$task]} + 1))
+    else
+      reason="$(tail -n 1 <<<"$check_output")"
+    fi
+    if [ "$agent_stopped" = 1 ]; then
+      reason="agent stopped early; $reason"
+    fi
 
-  printf '%-22s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
-  # kv_cache is the last column, so the rows of an older results file keep
-  # their columns.
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$run_id" "$AGENT_BASE" "$AGENT_CTX" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
-    "$OLLAMA_KV_CACHE_TYPE" >>"$results_file"
+    printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
+    # kv_cache is the last column, so the rows of an older results file keep
+    # their columns. The attempts of a task share its run and task columns.
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$run_id" "$AGENT_BASE" "$AGENT_CTX" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
+      "$OLLAMA_KV_CACHE_TYPE" >>"$results_file"
+  done
 done
 
 echo
-info "$passed of ${#task_names[@]} task(s) solved by $AGENT_BASE"
+if [ "$repeat_count" -gt 1 ]; then
+  info "Solved per task:"
+  for task in "${task_names[@]}"; do
+    printf '    %-22s %s of %s\n' "$task" "${passed_by_task[$task]}" "$repeat_count"
+  done
+fi
+info "$passed of $((${#task_names[@]} * repeat_count)) run(s) solved by $AGENT_BASE"
 info "Results added to $results_file"

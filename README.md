@@ -350,7 +350,9 @@ At 4 bits (`q4_0`) the KV cache costs about 0.6 GB per 32,768 tokens, so
 `AGENT_CTX=131072` fits. The model then recalls details from long prompts
 less accurately, and the loss grows with the length of the prompt. So the
 extra context costs accuracy exactly when it is in use. Use 4 bits only when
-a task needs the larger context.
+a task needs the larger context. To measure the loss on the eval tasks, use
+`eval/kv-q4_0.env` the way [Models worth comparing](#models-worth-comparing)
+describes for `eval/qwen3.8.env`.
 
 A desktop on the same GPU takes VRAM from the models: Ubuntu and Zed draw
 their windows with it. `nvidia-smi` on the host shows how much. If the
@@ -397,6 +399,20 @@ Zed and OpenCode use the new model through the `agent` role. Merge
 `out/zed-settings.jsonc` again for the new display name and thinking toggle.
 Once a model does better on your own tasks, make it the default in
 `config.env`.
+
+`bin/eval.sh` compares models and settings on fixed tasks: it has the build
+agent solve each task in `eval/tasks` and checks the result. Each run is
+added to `out/eval-results.tsv`. A local model does not answer the same way
+twice, so run each task more than once: `EVAL_REPEAT=3 bin/eval.sh` prints
+per task how often it was solved. To compare another model without changing
+`local.env`, give its settings in a file of their own, such as
+`eval/qwen3.8.env`:
+
+```sh
+CONFIG_OVERRIDE=eval/qwen3.8.env bin/up.sh
+CONFIG_OVERRIDE=eval/qwen3.8.env EVAL_REPEAT=3 bin/eval.sh
+bin/up.sh   # back to your own settings
+```
 
 DeepSeek is not in the list: its current models are cloud-only in Ollama or
 far too large for 24 GB, and the local ones that fit are older and weaker.
@@ -538,7 +554,7 @@ project, so it does not disturb a real setup on the same machine.
 | `tunnel/` | SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and Ollama |
 | `zed/` | Zed settings template |
-| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check |
+| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check, and settings to compare |
 | `bin/setup.sh` | Set up this machine, step by step |
 | `bin/prereqs.sh` | Server, once: GPU support for Docker |
 | `bin/up.sh` | Start this machine's side |
