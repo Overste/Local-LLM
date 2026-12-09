@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
     detectNetworkDrive,
     parseFindmntFsType,
@@ -66,8 +69,18 @@ test("detectNetworkDrive accepts a local Linux folder", () => {
 });
 
 test("detectNetworkDrive reports an smbfs mount on macOS", () => {
-    const fakeRunner: CommandRunner = () => ({ status: 0, stdout: macMountOutput, stderr: "" });
-    expect(detectNetworkDrive("/Volumes/share/projects", macHost, fakeRunner)).toBe("smbfs mount");
+    // On a Mac the check asks about the nearest folder that exists, so the share's mount point must exist.
+    const mountPoint = mkdtempSync(join(tmpdir(), "network-drive-test-"));
+    try {
+        const mountOutput = [
+            "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)",
+            `//ann@nas/share on ${mountPoint} (smbfs, nodev, nosuid, mounted by ann)`,
+        ].join("\n");
+        const fakeRunner: CommandRunner = () => ({ status: 0, stdout: mountOutput, stderr: "" });
+        expect(detectNetworkDrive(`${mountPoint}/projects`, macHost, fakeRunner)).toBe("smbfs mount");
+    } finally {
+        rmSync(mountPoint, { recursive: true, force: true });
+    }
 });
 
 test("detectNetworkDrive gives null when the query tool fails", () => {
