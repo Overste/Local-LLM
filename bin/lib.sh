@@ -53,6 +53,12 @@ is_inside() {
   local path folder
   path="$(realpath -m -- "$1")"
   folder="$(realpath -m -- "$2")"
+  # A Windows drive under WSL, such as /mnt/e, ignores case: /mnt/e/Projects
+  # is the same folder as /mnt/e/projects, but realpath keeps the case given.
+  if [[ "$path" =~ ^/mnt/[a-zA-Z](/|$) ]]; then
+    path="${path,,}"
+    folder="${folder,,}"
+  fi
   case "$path/" in
     "${folder%/}/"*) return 0 ;;
   esac
