@@ -6,13 +6,20 @@ set -eu
 : "${REMOTE_PORT:=11434}"
 
 # ssh refuses config and keys owned by another user, which is what a bind
-# mount looks like under rootful Docker. Work from a private copy.
+# mount looks like under rootful Docker. Work from private copies.
 rm -rf /root/.ssh
-cp -rL /host-ssh /root/.ssh
+mkdir /root/.ssh
+cp /host-ssh/key /root/.ssh/key
+cp /host-ssh/known_hosts /root/.ssh/known_hosts
+# Mounted only when ~/.ssh/config exists on the host.
+if [ -f /host-ssh/config ]; then
+  cp /host-ssh/config /root/.ssh/config
+fi
 chown -R root:root /root/.ssh
 chmod -R go-rwx /root/.ssh
 
 exec ssh -N \
+  -i /root/.ssh/key \
   -o BatchMode=yes \
   -o ConnectTimeout=10 \
   -o ExitOnForwardFailure=yes \

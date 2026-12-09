@@ -155,6 +155,9 @@ bin/verify.sh
 ```
 
 - **Port 11434 must be free.** If a local Ollama holds it, stop that first.
+- **The tunnel gets one key.** It reads `~/.ssh/id_ed25519`, or the key that
+  `TUNNEL_SSH_KEY` in `local.env` names, plus `~/.ssh/known_hosts` and
+  `~/.ssh/config`. Your other keys stay out of the container.
 - **Keys with a passphrase** need `TUNNEL_USE_AGENT=1` in `local.env` and a
   running SSH agent. A key without a passphrase needs nothing extra.
 - **The tunnel restarts with Docker**, so it comes back after a reboot.
@@ -298,7 +301,7 @@ Settings are read from three files, later ones overriding earlier ones.
 | File | Committed | Holds |
 |---|---|---|
 | `config.env` | yes | Shared settings: versions, models, context sizes |
-| `local.env` | no | This machine's role, SSH host, projects folder, coding rules |
+| `local.env` | no | This machine's role, SSH host and key, projects folder, coding rules |
 | `$CONFIG_OVERRIDE` | n/a | Optional extra file, used for testing |
 
 ### Changing models
@@ -429,7 +432,9 @@ Another program holds the port, usually another Ollama. Find it with
 
 **`the tunnel did not reach Ollama`**
 Check each of these from the client:
-- `ssh <SSH_HOST> true` succeeds without asking anything.
+- `ssh -o IdentitiesOnly=yes -i <TUNNEL_SSH_KEY> <SSH_HOST> true` succeeds
+  without asking anything. The tunnel has no other key file, even when your
+  own `ssh` logs in with another one.
 - `bin/up.sh` has run on the server.
 - The server's SSH daemon allows TCP forwarding. Ubuntu does by default.
 - The tunnel's logs, for the exact SSH error.
@@ -523,6 +528,7 @@ project, so it does not disturb a real setup on the same machine.
 | `compose.yaml` | The `ollama`, `tunnel`, `ollama-proxy` and `opencode` services |
 | `compose.gpu.yaml` | Adds the NVIDIA GPU to `ollama` |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
+| `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `modelfiles/` | One template per role |
 | `opencode/` | OpenCode image and config template |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
@@ -546,7 +552,9 @@ project, so it does not disturb a real setup on the same machine.
 
 - Ollama has no authentication. It is published on `127.0.0.1` only and
   reached remotely through SSH; do not bind it to another interface.
-- The tunnel container reads a copy of `~/.ssh`, mounted read-only.
+- The tunnel container reads one SSH key, `TUNNEL_SSH_KEY`, with
+  `~/.ssh/known_hosts` and `~/.ssh/config`, each mounted read-only. The rest
+  of `~/.ssh` stays out of it.
 - The OpenCode container can read and write everything in `PROJECTS_DIR`,
   and nothing else on the host. So the scripts refuse to run when this repo
   is inside `PROJECTS_DIR`.

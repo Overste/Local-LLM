@@ -43,8 +43,11 @@ services:
       REMOTE_PORT: ${OLLAMA_PORT}
     ports:
       - "127.0.0.1:${OLLAMA_PORT}:11434"
+    # The one key that logs in to the server and the known host keys, not the
+    # rest of ~/.ssh. bin/lib.sh adds ~/.ssh/config: see compose.ssh-config.yaml.
     volumes:
-      - ${HOME}/.ssh:/host-ssh:ro
+      - ${TUNNEL_SSH_KEY}:/host-ssh/key:ro
+      - ${HOME}/.ssh/known_hosts:/host-ssh/known_hosts:ro
     networks:
       # "default" reaches the SSH server.
       default:

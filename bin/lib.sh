@@ -85,6 +85,7 @@ load_config() {
   : "${COMPOSE_PROJECT_NAME:=local-llm}"
   : "${USE_GPU:=0}"
   : "${TUNNEL_USE_AGENT:=0}"
+  : "${TUNNEL_SSH_KEY:=$HOME/.ssh/id_ed25519}"
   : "${AGENT_THINKING:=false}"
   : "${SSH_HOST:=}"
   : "${PROJECTS_DIR:=$HOME/Projects}"
@@ -141,6 +142,9 @@ compose() {
     [ -S "${SSH_AUTH_SOCK:-}" ] ||
       die "TUNNEL_USE_AGENT=1 but no SSH agent is running" "start an agent, or set TUNNEL_USE_AGENT=0"
     files+=(-f "$REPO_ROOT/compose.agent.yaml")
+  fi
+  if [ "$ROLE" = client ] && [ -f "$HOME/.ssh/config" ]; then
+    files+=(-f "$REPO_ROOT/compose.ssh-config.yaml")
   fi
   docker compose --project-directory "$REPO_ROOT" "${files[@]}" --profile "$ROLE" "$@"
 }

@@ -46,7 +46,12 @@ up_server() {
 
 up_client() {
   [ -n "$SSH_HOST" ] || die "SSH_HOST is not set" "set SSH_HOST in local.env"
-  [ -d "$HOME/.ssh" ] || die "$HOME/.ssh does not exist" "create a key with ssh-keygen and add it to the server"
+  # The tunnel mounts both files. Docker would create a missing one as an empty
+  # folder.
+  [ -f "$TUNNEL_SSH_KEY" ] || die "the SSH key $TUNNEL_SSH_KEY does not exist" \
+    "set TUNNEL_SSH_KEY in local.env to the key that logs in to $SSH_HOST, or create one with ssh-keygen -t ed25519"
+  [ -f "$HOME/.ssh/known_hosts" ] || die "$HOME/.ssh/known_hosts does not exist" \
+    "run 'ssh $SSH_HOST true' once and accept the server's host key"
 
   info "Starting SSH tunnel to $SSH_HOST"
   compose up -d --build tunnel

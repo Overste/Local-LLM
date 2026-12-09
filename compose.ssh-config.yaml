@@ -1,0 +1,8 @@
+# Added by bin/lib.sh when ROLE=client and ~/.ssh/config exists, so that
+# SSH_HOST may be a Host alias from it. Docker would create a missing file as
+# an empty folder, so compose.yaml cannot mount it unconditionally.
+
+services:
+  tunnel:
+    volumes:
+      - ${HOME}/.ssh/config:/host-ssh/config:ro
