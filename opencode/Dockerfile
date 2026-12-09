@@ -1,6 +1,12 @@
+# check=skip=InvalidDefaultArgInFrom
+# NODE_IMAGE_TAG has no default here: config.env sets it, in one place, and
+# compose.yaml passes it on. The check skipped above asks for a default.
+
 # Trixie has PHP 8.4, which also parses code for 8.2 and 8.3. Bookworm stops at
-# 8.2 and would reject valid 8.3 syntax.
-FROM node:22-trixie-slim
+# 8.2 and would reject valid 8.3 syntax. So NODE_IMAGE_TAG in config.env must
+# be a -trixie tag.
+ARG NODE_IMAGE_TAG
+FROM node:${NODE_IMAGE_TAG}
 
 ARG OPENCODE_VERSION
 

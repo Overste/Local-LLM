@@ -36,7 +36,10 @@ services:
   # Client: stands in for Ollama by forwarding to the server over SSH.
   tunnel:
     profiles: [client]
-    build: ./tunnel
+    build:
+      context: ./tunnel
+      args:
+        ALPINE_IMAGE_TAG: ${ALPINE_IMAGE_TAG}
     restart: unless-stopped
     environment:
       SSH_HOST: ${SSH_HOST}
@@ -73,6 +76,7 @@ services:
     build:
       context: ./opencode
       args:
+        NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
         OPENCODE_VERSION: ${OPENCODE_VERSION}
     user: ${CONTAINER_USER}
     # PROJECTS_DIR has the same path inside the container as on the host, so

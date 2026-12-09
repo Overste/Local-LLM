@@ -28,5 +28,6 @@ export WINDOWS_PROJECTS_DIR
 run_flags=()
 if [ ! -t 0 ]; then run_flags+=(-T); fi
 
-# --build picks up a changed OPENCODE_VERSION; it is a no-op otherwise.
+# --build picks up a changed OPENCODE_VERSION or NODE_IMAGE_TAG; it is a no-op
+# otherwise.
 compose run --build --quiet-build --rm --no-deps "${run_flags[@]}" opencode "$@"

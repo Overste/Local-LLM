@@ -462,9 +462,16 @@ request afterwards is slow while the model loads again.
 
 ### Updating
 
-Raise `OLLAMA_IMAGE_TAG`, `NGINX_IMAGE_TAG` or `OPENCODE_VERSION` in
-`config.env`, then run `bin/up.sh` for Ollama and the proxy. OpenCode rebuilds
-the next time `bin/opencode.sh` runs.
+Raise `OLLAMA_IMAGE_TAG`, `NGINX_IMAGE_TAG`, `ALPINE_IMAGE_TAG`,
+`NODE_IMAGE_TAG` or `OPENCODE_VERSION` in `config.env`, then run `bin/up.sh`
+for Ollama, the proxy and the tunnel. OpenCode rebuilds the next time
+`bin/opencode.sh` runs.
+
+The tunnel's SSH client is installed when its image is built. Docker keeps that
+build, so the SSH client gets security fixes only from a new
+`ALPINE_IMAGE_TAG`, such as a newer point release. The same holds for the
+packages in the OpenCode image, such as git and PHP, and `NODE_IMAGE_TAG`.
+That tag must stay a `-trixie` one, for PHP 8.4.
 
 ## Troubleshooting
 
