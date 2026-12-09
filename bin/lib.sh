@@ -65,6 +65,17 @@ is_inside() {
   return 1
 }
 
+# holds_windows_user_folder <path>: true when path is a Windows drive under
+# WSL, such as /mnt/c, its Users folder, or one user's folder in there, such as
+# /mnt/c/Users/thomas. A user's folder holds .ssh, and AppData with the Zed
+# settings. Windows ignores case, so /mnt/c/users is the same folder.
+holds_windows_user_folder() {
+  local path
+  path="$(realpath -m -- "$1")"
+  path="${path,,}"
+  [[ "$path" =~ ^/mnt/[a-z](/users(/[^/]+)?)?$ ]]
+}
+
 # Loads config.env, then local.env, then $CONFIG_OVERRIDE, and exports the lot
 # so that docker compose can interpolate it.
 load_config() {
@@ -121,6 +132,16 @@ load_config() {
   if is_inside "$REPO_ROOT" "$PROJECTS_DIR"; then
     die "this repo ($REPO_ROOT) is inside PROJECTS_DIR ($PROJECTS_DIR)" \
       "move the repo out of that folder, or set PROJECTS_DIR in local.env to a folder without it"
+  fi
+  # bin/setup.sh asks again for such a folder, but local.env may also be
+  # written by hand.
+  if is_inside "$HOME" "$PROJECTS_DIR"; then
+    die "PROJECTS_DIR ($PROJECTS_DIR) holds your home folder ($HOME), with ~/.ssh" \
+      "set PROJECTS_DIR in local.env to a folder inside your home folder, such as $HOME/Projects"
+  fi
+  if holds_windows_user_folder "$PROJECTS_DIR"; then
+    die "PROJECTS_DIR ($PROJECTS_DIR) is a Windows drive, its Users folder or a Windows user folder, which can hold .ssh and the Zed settings" \
+      "set PROJECTS_DIR in local.env to a folder deeper down, such as /mnt/e/projects"
   fi
 
   need docker "install Docker Engine: https://docs.docker.com/engine/install/ubuntu/"

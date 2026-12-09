@@ -104,8 +104,9 @@ safe to rerun.
    it asks whether the models may run on the processor. It also asks for the
    folder that holds your projects, as a full path. OpenCode can read and
    write all of it, so it may not be your home folder or a folder above it,
-   which would hold `~/.ssh`. It may not contain this repo either: an agent
-   could then change its own rules. The answers go into `local.env`, so a
+   which would hold `~/.ssh`. Under WSL, it may not be a Windows drive, its
+   `Users` folder or a Windows user folder either. It may not contain this
+   repo: an agent could then change its own rules. The answers go into `local.env`, so a
    rerun skips the questions. To change an answer later, edit `local.env`.
 2. **Installs.** It offers to install what is missing: `curl`, `git`, `jq`
    and `gettext-base`, the NVIDIA driver, and Docker with its Compose plugin
@@ -274,6 +275,13 @@ next time OpenCode starts.
 No agent goes online: web search and web fetch are turned off in all four.
 `build` and `plan` cannot start OpenCode's own `general` subagent, which may
 run any command and go online without asking.
+
+**Files the agents may not write.** `build` may edit every file in a project,
+except the `.git` folder, `opencode.json`, `opencode.jsonc` and the `.opencode`
+and `.zed` folders. OpenCode reads its config and agents from the project as
+well, so there an agent could change its own rules. Zed on the host can start
+a program named in `.zed/settings.json`, outside the container. Change those
+files yourself.
 
 **A syntax check after each edit.** The plugin in `opencode/config/plugins/`
 runs `php-lint` or `ts-lint` on each PHP, TypeScript or JavaScript file an
@@ -518,6 +526,17 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
 - *The agent did not run it as given*: the model changed or skipped the
   command, so the rules were not tested. Run `bin/verify.sh` again.
 
+**`build agent may not write ...` fails in `bin/verify.sh`**
+These checks have the build agent write `opencode.json` and
+`.opencode/agents/build.md` in a project. OpenCode must refuse both, with
+`Permission denied: edit`.
+- *OpenCode wrote it*: OpenCode no longer reads the `edit` rules in
+  `opencode/config/agents/build.md` the way they were written, usually after
+  a change of `OPENCODE_VERSION`. Go back to the previous version until the
+  rules are fixed.
+- *The agent did not write it as asked*: the model wrote another file or none,
+  so the rules were not tested. Run `bin/verify.sh` again.
+
 **A model pull fails with `503`**
 The Ollama registry is briefly unavailable. Rerun `bin/up.sh`; a pull
 resumes where it stopped.
@@ -575,7 +594,11 @@ project, so it does not disturb a real setup on the same machine.
   of `~/.ssh` stays out of it.
 - The OpenCode container can read and write everything in `PROJECTS_DIR`,
   and nothing else on the host. So the scripts refuse to run when this repo
-  is inside `PROJECTS_DIR`.
+  is inside `PROJECTS_DIR`, or when `PROJECTS_DIR` holds your home folder or,
+  under WSL, a Windows user folder.
+- The `build` agent may not write the files in a project that change its own
+  rules or start a program on the host: see
+  [Files the agents may not write](#the-harness).
 - The OpenCode container has no route to the internet. It reaches Ollama only
   through `ollama-proxy`, which passes on `/v1/chat/completions` and
   `/v1/models` and answers 403 to the rest. Ollama itself can reach the

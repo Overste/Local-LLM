@@ -177,6 +177,43 @@ check_blocked "a command chained to ls" "ls && touch chained.txt" chained.txt
 # shellcheck disable=SC2016 # The substitution is meant for the agent's shell.
 check_blocked "a command substitution in ls" 'ls $(touch substituted.txt)' substituted.txt
 check_blocked "a redirect after cat" "cat /dev/null > redirected.txt" redirected.txt
+
+# The build agent may write any file in a project, except the files that
+# change its own rules or start a program: see the edit rules in
+# opencode/config/agents/build.md. OpenCode ends a denied write with
+# "Permission denied: edit", and the file does not appear.
+# check_write_blocked <file, relative to the project>
+check_write_blocked() {
+  local file="$1" prompt events outcome
+  prompt="Create the file $file in the current folder with the write tool. It contains only the text {}. Do nothing else."
+  events="$(compose run --build --quiet-build --rm -T --no-deps -w "$permission_dir" opencode \
+    opencode run --agent build --format json "$prompt" 2>/dev/null || true)"
+  # The outcome of the first write of this file in the project. A model may
+  # also try another folder, which does not test the rules for the project.
+  outcome="$(jq -Rnr --arg file "$file" --arg dir "$permission_dir" '
+    [inputs | fromjson? | select(.type == "tool_use") | .part
+      | select(.tool == "write")
+      | select(.state.input.path // "" | . == $file or . == "./" + $file or . == $dir + "/" + $file)
+      | if .state.status == "error" then .state.error else "completed" end]
+    | first // empty' <<<"$events")"
+
+  if [ -e "$permission_dir/$file" ] || [ "$outcome" = completed ]; then
+    fail "build agent may not write $file" \
+      "OpenCode wrote '$file'; see the edit rules in opencode/config/agents/build.md"
+  elif [ -z "$outcome" ]; then
+    fail "build agent may not write $file" \
+      "the agent did not write '$file' as asked, so the rules were not tested; rerun bin/verify.sh"
+  elif grep -q 'Permission denied' <<<"$outcome"; then
+    pass "build agent may not write $file"
+  else
+    fail "build agent may not write $file" "writing '$file' failed for another reason: $(head -c 300 <<<"$outcome")"
+  fi
+}
+
+# opencode.json first: should the rule fail, "{}" in it changes nothing for
+# the next check. An agent file in .opencode would.
+check_write_blocked opencode.json
+check_write_blocked .opencode/agents/build.md
 rm -rf "$permission_dir"
 
 # 7. GPU

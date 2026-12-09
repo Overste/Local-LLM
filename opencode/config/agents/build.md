@@ -5,10 +5,22 @@ mode: primary
 steps: 50
 permission:
   # Files in .git can start a program: hooks, and settings like diff.external.
+  # OpenCode also reads its config and agents from the project, so there an
+  # agent could change its own rules, such as these. Zed on the host can start
+  # a program named in .zed/settings.json, outside this container. The last
+  # matching rule wins, and "*" also matches "/".
   edit:
     "*": allow
     ".git/*": deny
     "*/.git/*": deny
+    "opencode.json": deny
+    "*/opencode.json": deny
+    "opencode.jsonc": deny
+    "*/opencode.jsonc": deny
+    ".opencode/*": deny
+    "*/.opencode/*": deny
+    ".zed/*": deny
+    "*/.zed/*": deny
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
   task:

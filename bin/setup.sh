@@ -91,6 +91,10 @@ ask_settings() {
       echo "Choose a folder inside your home folder, not the home folder itself."
       continue
     fi
+    if holds_windows_user_folder "$projects_dir"; then
+      echo "Choose a folder deeper down, such as /mnt/e/projects. A drive, its Users folder or a Windows user folder can hold .ssh and the Zed settings."
+      continue
+    fi
     # It must not contain this repo either: an agent could then change its own
     # permission rules and the scripts in bin/.
     if is_inside "$REPO_ROOT" "$projects_dir"; then
