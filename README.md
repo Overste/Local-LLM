@@ -210,8 +210,9 @@ With the `agent_servers` entry from `out/zed-settings.jsonc`, Zed starts
 OpenCode in its container over ACP, the protocol Zed uses for external
 agents. Start a thread with the `+` button in the agent panel, then
 **OpenCode**. The agents from [the harness](#the-harness) and your coding
-rules work there as in the terminal. Custom slash commands do not: in
-OpenCode 2.0.27 they return nothing over ACP.
+rules work there as in the terminal. Custom slash commands do not, in
+OpenCode 2.3.0: Zed offers them and OpenCode runs them, but the reply never
+reaches Zed. The turn ends at once, without an answer.
 
 - **Only projects under `PROJECTS_DIR`.** Zed passes the project's path to
   OpenCode, and the container has no other folders.
@@ -281,8 +282,9 @@ error in the result of its edit. So the check does not depend on the model
 remembering to run it. The plugin is mounted into the container like the
 agents.
 
-The docs at opencode.ai describe OpenCode 1.x. Custom commands work
-differently in 2.x and are not part of this harness yet.
+The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
+of this harness: over ACP their reply does not reach Zed, as described
+above, and `opencode run` sends `/name` to the model as plain text.
 
 **Your own coding rules.** Write them in `local-rules.md` in the repo folder,
 which git ignores, and set `OPENCODE_RULES=$REPO_ROOT/local-rules.md` in
