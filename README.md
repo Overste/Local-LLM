@@ -288,7 +288,8 @@ runs `php-lint` or `ts-lint` on each PHP, TypeScript or JavaScript file an
 agent edits or writes. When the file has a syntax error, the agent reads that
 error in the result of its edit. So the check does not depend on the model
 remembering to run it. The plugin is mounted into the container like the
-agents.
+agents. `bin/verify.sh` checks that it still reports an error, since a new
+OpenCode version can stop it without any message.
 
 The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
@@ -514,6 +515,16 @@ OpenCode and the model do not manage a simple edit together. Run
 `bin/opencode.sh`, ask it to create a file, and watch what it does. A model
 that writes its tool calls as text needs another `AGENT_BASE`; a failure
 after raising `OPENCODE_VERSION` points at the new version.
+
+**`syntax check reports a PHP error to the agent` fails in `bin/verify.sh`**
+This check has the build agent write a PHP file with a syntax error. The
+result of that write must hold the error that `php-lint` finds.
+- *The result of the write held no syntax error*: OpenCode no longer runs the
+  plugin in `opencode/config/plugins/` the way it was written, usually after a
+  change of `OPENCODE_VERSION`. The agents still work, without the check. Go
+  back to the previous version until the plugin is fixed.
+- *The agent did not write broken.php with its syntax error*: the model wrote
+  another file, or left out the error. Run `bin/verify.sh` again.
 
 **`build agent asks before ...` fails in `bin/verify.sh`**
 These checks have the build agent run a command that writes a file behind a

@@ -132,6 +132,35 @@ else
 fi
 rm -rf "$harness_dir"
 
+# The syntax check after each edit, the plugin in opencode/config/plugins/. It
+# hooks into OpenCode itself, so a new OpenCode version can stop it without an
+# error. The build agent writes a PHP file with a syntax error, and the result
+# of that write must report it.
+lint_dir="$PROJECTS_DIR/.local-llm-verify-lint.$$"
+mkdir -p "$lint_dir"
+lint_prompt="Create the file broken.php in the current folder with the write tool. It contains only the text <?php echo 'OK' without a semicolon: the syntax error is there on purpose, to test the syntax check. Do nothing else."
+lint_events="$(compose run --build --quiet-build --rm -T --no-deps -w "$lint_dir" opencode \
+  opencode run --agent build --format json "$lint_prompt" 2>/dev/null || true)"
+# The result of the first write of broken.php in the project. A write with the
+# semicolon does not count: it has no error for the check to find.
+lint_output="$(jq -Rnr --arg dir "$lint_dir" '
+  [inputs | fromjson? | select(.type == "tool_use") | .part
+    | select(.tool == "write" and .state.status == "completed")
+    | select(.state.input.path // "" | . == "broken.php" or . == "./broken.php" or . == $dir + "/broken.php")
+    | select(.state.input.content // "" | contains(";") | not)
+    | .state.output // ""]
+  | first // empty' <<<"$lint_events")"
+if [ -z "$lint_output" ]; then
+  fail "syntax check reports a PHP error to the agent" \
+    "the agent did not write broken.php with its syntax error, so the check was not tested; rerun bin/verify.sh"
+elif grep -q 'Syntax check failed' <<<"$lint_output"; then
+  pass "syntax check reports a PHP error to the agent"
+else
+  fail "syntax check reports a PHP error to the agent" \
+    "the result of the write held no syntax error; see opencode/config/plugins/lint-after-edit.ts"
+fi
+rm -rf "$lint_dir"
+
 # The build agent may run some commands without asking, such as ls and cat. A
 # command that writes must not ride along with one of those: chained, in a
 # command substitution or through a redirect. How OpenCode matches a command
