@@ -18,8 +18,14 @@ fi
 chown -R root:root /root/.ssh
 chmod -R go-rwx /root/.ssh
 
+# macOS writes UseKeychain into ~/.ssh/config, and the Linux ssh in this image
+# refuses the whole file on an option it does not know. Only that option is
+# ignored, not a wildcard, so a typo in the user's config still fails loudly.
+# Options given with -o are read before the config file, so this covers the
+# file's lines too.
 exec ssh -N \
   -i /root/.ssh/key \
+  -o IgnoreUnknown=UseKeychain \
   -o BatchMode=yes \
   -o ConnectTimeout=10 \
   -o ExitOnForwardFailure=yes \

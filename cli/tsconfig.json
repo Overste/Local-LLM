@@ -1,0 +1,12 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "noEmit": true,
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "target": "ESNext",
+        "types": ["bun"],
+        "allowImportingTsExtensions": true
+    },
+    "include": ["src", "test", "scripts", "../opencode/acp-path-rewrite.ts"]
+}

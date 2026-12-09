@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: cli/.bun-version
+      - name: Install packages
+        working-directory: cli
+        run: bun install --frozen-lockfile
+      # The executable prints TOOL_VERSION, so a tag v1.2.0 must release version 1.2.0.
+      - name: Check that the tag matches TOOL_VERSION
+        working-directory: cli
+        run: |
+          tool_version="$(bun -e 'import { TOOL_VERSION } from "./src/constants.ts"; console.log(TOOL_VERSION);')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ "$tag_version" != "$tool_version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match TOOL_VERSION $tool_version in cli/src/constants.ts" >&2
+            exit 1
+          fi
+      - name: Typecheck
+        working-directory: cli
+        run: bun run typecheck
+      - name: Test
+        working-directory: cli
+        run: bun run test
+      - name: Build
+        working-directory: cli
+        run: bun run build
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" cli/dist/* --generate-notes

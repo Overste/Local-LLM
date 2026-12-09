@@ -1,17 +1,17 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "ollama/agent",
+  "model": "ollama/${MODEL_NAME}",
   "enabled_providers": ["ollama"],
   "provider": {
     "ollama": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Ollama (local)",
+      "name": "Local model server",
       "options": {
         "baseURL": "http://ollama:11434/v1"
       },
       "models": {
-        "agent": {
-          "name": "agent (${AGENT_BASE})",
+        "${MODEL_NAME}": {
+          "name": "${MODEL_DISPLAY_NAME}",
           "limit": {
             "context": ${OPENCODE_CTX},
             "output": 16384

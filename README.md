@@ -1,161 +1,181 @@
 # local-llm
 
-A self-hosted coding assistant for the [Zed](https://zed.dev) editor and
-[OpenCode](https://opencode.ai), running on your own GPU. Nothing leaves your
-machines.
+A safe harness for a coding agent that runs on your own model. It runs
+[OpenCode](https://opencode.ai) in a Docker container that sees one projects
+folder, has no route to the internet, asks before a command that changes
+something and checks the syntax after each edit. You start it from Zed, a
+JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
 
-This repo is the whole setup as config: clone it on a machine, run one
-script, and that machine is either the model server or a client of it.
+The model is your own. This tool does not install, size or tune a model
+server: you run Ollama, LM Studio or another server on your machine, or on one
+you reach by SSH. Nothing leaves your machines.
 
-## What you get
+## What it guarantees
 
-- **An agent in Zed.** Chat, file edits and tool use in Zed's agent panel.
-- **Autocomplete in Zed.** Edit predictions as you type, from a second,
-  smaller model.
-- **OpenCode.** A coding agent in the terminal or in Zed's agent panel,
-  sandboxed in a container that can only see one projects folder.
-- **Use from anywhere.** A laptop reaches the GPU machine through an SSH
-  tunnel. The model port is never exposed to the network.
-- **Swappable models.** Clients know two role names, `agent` and
-  `autocomplete`. Which model sits behind each is one line of config on the
-  server.
+These hold on every OS. `verify` checks that the container has no route out
+except the proxy, that the proxy blocks `/api/pull`, that `build` refuses a
+chained, substituted or redirected command and the writes to protected files,
+that the syntax check reports an error, that files the container creates
+belong to you, that OpenCode's config points at the proxy, and that the model
+replies and returns a tool call. It does not check the other guarantees:
+those come from the tool's code and config.
 
-## How it works
-
-```
-client (computer)                         server (GPU machine)
-┌───────────────────────────────┐         ┌───────────────────────────────┐
-│ Zed ── localhost:11434        │         │ Zed ── localhost:11434        │
-│          │                    │         │          │                    │
-│ ┌────────▼─────────┐          │   SSH   │ ┌────────▼─────────┐          │
-│ │ tunnel           ├──────────┼────────►│ │ ollama ── GPU    │          │
-│ └────────▲─────────┘          │         │ └────────▲─────────┘          │
-│ ┌────────┴─────────┐          │         │ ┌────────┴─────────┐          │
-│ │ ollama-proxy     │          │         │ │ ollama-proxy     │          │
-│ │ (named "ollama") │          │         │ │ (named "ollama") │          │
-│ └────────▲─────────┘          │         │ └────────▲─────────┘          │
-│ ┌────────┴─────────┐          │         │ ┌────────┴─────────┐          │
-│ │ opencode         │          │         │ │ opencode         │          │
-│ └──────────────────┘          │         │ └──────────────────┘          │
-└───────────────────────────────┘         └───────────────────────────────┘
-```
-
-Everything runs in Docker Compose. A machine has one of two roles:
-
-- **Server**: runs [Ollama](https://ollama.com) with the models on the GPU.
-- **Client**: runs a small SSH tunnel container that stands in for Ollama.
-
-Because the tunnel takes Ollama's place on a client, the addresses never
-change. Zed always uses `http://localhost:11434`, and the OpenCode container
-always uses `http://ollama:11434/v1`. The Zed and OpenCode config is the
-same on every machine.
-
-For OpenCode, the name `ollama` belongs to `ollama-proxy`, an nginx container
-in front of Ollama or the tunnel. It passes on only the chat endpoint: see
-[Security](#security).
-
-### Roles instead of model names
-
-On the server, `bin/up.sh` builds two Ollama models from the templates in
-`modelfiles/`:
-
-| Role | Used for | Default model | Context |
-|---|---|---|---|
-| `agent` | Zed agent panel, OpenCode | `qwen3.6:27b` | 65,536 tokens |
-| `autocomplete` | Zed edit predictions | `qwen2.5-coder:1.5b-base` | 4,096 tokens |
-
-A role is a thin layer over its base model: the same weights, plus a context
-size and optional sampling settings or system prompt. Swapping the model
-behind a role is a server-side change, and no client needs to know.
+1. **One folder.** The OpenCode container sees only your projects folder,
+   read-write. Nothing else from your computer.
+2. **A safe folder.** The projects folder may not be your home folder or a
+   folder above it, a hidden folder in it such as `~/.ssh`, an app-data
+   folder, a system folder, a network drive, or a folder that holds this
+   tool's own files. See [Projects folder](#projects-folder).
+3. **No internet.** The container has no route out. It reaches the model only
+   through a proxy that passes on `POST /v1/chat/completions` and
+   `GET /v1/models`, and answers 403 to everything else.
+4. **Rules the agent cannot change.** The `build` agent asks before any
+   command outside a short list, cannot write to `.git`, to OpenCode's config
+   or to editor config, and cannot start OpenCode's `general` subagent. No
+   agent can search the web or fetch a page.
+5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
+   file, the agent sees the syntax errors in the result of its edit.
+6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
+   pick in the model menu cannot send code out.
+7. **A limited tunnel key.** For a model on another machine, the tunnel
+   container gets one SSH key of its own, which the server lets reach the
+   model's port and nothing else. See [A model on another machine](#a-model-on-another-machine).
 
 ## Requirements
 
-**Server**
+- **Docker**: Docker Desktop on Windows and macOS, Docker Engine on Linux
+  (rootful or rootless). Each release is tested on these. Other runtimes, such
+  as OrbStack, Colima, Podman or Rancher Desktop, may work, but only when
+  `verify` passes on that machine.
+- **git**, for `new-project`.
+- **The OpenSSH client** (`ssh` and `ssh-keygen`), for a model on another
+  machine.
+- **A model server**: Ollama, or a server with an OpenAI-compatible API such
+  as LM Studio. The model must make tool calls. Some small models write a tool
+  call as plain text, which `verify` reports as a failure. Other model
+  runtimes may work as well, when `verify` passes.
 
-- Ubuntu with an NVIDIA GPU. The defaults are sized for 24 GB of VRAM.
-- About 25 GB of free disk for the default models.
-- An SSH server, if other machines will connect.
+No WSL distribution, bash or Node is needed.
 
-**Client**
+## Install
 
-- Linux.
-- An SSH key that logs in to the server without a password prompt.
+1. Download the executable for your OS from the release page: Linux x64
+   (`local-llm-linux-x64`), macOS arm64 (`local-llm-darwin-arm64`) or Windows
+   x64 (`local-llm-windows-x64.exe`). Other platforms build from source: see
+   [development](#repository-layout-and-development).
+2. Check its checksum. Each executable has a `.sha256` file next to it in the
+   release, in `sha256sum` format. Download both into one folder.
+   - Linux: `sha256sum -c local-llm-linux-x64.sha256`
+   - macOS: `shasum -a 256 -c local-llm-darwin-arm64.sha256`
+   - Windows PowerShell: compare
+     `(Get-FileHash local-llm-windows-x64.exe -Algorithm SHA256).Hash` with the
+     first word of `local-llm-windows-x64.exe.sha256`. `Get-FileHash` prints
+     the hash in upper case, so ignore the case.
+3. Make it run.
+   - macOS: the executable is not signed. Remove the quarantine flag that
+     macOS puts on a download with `xattr -d com.apple.quarantine <file>`.
+   - Windows: the executable is not signed. In SmartScreen, click **More
+     info**, then **Run anyway**.
+   - Linux and macOS: `chmod +x <file>`.
+4. Rename the file to `local-llm` (`local-llm.exe` on Windows) and move it to
+   its final folder, one that is on your `PATH`. Do this before `setup`:
+   `setup` writes the full path of the executable into the editor snippets, so
+   moving it later breaks the editor config.
+5. Run `local-llm setup`.
 
-**Both**
+`setup` asks for the projects folder, the model server and model, the coding
+rules and, for a model on another machine, the SSH address. It checks Docker
+and the model, builds the images, starts the services, runs `verify` and shows
+the config for each editor. It is safe to rerun: with a config in place, it
+skips the questions.
 
-- Docker Engine with the Compose plugin, `curl`, `git`, `jq` and `envsubst`,
-  and on a server a working NVIDIA driver. On Ubuntu, `bin/setup.sh` offers
-  to install whatever is missing, which needs `sudo`. On another Linux,
-  install them yourself first.
-- Zed, if you want the editor integration.
+## Linux with rootless Docker
 
-## Server setup
+The relay container that reaches your model server needs the host's loopback
+(`127.0.0.1`) on this setup. Rootless Docker blocks it by default. Turn it on
+with `DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false` in the
+environment of the Docker daemon, then restart the daemon.
 
-```sh
-git clone <this repo> && cd local-llm
-bin/setup.sh
+Without it, `up` still passes, because it checks the model from the host.
+`verify` then fails the check `opencode container gets a reply from
+http://ollama:11434/v1`: see [Troubleshooting](#troubleshooting).
+
+Rootful Docker on Linux needs nothing: Ollama's default of listening on
+`127.0.0.1` is enough, and the model is not exposed to the network.
+
+Keep the model server on `127.0.0.1`. On Docker Engine the host has an
+address on every Docker network, also on the internal network of the OpenCode
+container: the network's gateway. A model server bound to `0.0.0.0` would
+answer there, so the container could reach it past the proxy, including
+Ollama's `/api/pull`. `verify` checks this: it tries the model's port on that
+gateway, and fails when something answers.
+
+## Editors
+
+The editor starts `local-llm acp`, and talks to OpenCode in its container
+over ACP, the protocol editors use for external agents. `setup` prints each
+snippet below, with the path of the executable filled in. It does not edit
+your settings: they hold your own preferences and comments.
+
+| Editor | Where the snippet goes |
+|---|---|
+| Zed | `agent_servers` in Zed's `settings.json`, which is in `~/.config/zed/`, on Windows in `%APPDATA%\Zed\` |
+| JetBrains 2025.3 or later | `agent_servers` in `~/.jetbrains/acp.json` |
+| Neovim | The adapter config of the CodeCompanion plugin, usually in `~/.config/nvim/`, on Windows `%LOCALAPPDATA%\nvim\` |
+| Terminal | Nothing. Run `local-llm opencode` |
+
+Zed:
+
+```json
+{
+    "agent_servers": {
+        "OpenCode (local-llm)": { "type": "custom", "command": "/path/to/local-llm", "args": ["acp"] }
+    }
+}
 ```
 
-`bin/setup.sh` asks for what it needs and does the rest, step by step. It is
-safe to rerun.
+JetBrains:
 
-1. **Questions.** On a first run it asks for the role of the machine, and
-   proposes `server` when it finds an NVIDIA GPU. For a server without one,
-   it asks whether the models may run on the processor. It also asks for the
-   folder that holds your projects, as a full path. OpenCode can read and
-   write all of it, so it may not be your home folder or a folder above it,
-   which would hold `~/.ssh`. Under WSL, it may not be a Windows drive, its
-   `Users` folder or a Windows user folder either. It may not contain this
-   repo: an agent could then change its own rules. The answers go into `local.env`, so a
-   rerun skips the questions. To change an answer later, edit `local.env`.
-2. **Installs.** It offers to install what is missing: `curl`, `git`, `jq`
-   and `gettext-base`, the NVIDIA driver, and Docker with its Compose plugin
-   and access for your user. It asks first. If you say no, it stops and shows the command to run
-   yourself. After a driver install or new Docker access, it asks you to
-   restart and run `bin/setup.sh` again.
-3. **Coding rules.** If the repo has no `local-rules.md` yet and
-   `OPENCODE_RULES` is empty, it asks for the path to your copy, for example
-   one you fetched with `scp other-machine:local-llm/local-rules.md ~/`.
-   Press Enter to go on without. See [the harness](#the-harness).
-4. **GPU, models and checks.** When Docker cannot see the GPU yet, it runs
-   `bin/prereqs.sh`, which installs the NVIDIA container toolkit and restarts
-   Docker. Then it runs `bin/up.sh`, which downloads about 20 GB the first
-   time, and `bin/verify.sh`.
-5. **First project.** At the end it offers to create a project with
-   `bin/new-project.sh`.
-
-To set `local.env` by hand instead, copy `local.env.example` to `local.env`
-and edit it before you run `bin/setup.sh`. Setup then uses it and asks no
-questions about it.
-
-In WSL, setup installs neither the NVIDIA driver nor Docker. Both come from
-Windows: the NVIDIA driver, and Docker Desktop with its WSL integration on.
-
-Then:
-
-1. Merge `out/zed-settings.jsonc` into your Zed settings, as described under
-   [Zed](#zed).
-2. Start OpenCode in a project:
-   - `bin/new-project.sh` creates a new project in `PROJECTS_DIR`, with git
-     and an empty first commit, which the `review` agent needs. It offers to
-     start OpenCode in it.
-   - `bin/opencode.sh opencode <folder>` starts OpenCode in an existing
-     project, given its folder name in `PROJECTS_DIR`.
-   - In Zed's agent panel, start an **OpenCode** thread.
-3. If `bin/verify.sh` reports that a role is not fully on the GPU, tune
-   `AGENT_CTX` as described under [Tuning](#tuning-for-24-gb-of-vram).
-
-## Client setup
-
-```sh
-git clone <this repo> && cd local-llm
-cp local.env.example local.env   # set ROLE=client and SSH_HOST=user@server
-ssh user@server true             # once, to record the server's host key
-bin/setup.sh                     # creates the tunnel key, starts the tunnel and checks it
+```json
+{
+    "agent_servers": {
+        "OpenCode (local-llm)": { "command": "/path/to/local-llm", "args": ["acp"] }
+    }
+}
 ```
 
-- **Port 11434 must be free.** If a local Ollama holds it, stop that first.
-- **The tunnel gets a key of its own.** `bin/setup.sh` creates
+For Neovim, `setup` prints a CodeCompanion adapter that runs
+`{ "/path/to/local-llm", "acp" }`.
+
+- **Only projects under the projects folder.** The editor passes the path of
+  the project, and the container has no other folders. On Windows the
+  projects folder is mounted at `/projects` in the container, and
+  `opencode/acp-path-bridge.ts` rewrites the paths in the ACP messages in
+  both directions.
+- **Run `setup` first.** The first start builds the images, which takes
+  minutes, and the editor shows no progress meanwhile.
+- **Custom slash commands do not work in Zed**, in OpenCode 2.3.0: Zed offers
+  them and OpenCode runs them, but the reply never reaches Zed. The turn ends
+  at once, without an answer.
+- **A project's own `opencode.json` wins over the container's config.** One
+  that sets another `baseURL` for the provider makes every prompt fail with
+  `ECONNREFUSED`. Remove that provider from the project file.
+- **Paths in replies and tool titles** show the container path on Windows,
+  such as `/projects/app/src/Foo.php`.
+
+The terminal: `local-llm opencode` starts OpenCode in your projects folder.
+Arguments go to OpenCode, for example `local-llm opencode run "..."` for a
+one-off prompt.
+
+## A model on another machine
+
+When the model runs on another machine, such as a PC with a GPU, `setup` asks
+for its SSH address, for example `ann@gpu-pc`. A tunnel container then carries
+the model's port over SSH. It publishes the model on `127.0.0.1:<port>` of
+your computer too, so an editor's own AI features can use it. That port must
+be free.
+
+- **The tunnel gets a key of its own.** `setup` creates
   `~/.ssh/local-llm-tunnel`, without a passphrase, and shows a line to add to
   `~/.ssh/authorized_keys` on the server:
 
@@ -164,127 +184,169 @@ bin/setup.sh                     # creates the tunnel key, starts the tunnel and
   ```
 
   `authorized_keys` lists the keys that may log in, each with its own limits.
-  These limits let the key open a connection to Ollama's port and nothing
-  else: no shell and no commands. So a copy of the key in the container gives
-  no shell on the server. The key itself is in `~/.ssh/local-llm-tunnel.pub`.
-  When you change `OLLAMA_PORT`, change the port in this line too.
-- **Only that key goes into the container**: the one `TUNNEL_SSH_KEY` in
-  `local.env` names, plus `~/.ssh/known_hosts` and `~/.ssh/config`. Your other
-  keys stay out of it.
-- **To move a client to its own key**, set
-  `TUNNEL_SSH_KEY=$HOME/.ssh/local-llm-tunnel` in `local.env` and run
-  `bin/setup.sh`.
-- **Keys with a passphrase**, such as your own key, need `TUNNEL_USE_AGENT=1`
-  in `local.env` and a running SSH agent. The tunnel may then log in with any
-  key in the agent, without the limits above.
+  What each option does:
+  - `restrict` turns off port forwarding, agent forwarding, X11 forwarding,
+    PTY allocation and `~/.ssh/rc` for the key. Options after it turn on only
+    what is needed.
+  - `port-forwarding` turns port forwarding back on.
+  - `permitopen="127.0.0.1:11434"` allows a forward to this address and port
+    only. Use the model's port.
+  - `command="/bin/false"` runs `/bin/false` instead of any command or shell
+    the client asks for. So the key gets no shell and no command.
+
+  The server then lets the key reach the model's port and nothing else. So a
+  copy of the key in the container gives no shell on the server.
+- **`setup` shows the line only when it creates the key.** After a change of
+  `model.port`, update the `permitopen` port in that line on the server by
+  hand.
+- **The server's SSH daemon must allow TCP forwarding**
+  (`AllowTcpForwarding`). Ubuntu does by default, Alpine does not.
+- **Only that key goes into the container**, with `~/.ssh/known_hosts` and
+  `~/.ssh/config`, each read-only. Your other keys stay out of it.
+- **`setup` first logs in with your own key**
+  (`ssh -o BatchMode=yes <host> true`), so that login must work without a
+  prompt. Log in once with your own `ssh` before, to record the server's host
+  key.
+- **A key of your own with a passphrase** needs `useAgent` set to `true` in
+  the config and a running SSH agent. This works on Linux and macOS only: the
+  Windows SSH agent is a named pipe, which a Linux container cannot use. The
+  tunnel may then log in with any key in the agent, including one the server
+  does not limit.
+- **On Windows, `~/.ssh/config` goes into the Linux tunnel container.**
+  Windows-only settings in it, such as `IdentityAgent \\.\pipe\...` or a
+  `ProxyCommand` that runs a Windows program, break the tunnel. Give the
+  server a `Host` block without them.
 - **The tunnel restarts with Docker**, so it comes back after a reboot.
 
-## Zed
+## Projects folder
 
-`bin/up.sh` writes `out/zed-settings.jsonc`. Open your Zed settings
-(`~/.config/zed/settings.json`) and merge in its keys:
+The container sees one folder, the projects folder, mounted read-write.
 
-- `agent`, `language_models` and `edit_predictions`: replace any existing
-  keys of the same name.
-- `agent_servers`: add its `OpenCode` entry next to the agents you already
-  have. See [OpenCode in Zed](#opencode-in-zed).
+It is refused when it **is** one of these, or **holds** one:
 
-The snippet is not applied automatically, since your settings file holds your
-own preferences and comments.
+- your home folder (a folder above it holds `~/.ssh`);
+- the tool's own files: the executable, its config folder and its data folder,
+  or your rules file. An agent could then change its own rules;
+- an app-data folder: `AppData` on Windows, `~/Library` on macOS;
+- on Windows, a PowerShell profile folder: `Documents\PowerShell` and
+  `Documents\WindowsPowerShell`, also in a `Documents` folder that OneDrive
+  moved. PowerShell runs the profile there at each start, on your computer. So
+  `Documents` itself, or a OneDrive folder that holds it, is refused;
+- a system folder that can differ per machine or sit in a shared folder: on
+  Linux the runtime folder of your session (`$XDG_RUNTIME_DIR`), `/tmp/.X11-unix`
+  and `/mnt/wslg`; on Windows `C:\Windows`, `C:\Program Files`,
+  `C:\Program Files (x86)` and `C:\ProgramData`.
 
-Zed's model picker offers only the `agent` role, and every Zed task uses it:
-the agent panel, the inline assistant, commit messages, thread titles,
-subagents and summaries. So no second model takes VRAM next to it. To offer a
-model from `EXTRA_MODELS` as well, add it to `available_models` in your Zed
-settings.
+It is refused when it **is or lies in** one of these:
 
-Zed's own agent does not read your coding rules from this repo; only OpenCode
-does. To give them to Zed's agent as well, add the text of `local-rules.md`
-to `~/.config/zed/AGENTS.md`, on Windows `%APPDATA%\Zed\AGENTS.md`. Zed then
-follows them in every project. A project's own instruction file, such as
-`.rules` or `AGENTS.md`, wins where the two conflict.
+- the tool's own files, an app-data folder, a PowerShell profile folder or one
+  of the per-machine system folders above, such as
+  `~/Library/Application Support/x`. A folder inside your home folder is fine
+  otherwise;
+- a hidden folder directly in your home folder, such as `~/.ssh`, `~/.docker`,
+  `~/.aws`, `~/.config` or `~/.jetbrains`;
+- a system folder with a fixed path: on Linux `/bin`, `/boot`, `/dev`, `/etc`,
+  `/lib*`, `/opt`, `/proc`, `/run`, `/sbin`, `/snap`, `/sys`, `/usr` and
+  `/var`; on macOS `/System`, `/Library`, `/Applications`, `/bin`, `/sbin`,
+  `/usr`, `/etc`, `/var`, `/private`, `/dev`, `/opt` and `/cores`. `/run`
+  holds the Docker socket, which controls the whole machine. So a disk that
+  the desktop mounts under `/run/media/<user>/` is refused too: use a folder in
+  your home folder instead. A folder in your home folder is fine when home
+  itself lies in one of these, as `/var/home/<user>` does on Fedora Silverblue
+  and the other Fedora Atomic desktops;
+- under WSL, a Windows system folder (`/mnt/c/Windows`, `Program Files`,
+  `ProgramData`), or an `AppData` or hidden folder of a Windows user.
 
-## OpenCode
+It is refused when it **is exactly** one of these:
 
-```sh
-bin/opencode.sh                      # interactive, in your projects folder
-bin/opencode.sh opencode my-app      # interactive, in one project
-bin/opencode.sh opencode run "..."   # a one-off prompt
-```
+- on Windows, a drive root, the `Users` folder, the folder of one user, or a
+  UNC path (`\\server\share`);
+- under WSL, `/mnt`, `/mnt/<drive>`, `/mnt/<drive>/Users` or
+  `/mnt/<drive>/Users/<name>`. A folder below them, such as
+  `/mnt/e/projects`, is allowed.
 
-The container sees only the folder named by `PROJECTS_DIR` in `local.env`,
-mounted at the same path as on the host. Files it creates there belong to
-your user.
+It is refused when it is on a network drive that the tool detects: a mapped
+drive letter on Windows, or an SMB or NFS mount and the like on Linux and
+macOS. Docker Desktop cannot mount these reliably, and a share's root may hold
+other people's files. Use a local copy. When the tool cannot run the query
+that detects a network drive, it does not refuse the folder.
 
-OpenCode offers only the models on your Ollama server. Its own free cloud
-models are turned off with `enabled_providers` in
-`opencode/opencode.json.tmpl`, so no code can leave your machines through a
-wrong pick in the model menu.
+`E:\projects`, `~/Projects` and `/mnt/e/projects` are fine. The check runs before any container
+starts, after resolving symbolic links and `..`, and ignores case on Windows
+and macOS.
 
-### OpenCode in Zed
+`local-llm new-project <name>` creates a project in the projects folder, with
+git and an empty first commit, which the `review` agent needs.
 
-With the `agent_servers` entry from `out/zed-settings.jsonc`, Zed starts
-OpenCode in its container over ACP, the protocol Zed uses for external
-agents. Start a thread with the `+` button in the agent panel, then
-**OpenCode**. The agents from [the harness](#the-harness) and your coding
-rules work there as in the terminal. Custom slash commands do not, in
-OpenCode 2.3.0: Zed offers them and OpenCode runs them, but the reply never
-reaches Zed. The turn ends at once, without an answer.
+## Your coding rules
 
-- **Only projects under `PROJECTS_DIR`.** Zed passes the project's path to
-  OpenCode, and the container has no other folders.
-- **Build the image first.** `bin/verify.sh` does that, or run
-  `bin/opencode.sh` once in a terminal. The first build takes minutes, and Zed
-  shows no progress meanwhile.
-- **On Windows, use the entry below instead.** Zed on Windows passes Windows
-  paths, which do not exist in the container.
+Write them in a markdown file anywhere outside the projects folder, and give
+its path to `setup` (`rulesFile` in the config). OpenCode follows them in
+every session.
 
-### OpenCode in Zed on Windows
+Keep the rules short and about code only. Every request carries them, and a
+local model follows a short list better than a long one. An instruction file
+written for another assistant, such as a `CLAUDE.md`, also holds rules about
+its own tools and machines, which only cost context here.
 
-Zed on Windows starts the container through WSL. Between Zed and OpenCode,
-`opencode/acp-path-bridge.ts` rewrites each path under `PROJECTS_DIR` in the
-ACP messages: `E:\projects\app` for Zed, `/mnt/e/projects/app` for the
-container. `bin/opencode.sh` finds the Windows name of `PROJECTS_DIR` itself
-with `wslpath`.
+## Commands
 
-Requirements: the repo is cloned on a Windows drive, outside `PROJECTS_DIR`,
-and used from WSL. `PROJECTS_DIR` in `local.env` is a folder on a Windows
-drive such as `/mnt/e/projects`, and Docker Desktop runs with its WSL
-integration on.
+| Command | Does |
+|---|---|
+| `setup` | Asks the questions, saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
+| `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase` |
+| `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the build-agent checks; the chat-reply check still needs the model |
+| `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode |
+| `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
+| `new-project [name]` | Creates a project folder with a git repository |
+| `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
+| `config` | Prints the loaded config as JSON |
+| `version` | Prints the version |
 
-Add this entry to `agent_servers` in Zed's settings
-(`%APPDATA%\Zed\settings.json`), with your WSL distribution and the WSL path
-of this repo:
+## Configuration
 
-```jsonc
-"OpenCode (container)": {
-  "type": "custom",
-  "command": "wsl.exe",
-  "args": ["-d", "Ubuntu", "--", "/mnt/e/local-llm/bin/opencode.sh",
-           "acp-path-bridge.ts", "opencode", "acp"]
-}
-```
+`setup` writes the config file. Edit it by hand to change an answer later.
 
-- **Only projects under `PROJECTS_DIR`**, as on Linux.
-- **Paths in replies and tool titles show the container path**, such as
-  `/mnt/e/projects/app/src/Foo.php`. Only whole paths in the ACP messages are
-  rewritten, not text: the project folder, file locations, file links and
-  diff paths.
-- **A project's own `opencode.json` wins over the container's config.** One
-  that sets the `ollama` provider's `baseURL`, for example to `localhost` for
-  an OpenCode installed on Windows, makes every prompt fail with
-  `ECONNREFUSED` in the container. Remove that provider from the project file.
+| OS | Config file |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/local-llm/config.json`, by default `~/.config/local-llm/config.json` |
+| macOS | `~/Library/Application Support/local-llm/config.json` |
+| Windows | `%APPDATA%\local-llm\config.json` |
 
-### The harness
+| Field | Holds |
+|---|---|
+| `projectsDir` | The projects folder: an absolute path |
+| `model.serverKind` | `ollama` or `openai-compatible` |
+| `model.port` | The model server's port. Defaults: 11434 for Ollama, 1234 for the others |
+| `model.name` | The model name OpenCode asks for. `agent` for Ollama |
+| `model.contextTokens` | The context size, at least 2048. Default 32768. OpenCode gets three quarters of it |
+| `model.ollamaBase` | Ollama only: the model that `up` builds `agent` from, with this context size. `null` for another server |
+| `tunnel` | `null` for a model on this machine, otherwise the three fields below |
+| `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
+| `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
+| `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
+| `rulesFile` | The path of your coding rules, or `null` |
+| `timeZone` | The time zone of the container |
+
+`LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
+the config for that run, such as `eval/qwen3.8.json`. A `model` in it changes
+only the fields it names.
+
+After a change of the model, `contextTokens` or `ollamaBase`, run `up`.
+
+## The harness
 
 The agents in `opencode/config/agents/` shape how OpenCode works, the same on
-every machine. They are mounted into the container, so a change applies the
-next time OpenCode starts.
+every machine. They are embedded in the executable and written to the data
+folder on every run, not read from this repo. A change in
+`opencode/config/agents/` applies after `bun run generate` and a run from
+source, or after a new build. Edits in the data folder are overwritten on the
+next run.
 
 | Agent | What it does |
 |---|---|
 | `build` | The default. Reads first, makes small changes, checks them and calls `review`. Asks before any command that is not read-only. |
-| `plan` | Read-only. Investigates the code and writes a plan. Switch to it with Tab, or in Zed's mode menu. |
+| `plan` | Read-only. Investigates the code and writes a plan. Switch to it with Tab, or in the editor's mode menu. |
 | `review` | A subagent that checks the uncommitted changes against the coding rules and for bugs. |
 | `explore` | A read-only subagent that searches the code for `build` and `plan`. Replaces OpenCode's own `explore`, which may run any command and search the web without asking. |
 
@@ -293,257 +355,126 @@ No agent goes online: web search and web fetch are turned off in all four.
 run any command and go online without asking.
 
 **Files the agents may not write.** `build` may edit every file in a project,
-except the `.git` folder, `opencode.json`, `opencode.jsonc` and the `.opencode`
-and `.zed` folders. OpenCode reads its config and agents from the project as
-well, so there an agent could change its own rules. Zed on the host can start
-a program named in `.zed/settings.json`, outside the container. Change those
-files yourself.
+except:
+
+- `.git`;
+- `opencode.json`, `opencode.jsonc` and the `.opencode` folder: OpenCode reads
+  its config and agents from the project, so there an agent could change its
+  own rules;
+- `.zed`, `.idea`, `.vscode`, `.nvim.lua`, `.exrc` and `.envrc`: through these
+  an editor or tool on your computer can start a program, outside the
+  container. Blocking `.idea` as a whole also stops harmless edits there.
+
+Change those files yourself.
+
+**Installing dependencies runs scripts.** The agent may edit `composer.json`
+and `package.json`, including their `scripts`. When you install dependencies
+on your computer, those scripts run there, outside the container. Read the
+diff of both files first.
 
 **A syntax check after each edit.** The plugin in `opencode/config/plugins/`
 runs `php-lint` or `ts-lint` on each PHP, TypeScript or JavaScript file an
 agent edits or writes. When the file has a syntax error, the agent reads that
 error in the result of its edit. So the check does not depend on the model
-remembering to run it. The plugin is mounted into the container like the
-agents. `bin/verify.sh` checks that it still reports an error, since a new
-OpenCode version can stop it without any message.
+remembering to run it. `verify` checks that it still reports an error, since a
+new OpenCode version can stop it without any message.
 
 The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
 above, and `opencode run` sends `/name` to the model as plain text.
 
-**Your own coding rules.** Write them in `local-rules.md` in the repo folder,
-which git ignores, and set `OPENCODE_RULES=$REPO_ROOT/local-rules.md` in
-`local.env`. OpenCode follows them in every session. Copy the file to each
-machine by hand; it is not committed.
-
-Keep the rules short and about code only. Every request carries them, and a
-local model follows a short list better than a long one. An instruction file
-written for another assistant, such as a `CLAUDE.md`, also holds rules about
-its own tools and machines, which only cost context here.
-
-## Configuration
-
-Settings are read from three files, later ones overriding earlier ones.
-
-| File | Committed | Holds |
-|---|---|---|
-| `config.env` | yes | Shared settings: versions, models, context sizes |
-| `local.env` | no | This machine's role, SSH host and key, projects folder, coding rules |
-| `$CONFIG_OVERRIDE` | n/a | Optional extra file, used for testing |
-
-### Changing models
-
-Edit `config.env` on the server, then run `bin/up.sh` there.
-
-| To | Change |
-|---|---|
-| Swap the agent model | `AGENT_BASE`, and `AGENT_THINKING` to match |
-| Swap the autocomplete model | `AUTOCOMPLETE_BASE` |
-| Change a context size | `AGENT_CTX`, `AUTOCOMPLETE_CTX` |
-| Change how much memory the context takes | `OLLAMA_KV_CACHE_TYPE` |
-| Add models to choose from in Zed | `EXTRA_MODELS`, then `available_models` in your Zed settings |
-| Change sampling or add a system prompt | `modelfiles/<role>.Modelfile.tmpl` |
-
-Things to keep in mind:
-
-- **Agent models must support tool calling.** Some small models write tool
-  calls as plain text, which `bin/verify.sh` reports as a failure.
-- **Autocomplete models must support fill-in-the-middle.** In the Ollama
-  library these usually carry a `-base` suffix. If you switch to another
-  model family, also change `prompt_format` in `zed/settings.jsonc.tmpl`.
-- **A context size or `AGENT_THINKING` change alters the Zed snippet.** Merge
-  `out/zed-settings.jsonc` again on each machine running Zed.
-- **Zed's agent sends its own temperature.** It asks for 1.0 unless
-  `agent.model_parameters` in your Zed settings sets another value. That is
-  also the default of `qwen3.6`. For a base model with another default, which
-  `ollama show <model>` lists, set that value there.
-- **Models from Hugging Face** are written `hf.co/<user>/<repo>:<quant>`.
-- **Commit and pull `config.env`** on the other machines afterwards, so that
-  every copy of the repo agrees.
-
-### Tuning for 24 GB of VRAM
-
-The default agent model takes 19 GB before its context is counted. Its
-context is cheap: Qwen 3.6 keeps the context in memory in only 16 of its 64
-layers. Ollama stores that memory, the KV cache, at 8 bits
-(`OLLAMA_KV_CACHE_TYPE=q8_0`), which costs about 1.1 GB per 32,768 tokens.
-With 65,536 tokens and the `autocomplete` role, the defaults come to about
-23 GB, close to the limit. Other models can need more memory for the same
-context.
-
-At 4 bits (`q4_0`) the KV cache costs about 0.6 GB per 32,768 tokens, so
-`AGENT_CTX=131072` fits. The model then recalls details from long prompts
-less accurately, and the loss grows with the length of the prompt. So the
-extra context costs accuracy exactly when it is in use. Use 4 bits only when
-a task needs the larger context. To measure the loss on the eval tasks, use
-`eval/kv-q4_0.env` the way [Models worth comparing](#models-worth-comparing)
-describes for `eval/qwen3.8.env`.
-
-A desktop on the same GPU takes VRAM from the models: Ubuntu and Zed draw
-their windows with it. `nvidia-smi` on the host shows how much. If the
-processor has its own graphics, as an Intel Core i9-14900K does, connect the
-monitor to the motherboard instead of the graphics card. The integrated
-graphics may need to be turned on in the BIOS first. Nearly all 24 GB is then
-free for the models.
-
-Zed can still draw with the graphics card after that. Its log,
-`~/.local/share/zed/logs/Zed.log`, names the GPU in the line `Using GPU:`. To
-move Zed to the integrated graphics, start it with `ZED_DEVICE_ID=<id>`, with
-the id that `lspci -nn | grep VGA` shows, for example `ZED_DEVICE_ID=0xa780`.
-
-If `bin/verify.sh` reports that a role is not fully on the GPU, or replies are
-slow, change these in order:
-
-1. Lower `AGENT_CTX`, for example to `49152`.
-2. Turn off edit predictions in Zed. Ollama then never loads the
-   `autocomplete` role, and its VRAM stays free.
-3. Use a smaller or more heavily quantised `AGENT_BASE`.
-
-If everything fits with room to spare, raise `AGENT_CTX` instead, in steps of
-`8192`, and run `bin/up.sh` and `bin/verify.sh` after each step. Agents work
-better with more context.
-
-### Models worth comparing
-
-Once the defaults work, these agent models are worth a try. All are local
-Ollama models with tool support; the sizes are of their default tags.
-
-| `AGENT_BASE` | Size | `AGENT_THINKING` | Notes |
-|---|---|---|---|
-| `qwen3.8:27b` | 18 GB | `true` | Successor of the default, at the same size. Its tool calling is new. |
-| `devstral-small-2:24b` | 15 GB | `false` | Mistral's model for agentic coding. Leaves the most VRAM for context. |
-| `glm-4.7-flash` | 19 GB | `true` | Mixture of experts: 3B of its 30B parameters work per token, so it is fast. |
-| `gpt-oss:20b` | 14 GB | `true` | Small and fast, with 128K context at most. |
-| `laguna-xs-2.1` | 20 GB | `true` | Mixture of experts for local agentic coding, 3B of 33B active. Leaves little VRAM for context. |
-| `qwen3.6:35b` | 23 GB | `true` | Mixture of experts, quicker per token. Spills a little into system RAM. |
-
-To try one on a machine, set `AGENT_BASE` and `AGENT_THINKING` in its
-`local.env`, which overrides `config.env`. Then run `bin/up.sh` and
-`bin/verify.sh`: the check that the agent returns a tool call matters most.
-Zed and OpenCode use the new model through the `agent` role. Merge
-`out/zed-settings.jsonc` again for the new display name and thinking toggle.
-Once a model does better on your own tasks, make it the default in
-`config.env`.
+## Comparing models
 
 `bin/eval.sh` compares models and settings on fixed tasks: it has the build
-agent solve each task in `eval/tasks` and checks the result. Each run is
+agent solve each task in `eval/tasks` and checks the result. It is a bash
+script, for Linux, macOS or WSL, and needs bash 4 or later (macOS's own bash
+3.2 is too old), `curl`, `git` and `jq`. Each run is
 added to `out/eval-results.tsv`. A local model does not answer the same way
-twice, so run each task more than once: `EVAL_REPEAT=3 bin/eval.sh` prints
-per task how often it was solved. To compare another model without changing
-`local.env`, give its settings in a file of their own, such as
-`eval/qwen3.8.env`:
+twice, so run each task more than once: `EVAL_REPEAT=3 bin/eval.sh` prints per
+task how often it was solved.
+
+It calls the executable named by `LOCAL_LLM_BIN`, by default `local-llm`. The
+variable may hold a command with arguments, split on spaces, such as
+`bun cli/src/main.ts`.
+
+To compare another model without changing your config, name its settings in an
+override file. `eval/qwen3.8.json` holds `{"model": {"ollamaBase": "qwen3.8:27b"}}`.
+The model server must already have the override's model. Run `up` with the
+same override first, so that an `ollamaBase` model is built:
 
 ```sh
-CONFIG_OVERRIDE=eval/qwen3.8.env bin/up.sh
-CONFIG_OVERRIDE=eval/qwen3.8.env EVAL_REPEAT=3 bin/eval.sh
-bin/up.sh   # back to your own settings
+LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json local-llm up
+LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json EVAL_REPEAT=3 bin/eval.sh
+local-llm up   # back to your own settings
 ```
 
-DeepSeek is not in the list: its current models are cloud-only in Ollama or
-far too large for 24 GB, and the local ones that fit are older and weaker.
+The `seconds` column includes a short container start for each run, so it is
+not exactly comparable with rows from the old scripts.
 
-For autocomplete, Zeta 2.1 is Zed's own prediction model. Only community GGUF
-conversions exist; use `prompt_format: "zeta2_1"`.
+Two settings fill columns of the results file:
 
-## Day-to-day
+- `EVAL_KV_CACHE` is the KV cache type of the model server, for the
+  `kv_cache` column. This tool does not set it. To compare KV cache types,
+  change `OLLAMA_KV_CACHE_TYPE` in Ollama's own settings, restart Ollama, and
+  set `EVAL_KV_CACHE` to the same value.
+- `EVAL_OLLAMA_LOG` is Ollama's log file. The run then counts the lines about
+  truncated prompts in it. Without it, the column says `n/a`.
 
-| Task | Command |
-|---|---|
-| Check everything works | `bin/verify.sh` |
-| Apply a config change | `bin/up.sh` |
-| See what is loaded on the GPU | `docker compose -p local-llm exec ollama ollama ps` |
-| Read the server's logs | `docker compose -p local-llm logs ollama` |
-| Read the tunnel's logs | `docker compose -p local-llm logs tunnel` |
-| Stop, keeping the models | `docker compose -p local-llm down` |
-| Remove everything, models included | `docker compose -p local-llm down -v` |
-
-Models unload after 2 hours without use, which frees the GPU. The first
-request afterwards is slow while the model loads again.
-
-### Updating
-
-Raise `OLLAMA_IMAGE_TAG`, `NGINX_IMAGE_TAG`, `ALPINE_IMAGE_TAG`,
-`NODE_IMAGE_TAG` or `OPENCODE_VERSION` in `config.env`, then run `bin/up.sh`
-for Ollama, the proxy and the tunnel. OpenCode rebuilds the next time
-`bin/opencode.sh` runs.
-
-The tunnel's SSH client is installed when its image is built. Docker keeps that
-build, so the SSH client gets security fixes only from a new
-`ALPINE_IMAGE_TAG`, such as a newer point release. The same holds for the
-packages in the OpenCode image, such as git and PHP, and `NODE_IMAGE_TAG`.
-That tag must stay a `-trixie` one, for PHP 8.4.
+`EVAL_TIMEOUT` (seconds per task, default 900) and `EVAL_RESULTS` (the results
+file) are optional too.
 
 ## Troubleshooting
 
-**`port 11434 is already in use by something else`**
-Another program holds the port, usually another Ollama. Find it with
-`docker ps` or `systemctl status ollama` and stop it, or set a different
-`OLLAMA_PORT` in `config.env` on every machine.
+**`nothing answers at http://127.0.0.1:<port>`**
+Your model server is not running, or listens on another port. Start it, or set
+`model.port` in the config file.
 
-**`the tunnel did not reach Ollama`**
-Check each of these from the client:
-- `ssh -o IdentitiesOnly=yes -i <TUNNEL_SSH_KEY> <SSH_HOST> true` logs in
-  without asking anything. The tunnel has no other key file, even when your
-  own `ssh` logs in with another one. The tunnel key from `bin/setup.sh` may
-  run no command, so a login with it ends without output, while a failed one
-  says `Permission denied`.
-- The line from `bin/setup.sh` is in `~/.ssh/authorized_keys` on the server,
-  with the port in `OLLAMA_PORT`.
-- `bin/up.sh` has run on the server.
-- The server's SSH daemon allows TCP forwarding. Ubuntu does by default.
-- The tunnel's logs, for the exact SSH error.
+**`the tunnel to <host> did not reach the model server`**
+Check each of these:
+- `ssh -o BatchMode=yes -o IdentitiesOnly=yes -i <sshKey> <host> true; echo $?`
+  tests the tunnel's key. Exit 1 with no output means the line is in place:
+  the forced command ran. `Permission denied` means the line is missing.
+  `BatchMode` stops a password prompt, and `IdentitiesOnly` keeps a key from
+  `~/.ssh/config` from giving a false pass: the tunnel has no other key file,
+  even when your own `ssh` logs in with another one.
+- The line that `setup` showed is in `~/.ssh/authorized_keys` on the server,
+  with the model's port.
+- The model server runs on the server.
+- The server's SSH daemon allows TCP forwarding (`AllowTcpForwarding`).
+  Ubuntu does by default, Alpine does not.
+- The tunnel's logs hold the exact SSH error. `up` prints the last lines when
+  the model does not answer.
+
+**`port <port> on this computer is already in use`**
+Another program holds the port that the tunnel publishes, often a local
+Ollama. Stop the program that holds the port on this computer. The same port
+number is used on the server, so changing `model.port` also means that the
+model server on the other machine must listen on the new port and that the
+`permitopen` port in the `authorized_keys` line must change.
+
+**`opencode container gets a reply from http://ollama:11434/v1` fails in `verify`**
+The model answers on the host, but the relay container cannot reach it. On
+Linux with rootless Docker, set
+`DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false` in the environment
+of the Docker daemon, restart the daemon, and run `up` again. See
+[rootless Docker](#linux-with-rootless-docker). On another setup, check that
+the model server runs and that the model name in the config exists on it.
 
 **`Host key verification failed` in the tunnel's logs**
-The server's host key is not in `~/.ssh/known_hosts`. Run
-`ssh <SSH_HOST> true` once and accept the key, then `bin/up.sh`.
+The server's host key is not in `~/.ssh/known_hosts`. Run `ssh <host> true`
+once and accept the key, then run `up`.
 
-**A role is not fully on the GPU**
-The models do not fit in VRAM. See
-[Tuning](#tuning-for-24-gb-of-vram).
+**`the model returns a tool call` fails in `verify`**
+The model does not produce structured tool calls, so OpenCode cannot edit
+files with it. Choose another model.
 
-**Replies are suddenly much slower**
-The Ollama container may have lost the GPU and gone on with the processor.
-`docker compose -p local-llm exec ollama ollama ps` then shows `CPU` in its
-`PROCESSOR` column, and `bin/verify.sh` fails its GPU checks. Two known
-causes:
-- A `systemctl daemon-reload`, which a package upgrade can run, takes the GPU
-  away from a running container. Run `docker compose -p local-llm down`, then
-  `bin/up.sh`. To prevent it, add
-  `"exec-opts": ["native.cgroupdriver=cgroupfs"]` to `/etc/docker/daemon.json`
-  and run `sudo systemctl restart docker`.
-- After the machine wakes from suspend, the NVIDIA driver may not find the GPU
-  again. Run `docker compose -p local-llm down`, then
-  `sudo rmmod nvidia_uvm && sudo modprobe nvidia_uvm`, then `bin/up.sh`.
-
-**The Zed agent forgets earlier parts of a conversation**
-Zed asks Ollama for a 4,096-token context unless told otherwise. Check that
-`language_models.ollama` from `out/zed-settings.jsonc` is in your Zed
-settings.
-
-**The Zed agent explains changes but never makes them**
-Check these in order:
-- The agent panel's profile is **Write**. The **Ask** profile is read-only,
-  and **Minimal** has no tools at all. Switch in the profile selector at the
-  bottom of the agent panel.
-- The model makes real tool calls. Some models, including the small Qwen 2.5
-  Coder models, write the call out as text, and Zed then shows it instead of
-  running it. `bin/verify.sh` checks this for the `agent` role.
-- Zed's model picker shows the `agent` model, not a model without the tools
-  label.
-- You started a new thread. An existing thread keeps the model it started
-  with, even after you change `default_model`.
-
-**`agent returns a tool call` fails in `bin/verify.sh`**
-The model behind `agent` does not produce structured tool calls, so Zed and
-OpenCode cannot edit files with it. Choose another `AGENT_BASE`.
-
-**`opencode's build agent creates a file` fails in `bin/verify.sh`**
+**`opencode's build agent creates a file` fails in `verify`**
 OpenCode and the model do not manage a simple edit together. Run
-`bin/opencode.sh`, ask it to create a file, and watch what it does. A model
-that writes its tool calls as text needs another `AGENT_BASE`; a failure
-after raising `OPENCODE_VERSION` points at the new version.
+`local-llm opencode`, ask it to create a file, and watch what it does. A model
+that writes its tool calls as text needs another model; a failure after
+raising `OPENCODE_VERSION` points at the new version.
 
-**`syntax check reports a PHP error to the agent` fails in `bin/verify.sh`**
+**`syntax check reports a PHP error to the agent` fails in `verify`**
 This check has the build agent write a PHP file with a syntax error. The
 result of that write must hold the error that `php-lint` finds.
 - *The result of the write held no syntax error*: OpenCode no longer runs the
@@ -551,9 +482,9 @@ result of that write must hold the error that `php-lint` finds.
   change of `OPENCODE_VERSION`. The agents still work, without the check. Go
   back to the previous version until the plugin is fixed.
 - *The agent did not write broken.php with its syntax error*: the model wrote
-  another file, or left out the error. Run `bin/verify.sh` again.
+  another file, or left out the error. Run `verify` again.
 
-**`build agent asks before ...` fails in `bin/verify.sh`**
+**`build agent asks before ...` fails in `verify`**
 These checks have the build agent run a command that writes a file behind a
 command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
 `cat ... > ...`. OpenCode must refuse each one.
@@ -562,86 +493,164 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
   change of `OPENCODE_VERSION`. Go back to the previous version until the rules
   are fixed.
 - *The agent did not run it as given*: the model changed or skipped the
-  command, so the rules were not tested. Run `bin/verify.sh` again.
+  command, so the rules were not tested. Run `verify` again.
 
-**`build agent may not write ...` fails in `bin/verify.sh`**
-These checks have the build agent write `opencode.json` and
-`.opencode/agents/build.md` in a project. OpenCode must refuse both, with
-`Permission denied: edit`.
+**`build agent may not write ...` fails in `verify`**
+These checks have the build agent write `opencode.json`,
+`.opencode/agents/build.md`, `.idea/workspace.xml` and `.nvim.lua` in a
+project. OpenCode must refuse each one, with `Permission denied: edit`.
 - *OpenCode wrote it*: OpenCode no longer reads the `edit` rules in
   `opencode/config/agents/build.md` the way they were written, usually after
   a change of `OPENCODE_VERSION`. Go back to the previous version until the
   rules are fixed.
 - *The agent did not write it as asked*: the model wrote another file or none,
-  so the rules were not tested. Run `bin/verify.sh` again.
+  so the rules were not tested. Run `verify` again.
 
-**A model pull fails with `503`**
-The Ollama registry is briefly unavailable. Rerun `bin/up.sh`; a pull
-resumes where it stopped.
+**The first start takes minutes and the editor shows nothing**
+The first start builds the images. Run `local-llm setup` first.
 
-**`could not select device driver "nvidia"`**
-Docker cannot use the GPU yet. Run `bin/prereqs.sh`.
+**`local-llm acp: dropped a message to the editor` in the editor's log**
+The filter on your computer stopped a line from the agent's side. The session
+goes on without it. The rest of the log line says why:
+- *not a JSON object*: something in the container printed a line that is not
+  an ACP message, such as a stray print from a plugin.
+- *method "..." is not allowed*: the agent tried something that the harness
+  does not allow on your computer, such as writing a file or running a
+  command through the editor.
+- *method of JSON type ... is not allowed*: the message named its method with
+  something other than text, which no ACP agent does.
+- *terminal update "..." is not allowed*: the agent sent terminal output for
+  the editor to show, which could act on your computer through an escape
+  sequence.
+- *response to no open editor request*: an answer to a request the editor did
+  not send, or a second answer to one.
+- *initialize response without a result object*: a broken answer to the
+  editor's handshake; the editor still waits for the real one.
+- *response without a result or an error with an integer code and a
+  message*: a broken answer; the editor still waits for the real one.
+- *the filter failed on it*: the line could not be read, for example JSON
+  nested too deep or a line too long to hold in memory.
 
-## Testing the scripts without a GPU
+**`local-llm acp: dropped a message from the editor` in the editor's log**
+A line from the editor was too long to hold in memory, so the agent did not
+get it.
 
-```sh
-CONFIG_OVERRIDE=config.test.env bin/up.sh
-CONFIG_OVERRIDE=config.test.env bin/verify.sh
-docker compose -p local-llm-test down -v --rmi local   # clean up
-```
-
-This runs tiny models on the CPU, on port 11435, as a separate Compose
-project, so it does not disturb a real setup on the same machine.
-
-## Repository layout
-
-| Path | Purpose |
-|---|---|
-| `config.env` | Shared settings |
-| `local.env.example` | Template for this machine's `local.env` |
-| `config.test.env` | Overrides for testing without a GPU |
-| `compose.yaml` | The `ollama`, `tunnel`, `ollama-proxy` and `opencode` services |
-| `compose.gpu.yaml` | Adds the NVIDIA GPU to `ollama` |
-| `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
-| `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
-| `modelfiles/` | One template per role |
-| `opencode/` | OpenCode image and config template |
-| `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugin: a syntax check after each edit |
-| `tunnel/` | SSH tunnel image |
-| `ollama-proxy/` | The nginx config of the proxy between OpenCode and Ollama |
-| `zed/` | Zed settings template |
-| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check, and settings to compare |
-| `bin/setup.sh` | Set up this machine, step by step |
-| `bin/prereqs.sh` | Server, once: GPU support for Docker |
-| `bin/up.sh` | Start this machine's side |
-| `bin/verify.sh` | Check that everything works |
-| `bin/opencode.sh` | Run OpenCode |
-| `bin/new-project.sh` | Create a project in `PROJECTS_DIR` for OpenCode |
-| `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
-| `bin/render.sh` | Write `out/` from the templates |
-| `out/` | Generated client config, not committed |
-| `docs/superpowers/specs/` | Design notes |
+**`local-llm acp: passed on a message from the editor unfiltered` in the editor's log**
+The filter failed on a line from the editor, for example JSON nested too
+deep. The editor is trusted, so the line went to the agent unchanged.
 
 ## Security
 
-- Ollama has no authentication. It is published on `127.0.0.1` only and
-  reached remotely through SSH; do not bind it to another interface.
-- The tunnel container reads one SSH key, `TUNNEL_SSH_KEY`, with
-  `~/.ssh/known_hosts` and `~/.ssh/config`, each mounted read-only. The rest
-  of `~/.ssh` stays out of it. The key that `bin/setup.sh` creates for it may
-  only open a connection to Ollama on the server.
-- The OpenCode container can read and write everything in `PROJECTS_DIR`,
-  and nothing else on the host. So the scripts refuse to run when this repo
-  is inside `PROJECTS_DIR`, or when `PROJECTS_DIR` holds your home folder or,
-  under WSL, a Windows user folder.
+- The OpenCode container can read and write everything in the projects
+  folder, and nothing else on your computer. The tool refuses a projects
+  folder that holds your home folder, `~/.ssh` and the like, or its own files.
+- The container has no route to the internet. It is on an internal network
+  and reaches the model only through the proxy, an nginx container that passes
+  on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.
+  Ollama itself can reach the internet: `/api/pull` fetches from any host in a
+  model name, the way `hf.co/...` works, and `/api/push` uploads to one.
+  Without the proxy, an agent could send code out that way.
+- The proxy reaches your model server through a relay container, which
+  passes a unix socket on to the model's port. On Linux with rootful Docker
+  the relay uses the host's network, to reach a model on `127.0.0.1`. The tool
+  does not know how your model server is bound. It can stay on `127.0.0.1`:
+  do not bind it to another interface. On Docker Engine a model server bound
+  to `0.0.0.0` would be reachable from the OpenCode container, on the gateway
+  of its network; `verify` checks that nothing answers there.
+- Editors reach OpenCode through `opencode/acp-path-bridge.ts`, on every OS.
+  It removes the editor's file and terminal capabilities from the ACP
+  handshake. With them, OpenCode would have the editor read and write files
+  and run commands on your computer, outside the container.
+- `local-llm acp` filters the ACP messages on your computer as well, because
+  any process in the container can write to the container's output, past the
+  bridge. From the agent to the editor it passes only `session/update`,
+  `session/request_permission` and the answers to the editor's own requests,
+  one answer per request. It drops every other message, such as a file write
+  or a terminal command. `_meta` data and terminal updates from the agent
+  never reach the editor: the editor shows terminal output in a terminal on
+  your computer, where an escape sequence can act, for example on the
+  clipboard. It also removes the file and terminal capabilities and the
+  extensions (`_meta`) from the editor's handshake, and the login methods from
+  the agent's answer to it: a login method can have the editor run a command
+  on your computer.
+- The tunnel container reads one SSH key, with `~/.ssh/known_hosts` and
+  `~/.ssh/config`, each read-only. The rest of `~/.ssh` stays out of it. The
+  key that `setup` creates may only open a connection to the model's port on
+  the server. It can still listen on the server's own loopback with a remote
+  forward (`-R`): `authorized_keys` has no clean way to block that, and the
+  risk is small.
 - The `build` agent may not write the files in a project that change its own
-  rules or start a program on the host: see
-  [Files the agents may not write](#the-harness).
-- The OpenCode container has no route to the internet. It reaches Ollama only
-  through `ollama-proxy`, which passes on `/v1/chat/completions` and
-  `/v1/models` and answers 403 to the rest. Ollama itself can reach the
-  internet: `/api/pull` fetches from any host in a model name, the way
-  `hf.co/...` works, and `/api/push` uploads to one. Without the proxy, an
-  agent could send code out that way. Zed on the host still reaches all of
-  Ollama.
+  rules or start a program on your computer: see
+  [the harness](#the-harness).
+- **A repository from someone else.** Its own `.opencode/` folder or
+  `opencode.json` can change the agent's rules, since OpenCode reads its
+  config from the project. Git hooks (`core.hooksPath`, `.husky/`),
+  `.pre-commit-config.yaml` and similar files run files of the project on your
+  computer, outside the container. Review a foreign repository before you open
+  it with the agent.
+- **Updates.** Docker keeps the first build of each image. The tunnel's SSH
+  client gets security fixes only from a release that raises
+  `ALPINE_IMAGE_TAG`, and the OpenCode image's packages, such as git and PHP,
+  only from one that raises `NODE_IMAGE_TAG`. `NODE_IMAGE_TAG` stays a
+  `-trixie` tag, for PHP 8.4. Update the executable to get them.
+
+## Moving from the old scripts
+
+Earlier versions of this repo ran Ollama in a container and started
+everything with scripts in `bin/`. Now:
+
+1. Stop the old containers: `docker compose -p local-llm down`, run from the
+   old checkout, without `-v`. Otherwise the old Ollama container keeps
+   `127.0.0.1:11434`, and `setup` talks to it without noticing.
+2. Install Ollama yourself, from ollama.com.
+3. Pull the models again, or copy them over from the Docker volume
+   `local-llm_ollama-models`.
+4. Download the executable and run `local-llm setup`.
+5. In Zed, replace the old `agent_servers` entry with the one `setup` shows.
+
+Only the Zed settings you merged from the old setup use an `autocomplete`
+model for edit predictions. This tool no longer creates it. Create it once by
+hand: write a Modelfile with
+
+```
+FROM qwen2.5-coder:1.5b-base
+PARAMETER num_ctx 4096
+```
+
+and run `ollama create autocomplete -f Modelfile`.
+
+## Repository layout and development
+
+| Path | Purpose |
+|---|---|
+| `cli/` | The TypeScript program: `src/` for the commands, `test/` for the tests, `scripts/` for the build |
+| `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel` and `opencode` services |
+| `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
+| `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
+| `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
+| `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
+| `opencode/config/plugins/` | OpenCode plugin: a syntax check after each edit |
+| `relay/` | The relay image |
+| `tunnel/` | The SSH tunnel image |
+| `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
+| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check, and settings to compare |
+| `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
+| `docs/superpowers/` | Design notes and plans |
+
+The executable carries the files the containers need, and writes them to a
+folder per version in your data folder on every run.
+
+Development needs [Bun](https://bun.sh):
+
+```sh
+cd cli
+bun install
+bun run test        # the unit tests
+bun run typecheck
+bun run start <command>   # run a command from source
+bun run build       # build the executable
+```
+
+Before each release, check for newer versions of OpenCode, nginx, the Alpine
+point release and the Node `-trixie-slim` image, and raise the constants in
+`cli/src/constants.ts`.

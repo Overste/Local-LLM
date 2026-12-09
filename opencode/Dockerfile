@@ -1,10 +1,9 @@
 # check=skip=InvalidDefaultArgInFrom
-# NODE_IMAGE_TAG has no default here: config.env sets it, in one place, and
+# NODE_IMAGE_TAG has no default here: the CLI sets it, in one place, and
 # compose.yaml passes it on. The check skipped above asks for a default.
-
-# Trixie has PHP 8.4, which also parses code for 8.2 and 8.3. Bookworm stops at
-# 8.2 and would reject valid 8.3 syntax. So NODE_IMAGE_TAG in config.env must
-# be a -trixie tag.
+# NODE_IMAGE_TAG must stay a -trixie tag: Trixie has PHP 8.4, which also parses
+# code for 8.2 and 8.3 (php-lint). Bookworm stops at 8.2 and would reject valid
+# 8.3 syntax. Docker keeps the layer of "apt-get install" until the tag changes.
 ARG NODE_IMAGE_TAG
 FROM node:${NODE_IMAGE_TAG}
 
@@ -32,11 +31,14 @@ RUN npm install -g "typescript@7.0.2"
 COPY ts-lint /usr/local/bin/ts-lint
 RUN chmod 755 /usr/local/bin/ts-lint
 
-# Translates paths for Zed on Windows. Node runs TypeScript files directly.
+# Sits between the editor and OpenCode over ACP: removes the editor's file and
+# terminal capabilities, and translates paths on Windows. Node runs TypeScript
+# files directly.
+COPY acp-path-rewrite.ts /usr/local/bin/acp-path-rewrite.ts
 COPY acp-path-bridge.ts /usr/local/bin/acp-path-bridge.ts
 RUN chmod 755 /usr/local/bin/acp-path-bridge.ts
 
-# The container may run as any uid (see CONTAINER_USER in bin/lib.sh), so its
+# The container may run as any uid (see containerUser in cli/src/docker.ts), so its
 # home is writable by all.
 ENV HOME=/home/opencode
 RUN mkdir -p /home/opencode/.config/opencode /home/opencode/.local /workspace \

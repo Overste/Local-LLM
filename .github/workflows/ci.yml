@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: cli/.bun-version
+      - name: Install packages
+        working-directory: cli
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        working-directory: cli
+        run: bun run typecheck
+      - name: Test
+        working-directory: cli
+        run: bun run test
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: cli/.bun-version
+      - name: Install packages
+        working-directory: cli
+        run: bun install --frozen-lockfile
+      - name: Build
+        working-directory: cli
+        run: bun run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: cli/dist
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run shellcheck
+        run: shellcheck bin/eval.sh eval/check-lib.sh eval/tasks/*/check.sh tunnel/entrypoint.sh relay/entrypoint.sh opencode/php-lint opencode/ts-lint
+
+  # GitHub's macOS runners have no Docker and its Windows runners run only
+  # Windows containers, so the end-to-end run on those two is manual.
+  end-to-end:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: dist
+      # upload-artifact drops the executable bit.
+      - name: Make the executable runnable
+        run: chmod +x dist/local-llm-linux-x64
+      - name: Install Ollama and pull the test model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          # The service may not answer right after the install.
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/ > /dev/null
+          ollama pull qwen2.5:1.5b
+      - name: Write the config file
+        run: |
+          mkdir -p "$HOME/projects-ci"
+          config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/local-llm"
+          mkdir -p "$config_dir"
+          cat > "$config_dir/config.json" <<JSON
+          {
+              "projectsDir": "$HOME/projects-ci",
+              "model": {
+                  "serverKind": "ollama",
+                  "port": 11434,
+                  "name": "agent",
+                  "contextTokens": 4096,
+                  "ollamaBase": "qwen2.5:1.5b"
+              },
+              "tunnel": null,
+              "rulesFile": null,
+              "timeZone": "UTC"
+          }
+          JSON
+      - name: Start the harness
+        run: dist/local-llm-linux-x64 up
+      - name: Verify the safety guarantees
+        run: dist/local-llm-linux-x64 verify --no-agent
+      - name: Show diagnostics
+        if: failure()
+        run: |
+          docker compose ls || true
+          docker ps -a || true
+          docker compose -p local-llm logs --no-color --tail 100 || true
+          sudo journalctl -u ollama --no-pager | tail -n 100 || true

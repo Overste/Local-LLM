@@ -1,0 +1,220 @@
+import fs from "node:fs";
+import { CONFIG_OVERRIDE_VARIABLE, TOOL_NAME } from "./constants.ts";
+import { configDir, pathFor, type HostInfo } from "./host.ts";
+import { HarnessError } from "./output.ts";
+
+export type ModelServerKind = "ollama" | "openai-compatible";
+
+export interface ModelSettings {
+    serverKind: ModelServerKind;
+    port: number;
+    name: string;
+    contextTokens: number;
+    ollamaBase: string | null;
+}
+
+export interface TunnelSettings {
+    sshHost: string;
+    sshKey: string;
+    useAgent: boolean;
+}
+
+export interface HarnessConfig {
+    projectsDir: string;
+    model: ModelSettings;
+    tunnel: TunnelSettings | null;
+    rulesFile: string | null;
+    timeZone: string;
+}
+
+export const MINIMUM_CONTEXT_TOKENS = 2048;
+export const SSH_HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
+
+export function configFilePath(host: HostInfo): string {
+    return pathFor(host).join(configDir(host), "config.json");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function describeValue(value: unknown): string {
+    return JSON.stringify(value) ?? String(value);
+}
+
+function configError(source: string, field: string, problem: string, fix?: string): HarnessError {
+    return new HarnessError(`${source}: ${field} ${problem}`, fix);
+}
+
+function requireRecord(value: unknown, source: string, field: string): Record<string, unknown> {
+    if (!isRecord(value)) {
+        throw configError(source, field, `must be an object, not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+function requireNonEmptyString(value: unknown, source: string, field: string): string {
+    if (typeof value !== "string" || value === "") {
+        throw configError(source, field, `must be a non-empty string, not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+function requireNullableNonEmptyString(value: unknown, source: string, field: string): string | null {
+    if (value === null) {
+        return null;
+    }
+    return requireNonEmptyString(value, source, field);
+}
+
+function requireInteger(value: unknown, source: string, field: string, minimum: number, maximum: number | null): number {
+    const isInteger = typeof value === "number" && Number.isInteger(value);
+    const isInRange = isInteger && value >= minimum && (maximum === null || value <= maximum);
+    if (!isInteger || !isInRange) {
+        const range = maximum === null ? `of at least ${minimum}` : `from ${minimum} to ${maximum}`;
+        throw configError(source, field, `must be an integer ${range}, not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+function parseModel(value: unknown, source: string): ModelSettings {
+    const model = requireRecord(value, source, "model");
+
+    const serverKind = model.serverKind;
+    if (serverKind !== "ollama" && serverKind !== "openai-compatible") {
+        throw configError(
+            source,
+            "model.serverKind",
+            `must be "ollama" or "openai-compatible", not ${describeValue(serverKind)}`,
+        );
+    }
+
+    return {
+        serverKind,
+        port: requireInteger(model.port, source, "model.port", 1, 65535),
+        name: requireNonEmptyString(model.name, source, "model.name"),
+        contextTokens: requireInteger(model.contextTokens, source, "model.contextTokens", MINIMUM_CONTEXT_TOKENS, null),
+        ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
+    };
+}
+
+function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSettings | null {
+    if (value === null) {
+        return null;
+    }
+    const tunnel = requireRecord(value, source, "tunnel");
+
+    const sshHost = requireNonEmptyString(tunnel.sshHost, source, "tunnel.sshHost");
+    if (!SSH_HOST_PATTERN.test(sshHost)) {
+        throw configError(
+            source,
+            "tunnel.sshHost",
+            `must match ${SSH_HOST_PATTERN.source}, not ${describeValue(sshHost)}`,
+        );
+    }
+
+    const sshKey = requireNonEmptyString(tunnel.sshKey, source, "tunnel.sshKey");
+
+    const useAgent = tunnel.useAgent;
+    if (typeof useAgent !== "boolean") {
+        throw configError(source, "tunnel.useAgent", `must be true or false, not ${describeValue(useAgent)}`);
+    }
+    if (useAgent && host.os === "win32") {
+        throw configError(
+            source,
+            "tunnel.useAgent",
+            "must be false on Windows",
+            "set tunnel.useAgent to false; the tunnel key that setup creates needs no agent",
+        );
+    }
+
+    return { sshHost, sshKey, useAgent };
+}
+
+export function parseConfig(value: unknown, source: string, host: HostInfo): HarnessConfig {
+    const config = requireRecord(value, source, "config");
+
+    const projectsDir = requireNonEmptyString(config.projectsDir, source, "projectsDir");
+    if (!pathFor(host).isAbsolute(projectsDir)) {
+        throw configError(source, "projectsDir", `must be an absolute path, not ${describeValue(projectsDir)}`);
+    }
+
+    return {
+        projectsDir,
+        model: parseModel(config.model, source),
+        tunnel: parseTunnel(config.tunnel, source, host),
+        rulesFile: requireNullableNonEmptyString(config.rulesFile, source, "rulesFile"),
+        timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
+    };
+}
+
+export function applyOverride(base: HarnessConfig, override: unknown, source: string, host: HostInfo): HarnessConfig {
+    const overrideFields = requireRecord(override, source, "override");
+
+    const merged: Record<string, unknown> = { ...base };
+    if (overrideFields.projectsDir !== undefined) {
+        merged.projectsDir = overrideFields.projectsDir;
+    }
+    if (overrideFields.rulesFile !== undefined) {
+        merged.rulesFile = overrideFields.rulesFile;
+    }
+    if (overrideFields.timeZone !== undefined) {
+        merged.timeZone = overrideFields.timeZone;
+    }
+    if (overrideFields.model !== undefined) {
+        const modelOverride = requireRecord(overrideFields.model, source, "model");
+        merged.model = { ...base.model, ...modelOverride };
+    }
+    if (overrideFields.tunnel !== undefined) {
+        merged.tunnel = overrideFields.tunnel;
+    }
+
+    return parseConfig(merged, source, host);
+}
+
+function readJsonFile(filePath: string): unknown {
+    let text: string;
+    try {
+        text = fs.readFileSync(filePath, "utf8");
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new HarnessError(`cannot read ${filePath}: ${reason}`);
+    }
+
+    try {
+        return JSON.parse(text);
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new HarnessError(`${filePath} is not valid JSON: ${reason}`, `fix the file, or run: ${TOOL_NAME} setup`);
+    }
+}
+
+export function loadConfig(host: HostInfo): HarnessConfig {
+    const filePath = configFilePath(host);
+    if (!fs.existsSync(filePath)) {
+        throw new HarnessError(`no config at ${filePath}`, `run: ${TOOL_NAME} setup`);
+    }
+
+    const config = parseConfig(readJsonFile(filePath), filePath, host);
+
+    const overridePath = host.env[CONFIG_OVERRIDE_VARIABLE];
+    if (overridePath === undefined || overridePath === "") {
+        return config;
+    }
+    if (!fs.existsSync(overridePath)) {
+        throw new HarnessError(`no override file at ${overridePath} (named by ${CONFIG_OVERRIDE_VARIABLE})`);
+    }
+    return applyOverride(config, readJsonFile(overridePath), overridePath, host);
+}
+
+export function saveConfig(host: HostInfo, config: HarnessConfig): string {
+    const filePath = configFilePath(host);
+    fs.mkdirSync(pathFor(host).dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(config, null, 4)}\n`);
+    return filePath;
+}
+
+// OpenCode estimates tokens up to 25% too low for code, so it gets three quarters of the context.
+export function opencodeContextTokens(config: HarnessConfig): number {
+    return Math.floor((config.model.contextTokens * 3) / 4);
+}

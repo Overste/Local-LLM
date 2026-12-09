@@ -1,41 +1,12 @@
-# Run through bin/up.sh and bin/opencode.sh, which load config.env and
-# local.env and pick the profile for this machine.
+# Run through the local-llm CLI, which sets every variable below.
 
-name: ${COMPOSE_PROJECT_NAME:-local-llm}
+name: ${COMPOSE_PROJECT_NAME}
 
 services:
-  # Server: the model runtime.
-  ollama:
-    profiles: [server]
-    image: ollama/ollama:${OLLAMA_IMAGE_TAG}
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${OLLAMA_PORT}:11434"
-    volumes:
-      - ollama-models:/root/.ollama
-    networks:
-      # "default" reaches the internet, to pull models.
-      default:
-      upstream:
-        aliases: [ollama-upstream]
-    environment:
-      # Keep the agent and autocomplete roles loaded side by side.
-      OLLAMA_MAX_LOADED_MODELS: "2"
-      OLLAMA_NUM_PARALLEL: "1"
-      # Unloading frees the GPU; loading the agent again takes a while.
-      OLLAMA_KEEP_ALIVE: 2h
-      # Both reduce the memory a large context needs.
-      OLLAMA_FLASH_ATTENTION: "1"
-      OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE}
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 5s
-      retries: 24
-
-  # Client: stands in for Ollama by forwarding to the server over SSH.
+  # A remote model: forwards to the model server over SSH. Also publishes it on
+  # the host, so the editors' own AI features can use it.
   tunnel:
-    profiles: [client]
+    profiles: [tunnel]
     build:
       context: ./tunnel
       args:
@@ -43,64 +14,76 @@ services:
     restart: unless-stopped
     environment:
       SSH_HOST: ${SSH_HOST}
-      REMOTE_PORT: ${OLLAMA_PORT}
+      REMOTE_PORT: ${MODEL_PORT}
     ports:
-      - "127.0.0.1:${OLLAMA_PORT}:11434"
+      - "127.0.0.1:${MODEL_PORT}:11434"
     # The one key that logs in to the server and the known host keys, not the
-    # rest of ~/.ssh. bin/lib.sh adds ~/.ssh/config: see compose.ssh-config.yaml.
+    # rest of ~/.ssh. The CLI adds ~/.ssh/config: see compose.ssh-config.yaml.
     volumes:
-      - ${TUNNEL_SSH_KEY}:/host-ssh/key:ro
-      - ${HOME}/.ssh/known_hosts:/host-ssh/known_hosts:ro
-    networks:
-      # "default" reaches the SSH server.
-      default:
-      upstream:
-        aliases: [ollama-upstream]
+      - { type: bind, source: "${TUNNEL_SSH_KEY}", target: /host-ssh/key, read_only: true }
+      - { type: bind, source: "${SSH_KNOWN_HOSTS}", target: /host-ssh/known_hosts, read_only: true }
 
-  # Both roles: answers as "ollama" to OpenCode, and passes on only the chat
-  # endpoint to Ollama or the tunnel. See ollama-proxy/nginx.conf.
+  # Reaches the model server on the host, or the tunnel's port there. Listens
+  # only on a unix socket in the model-socket volume: no network can reach it.
+  relay:
+    profiles: [harness]
+    build:
+      context: ./relay
+      args:
+        ALPINE_IMAGE_TAG: ${ALPINE_IMAGE_TAG}
+    restart: unless-stopped
+    network_mode: ${RELAY_NETWORK_MODE}
+    environment:
+      RELAY_TARGET: ${RELAY_TARGET}
+    volumes:
+      - model-socket:/relay
+
+  # Answers as "ollama" to OpenCode, and passes on only the chat endpoint and
+  # the model list, through the relay's socket. See ollama-proxy/nginx.conf.
   ollama-proxy:
-    profiles: [server, client]
+    profiles: [harness]
     image: nginx:${NGINX_IMAGE_TAG}
     restart: unless-stopped
     volumes:
       - ./ollama-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - model-socket:/relay
     networks:
       models:
         aliases: [ollama]
-      upstream:
 
-  # Started on demand by bin/opencode.sh.
+  # Started on demand by the CLI.
   opencode:
     profiles: [opencode]
     build:
       context: ./opencode
       args:
-        NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
         OPENCODE_VERSION: ${OPENCODE_VERSION}
+        NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
     user: ${CONTAINER_USER}
-    # PROJECTS_DIR has the same path inside the container as on the host, so
-    # the project paths Zed sends over ACP also exist in here.
+    # On Linux and macOS, PROJECTS_DIR has the same path inside the container as
+    # on the host, so the project paths Zed sends over ACP also exist in here.
+    # On Windows the folder is mounted at /projects.
     working_dir: ${PROJECTS_DIR}
     stdin_open: true
     tty: true
     # Only the internal network: OpenCode reaches ollama-proxy and nothing else.
-    # The proxy blocks Ollama's pull and push, which reach the internet. So no
-    # agent can send code out, whatever command it runs.
+    # The proxy passes on only the chat endpoint and the model list, so no agent
+    # can send code out, whatever command it runs.
     networks:
       - models
     environment:
       TZ: ${TZ}
-      # Read by acp-path-bridge.ts, which Zed on Windows starts. bin/opencode.sh
-      # leaves WINDOWS_PROJECTS_DIR empty outside WSL.
+      # Read by acp-path-bridge.ts, which every editor starts. Outside Windows the
+      # CLI sets WINDOWS_PROJECTS_DIR to PROJECTS_DIR, so the bridge changes no path.
       PROJECTS_DIR: ${PROJECTS_DIR}
-      WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR:-}
+      WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR}
     volumes:
-      - ${PROJECTS_DIR}:${PROJECTS_DIR}
-      - ${OUT_DIR}/opencode.json:/home/opencode/.config/opencode/opencode.json:ro
-      # The user's coding rules (OPENCODE_RULES), read as the global AGENTS.md.
+      - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}" }
+      - { type: bind, source: "${RUN_DIR}/opencode.json", target: /home/opencode/.config/opencode/opencode.json, read_only: true }
+      # A copy of the user's coding rules (rulesFile in the config), read as the
+      # global AGENTS.md.
       # OpenCode 2.x ignores the "instructions" key of opencode.json.
-      - ${OUT_DIR}/opencode-rules.md:/home/opencode/.config/opencode/AGENTS.md:ro
+      - { type: bind, source: "${RUN_DIR}/opencode-rules.md", target: /home/opencode/.config/opencode/AGENTS.md, read_only: true }
       # The agents and plugins from this repo. Only these folders are mounted:
       # OpenCode writes its own state into its config folder, so that cannot be
       # read-only.
@@ -112,10 +95,7 @@ networks:
   # No route to the outside. OpenCode and ollama-proxy.
   models:
     internal: true
-  # No route to the outside. ollama-proxy and Ollama, or the tunnel on a client.
-  upstream:
-    internal: true
 
 volumes:
-  ollama-models:
+  model-socket:
   opencode-data:

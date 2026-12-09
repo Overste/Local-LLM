@@ -1,0 +1,376 @@
+import fs from "node:fs";
+import os from "node:os";
+import {
+    configFilePath,
+    MINIMUM_CONTEXT_TOKENS,
+    SSH_HOST_PATTERN,
+    loadConfig,
+    saveConfig,
+    type HarnessConfig,
+    type ModelServerKind,
+    type ModelSettings,
+    type TunnelSettings,
+} from "../config.ts";
+import {
+    DEFAULT_CONTEXT_TOKENS,
+    DEFAULT_OLLAMA_PORT,
+    DEFAULT_OPENAI_COMPATIBLE_PORT,
+    TOOL_NAME,
+} from "../constants.ts";
+import { detectDockerRuntime } from "../docker.ts";
+import { editorSnippets } from "../editors.ts";
+import { pathFor, type HostInfo } from "../host.ts";
+import { endpointAnswers, listModels, unreachableEndpointError } from "../model-server.ts";
+import { validateProjectsDir } from "../network-drive.ts";
+import { HarnessError, info } from "../output.ts";
+import { runsFromSource, toolPathsForRulesFile } from "../prepare.ts";
+import { runCommand, type CommandRunner } from "../process-runner.ts";
+import { ask, confirm } from "../prompt.ts";
+import { runNewProject } from "./new-project.ts";
+import { runtimeOtherNote, runUp } from "./up.ts";
+import { runVerify } from "./verify.ts";
+
+const SSH_CHECK_TIMEOUT_MS = 30000;
+
+export type Checked<T> = { ok: true; value: T } | { ok: false; problem: string };
+
+export function expandHome(input: string, host: HostInfo): string {
+    if (input === "~") {
+        return host.homeDir;
+    }
+    if (input.startsWith("~/") || input.startsWith("~\\")) {
+        return pathFor(host).join(host.homeDir, input.slice(2));
+    }
+    return input;
+}
+
+export function isValidSshHost(value: string): boolean {
+    return SSH_HOST_PATTERN.test(value);
+}
+
+export function parsePort(value: string): number | null {
+    if (!/^\d+$/.test(value)) {
+        return null;
+    }
+    const port = Number.parseInt(value, 10);
+    if (port < 1 || port > 65535) {
+        return null;
+    }
+    return port;
+}
+
+export function parseContextTokens(value: string): number | null {
+    if (!/^\d+$/.test(value)) {
+        return null;
+    }
+    const tokens = Number.parseInt(value, 10);
+    if (tokens < MINIMUM_CONTEXT_TOKENS) {
+        return null;
+    }
+    return tokens;
+}
+
+export function tunnelKeyPath(host: HostInfo): string {
+    return pathFor(host).join(host.homeDir, ".ssh", `${TOOL_NAME}-tunnel`);
+}
+
+export function authorizedKeysLine(publicKey: string, port: number): string {
+    return `restrict,port-forwarding,permitopen="127.0.0.1:${port}",command="/bin/false" ${publicKey.trim()}`;
+}
+
+function print(text: string): void {
+    process.stderr.write(`${text}\n`);
+}
+
+// Asks until the check accepts the answer. A default that fails the check is not offered again: with closed input it would loop forever.
+async function askUntilValid<T>(
+    question: string,
+    defaultAnswer: string | undefined,
+    check: (answer: string) => Checked<T>,
+): Promise<T> {
+    let currentDefault = defaultAnswer;
+    for (;;) {
+        const answer = await ask(question, currentDefault);
+        const result = check(answer);
+        if (result.ok) {
+            return result.value;
+        }
+        process.stderr.write(`${result.problem}\n`);
+        if (answer === currentDefault) {
+            currentDefault = undefined;
+        }
+    }
+}
+
+async function askProjectsDir(host: HostInfo): Promise<string> {
+    const hostPath = pathFor(host);
+    const defaultDir = hostPath.join(host.homeDir, "Projects");
+    // The rules file is not known yet; askRulesFile checks it against the projects folder later.
+    return askUntilValid("Projects folder (the only folder OpenCode can change)", defaultDir, (answer) => {
+        const projectsDir = expandHome(answer, host);
+        if (!hostPath.isAbsolute(projectsDir)) {
+            return { ok: false, problem: `${projectsDir} is not an absolute path` };
+        }
+        try {
+            const context = { host, toolPaths: toolPathsForRulesFile(host, null) };
+            return { ok: true, value: validateProjectsDir(projectsDir, context, runCommand) };
+        } catch (error) {
+            if (error instanceof HarnessError) {
+                return { ok: false, problem: `${error.what}\n  fix: ${error.fix ?? "choose another folder"}` };
+            }
+            throw error;
+        }
+    });
+}
+
+async function askTunnel(host: HostInfo): Promise<TunnelSettings | null> {
+    const location = await askUntilValid("Where does the model server run? (here/ssh)", "here", (answer) => {
+        if (answer === "here" || answer === "ssh") {
+            return { ok: true, value: answer };
+        }
+        return { ok: false, problem: `answer "here" or "ssh", not "${answer}"` };
+    });
+    if (location === "here") {
+        return null;
+    }
+
+    const sshHost = await askUntilValid("SSH address of the model server (for example ann@gpu-pc)", undefined, (answer) => {
+        if (isValidSshHost(answer)) {
+            return { ok: true, value: answer };
+        }
+        return { ok: false, problem: `"${answer}" is not a valid SSH address` };
+    });
+    return { sshHost, sshKey: tunnelKeyPath(host), useAgent: false };
+}
+
+async function askModel(tunnel: TunnelSettings | null, configPath: string, projectsDir: string): Promise<ModelSettings> {
+    const serverKind = await askUntilValid<ModelServerKind>(
+        "Model server (ollama/openai-compatible)",
+        "ollama",
+        (answer) => {
+            if (answer === "ollama" || answer === "openai-compatible") {
+                return { ok: true, value: answer };
+            }
+            return { ok: false, problem: `answer "ollama" or "openai-compatible", not "${answer}"` };
+        },
+    );
+
+    let defaultPort = DEFAULT_OPENAI_COMPATIBLE_PORT;
+    if (serverKind === "ollama") {
+        defaultPort = DEFAULT_OLLAMA_PORT;
+    }
+    const port = await askUntilValid("Port of the model server", String(defaultPort), (answer) => {
+        const parsedPort = parsePort(answer);
+        if (parsedPort === null) {
+            return { ok: false, problem: `"${answer}" is not a port from 1 to 65535` };
+        }
+        return { ok: true, value: parsedPort };
+    });
+
+    const model: ModelSettings = {
+        serverKind,
+        port,
+        name: "agent",
+        contextTokens: DEFAULT_CONTEXT_TOKENS,
+        ollamaBase: null,
+    };
+
+    // With a tunnel the port is only open after "up", so the models cannot be listed yet.
+    let modelNames: string[] = [];
+    if (tunnel === null) {
+        const draftConfig: HarnessConfig = {
+            projectsDir,
+            model,
+            tunnel: null,
+            rulesFile: null,
+            timeZone: "UTC",
+        };
+        if (!(await endpointAnswers(draftConfig))) {
+            throw unreachableEndpointError(draftConfig, configPath);
+        }
+        modelNames = await listModels(draftConfig);
+        info(`models on the server: ${modelNames.join(", ")}`);
+    }
+
+    let defaultModelName: string | undefined;
+    if (modelNames.length > 0) {
+        defaultModelName = modelNames[0];
+    }
+    if (serverKind === "ollama") {
+        model.ollamaBase = await ask("Model to build the agent from", defaultModelName);
+    } else {
+        model.name = await ask("Model name", defaultModelName);
+    }
+
+    model.contextTokens = await askUntilValid(
+        "Context size in tokens",
+        String(DEFAULT_CONTEXT_TOKENS),
+        (answer) => {
+            const tokens = parseContextTokens(answer);
+            if (tokens === null) {
+                return { ok: false, problem: `"${answer}" is not a whole number of at least ${MINIMUM_CONTEXT_TOKENS}` };
+            }
+            return { ok: true, value: tokens };
+        },
+    );
+    return model;
+}
+
+export function checkRulesFile(
+    input: string,
+    projectsDir: string,
+    host: HostInfo,
+    runner: CommandRunner,
+): Checked<string | null> {
+    if (input === "") {
+        return { ok: true, value: null };
+    }
+    const rulesFile = expandHome(input, host);
+    if (!pathFor(host).isAbsolute(rulesFile)) {
+        return { ok: false, problem: `${rulesFile} is not an absolute path` };
+    }
+    if (!fs.existsSync(rulesFile)) {
+        return { ok: false, problem: `${rulesFile} does not exist` };
+    }
+    // The agent must not be able to change its own rules, so the file cannot sit in the projects folder.
+    try {
+        validateProjectsDir(projectsDir, { host, toolPaths: toolPathsForRulesFile(host, rulesFile) }, runner);
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            return { ok: false, problem: `${rulesFile} cannot be the rules file: ${error.what}` };
+        }
+        throw error;
+    }
+    return { ok: true, value: rulesFile };
+}
+
+async function askRulesFile(host: HostInfo, projectsDir: string): Promise<string | null> {
+    return askUntilValid<string | null>(
+        "Path to a markdown file with your coding rules, or Enter to skip",
+        "",
+        (input) => checkRulesFile(input, projectsDir, host, runCommand),
+    );
+}
+
+async function createConfig(host: HostInfo): Promise<HarnessConfig> {
+    const configPath = configFilePath(host);
+    const projectsDir = await askProjectsDir(host);
+    const tunnel = await askTunnel(host);
+    const model = await askModel(tunnel, configPath, projectsDir);
+    const rulesFile = await askRulesFile(host, projectsDir);
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone };
+    const savedPath = saveConfig(host, config);
+    info(`saved the settings in ${savedPath}`);
+    return config;
+}
+
+function checkTunnelLogin(tunnel: TunnelSettings): void {
+    const result = runCommand(
+        "ssh",
+        ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", tunnel.sshHost, "true"],
+        { timeoutMs: SSH_CHECK_TIMEOUT_MS },
+    );
+    if (result.status === 0) {
+        return;
+    }
+    throw new HarnessError(
+        `\`ssh ${tunnel.sshHost} true\` failed with status ${result.status}: ${result.stderr.trim()}`,
+        `run: ssh-keygen -t ed25519 if you have no key, then ssh-copy-id ${tunnel.sshHost}. ` +
+            "Windows has no ssh-copy-id; there, in PowerShell, run: " +
+            `Get-Content $env:USERPROFILE\\.ssh\\id_ed25519.pub | ssh ${tunnel.sshHost} "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`,
+    );
+}
+
+async function createTunnelKey(host: HostInfo, config: HarnessConfig, tunnel: TunnelSettings, executablePath: string): Promise<void> {
+    if (fs.existsSync(tunnel.sshKey)) {
+        return;
+    }
+
+    const wantsKey = await confirm(`Create ${tunnel.sshKey}, a key only for the tunnel?`);
+    if (!wantsKey) {
+        throw new HarnessError(
+            `the SSH key ${tunnel.sshKey} does not exist`,
+            `set tunnel.sshKey in ${configFilePath(host)} to the key that logs in to ${tunnel.sshHost}`,
+        );
+    }
+
+    fs.mkdirSync(pathFor(host).dirname(tunnel.sshKey), { recursive: true, mode: 0o700 });
+    const comment = `${TOOL_NAME}-tunnel@${os.hostname()}`;
+    const keygen = runCommand("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", tunnel.sshKey]);
+    if (keygen.status !== 0) {
+        throw new HarnessError(`ssh-keygen failed with status ${keygen.status}: ${keygen.stderr.trim()}`);
+    }
+
+    const publicKey = fs.readFileSync(`${tunnel.sshKey}.pub`, "utf8");
+    print(`Add this line to ~/.ssh/authorized_keys on ${tunnel.sshHost}:`);
+    print(authorizedKeysLine(publicKey, config.model.port));
+
+    const lineIsAdded = await confirm(`Is the line in ~/.ssh/authorized_keys on ${tunnel.sshHost}?`);
+    if (!lineIsAdded) {
+        throw new HarnessError(
+            `the tunnel key is not on ${tunnel.sshHost} yet`,
+            `add the line above to ~/.ssh/authorized_keys on ${tunnel.sshHost}, then run: ${executablePath} up`,
+        );
+    }
+}
+
+function printEditorSnippets(host: HostInfo, executablePath: string): void {
+    if (runsFromSource()) {
+        print(
+            `Note: the command here is Bun, because ${TOOL_NAME} runs from source. In an editor, put the full path of ` +
+                "src/main.ts before acp in args, or use the built executable.",
+        );
+    }
+    for (const entry of editorSnippets(executablePath, host)) {
+        print("");
+        print(`== ${entry.editor} ==`);
+        if (entry.settingsFile !== "") {
+            print(`File: ${entry.settingsFile}`);
+        }
+        print(entry.snippet);
+        print(entry.note);
+    }
+    print("");
+}
+
+export async function runSetup(host: HostInfo): Promise<number> {
+    const executablePath = process.execPath;
+
+    const runtime = detectDockerRuntime(host, runCommand);
+    if (runtime.kind === "other") {
+        info(runtimeOtherNote(runtime.operatingSystem));
+    }
+
+    let config: HarnessConfig;
+    const configPath = configFilePath(host);
+    if (fs.existsSync(configPath)) {
+        info(`Using the settings in ${configPath}`);
+        config = loadConfig(host);
+    } else {
+        config = await createConfig(host);
+    }
+
+    if (config.tunnel !== null) {
+        checkTunnelLogin(config.tunnel);
+        await createTunnelKey(host, config, config.tunnel, executablePath);
+    }
+
+    await runUp(host);
+    const verifyStatus = await runVerify(host, { agentChecks: true });
+    if (verifyStatus !== 0) {
+        print(
+            `Warning: verify failed; the FAIL lines above name the checks. Fix them, then run again: ${TOOL_NAME} verify. ` +
+                "The editor config follows.",
+        );
+        printEditorSnippets(host, executablePath);
+        return 1;
+    }
+
+    printEditorSnippets(host, executablePath);
+    if (await confirm("Create a new project now?")) {
+        return runNewProject(host, null);
+    }
+    return 0;
+}

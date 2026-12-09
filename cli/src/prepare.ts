@@ -1,0 +1,102 @@
+import fs from "node:fs";
+import path from "node:path";
+import { configFilePath, loadConfig, type HarnessConfig } from "./config.ts";
+import { TOOL_NAME } from "./constants.ts";
+import { detectDockerRuntime, type ComposeContext, type UserIds } from "./docker.ts";
+import { EMBEDDED_FILES } from "./generated/assets.ts";
+import { filesDir, writeEmbeddedFiles } from "./assets.ts";
+import { configDir, dataDir, pathFor, type HostInfo } from "./host.ts";
+import { validateProjectsDir } from "./network-drive.ts";
+import { HarnessError } from "./output.ts";
+import type { CommandRunner } from "./process-runner.ts";
+import { renderOpencodeConfig } from "./render.ts";
+
+const OPENCODE_TEMPLATE_PATH = "opencode/opencode.json.tmpl";
+
+// A compiled binary runs from a virtual file system; only a run from source sits in the repo.
+export function runsFromSource(): boolean {
+    return !import.meta.path.startsWith("/$bunfs/") && !import.meta.path.startsWith("B:\\~BUN\\");
+}
+
+export function toolPaths(host: HostInfo, config: HarnessConfig): string[] {
+    const paths = toolPathsForRulesFile(host, config.rulesFile);
+    // The tunnel key logs in to the model server, so the agent may not read or replace it.
+    if (config.tunnel !== null) {
+        paths.push(config.tunnel.sshKey);
+        paths.push(`${config.tunnel.sshKey}.pub`);
+    }
+    return paths;
+}
+
+// Setup asks for the projects folder before it has a config, so it passes the rules file alone.
+export function toolPathsForRulesFile(host: HostInfo, rulesFile: string | null): string[] {
+    const paths = [configDir(host), dataDir(host), process.execPath];
+    if (rulesFile !== null) {
+        paths.push(rulesFile);
+    }
+    if (runsFromSource()) {
+        paths.push(path.resolve(import.meta.dir, "..", ".."));
+    }
+    return paths;
+}
+
+function readRulesFile(host: HostInfo, config: HarnessConfig): string {
+    if (config.rulesFile === null) {
+        return "";
+    }
+    if (!fs.existsSync(config.rulesFile)) {
+        throw new HarnessError(
+            `the rules file ${config.rulesFile} does not exist`,
+            `fix rulesFile in ${configFilePath(host)}, or set it to null`,
+        );
+    }
+    return fs.readFileSync(config.rulesFile, "utf8");
+}
+
+function findOpencodeTemplate(): string {
+    for (const file of EMBEDDED_FILES) {
+        if (file.path === OPENCODE_TEMPLATE_PATH) {
+            return file.content;
+        }
+    }
+    throw new HarnessError(`the embedded file ${OPENCODE_TEMPLATE_PATH} is missing from this build of ${TOOL_NAME}`);
+}
+
+function currentUserIds(): UserIds | null {
+    if (typeof process.getuid !== "function" || typeof process.getgid !== "function") {
+        return null;
+    }
+    return { uid: process.getuid(), gid: process.getgid() };
+}
+
+export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeContext {
+    const config = loadConfig(host);
+    const hostPath = pathFor(host);
+
+    const projectsDir = validateProjectsDir(
+        config.projectsDir,
+        { host, toolPaths: toolPaths(host, config) },
+        runCommand,
+    );
+    fs.mkdirSync(projectsDir, { recursive: true });
+
+    const runtime = detectDockerRuntime(host, runCommand);
+
+    const embeddedFilesDir = filesDir(host);
+    writeEmbeddedFiles(EMBEDDED_FILES, embeddedFilesDir);
+
+    const runDir = hostPath.join(dataDir(host), "run");
+    fs.mkdirSync(runDir, { recursive: true });
+    fs.writeFileSync(hostPath.join(runDir, "opencode.json"), renderOpencodeConfig(findOpencodeTemplate(), config));
+    fs.writeFileSync(hostPath.join(runDir, "opencode-rules.md"), readRulesFile(host, config));
+
+    return {
+        host,
+        config,
+        projectsDir,
+        runtime,
+        filesDir: embeddedFilesDir,
+        runDir,
+        userIds: currentUserIds(),
+    };
+}

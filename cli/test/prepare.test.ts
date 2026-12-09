@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { saveConfig, type HarnessConfig } from "../src/config.ts";
+import { currentHost, type HostInfo } from "../src/host.ts";
+import type { CommandRunner } from "../src/process-runner.ts";
+import { prepareRun, toolPaths } from "../src/prepare.ts";
+import { checkProjectsDir } from "../src/projects-dir.ts";
+import { linuxHost } from "./hosts.ts";
+
+const config: HarnessConfig = {
+    projectsDir: "/home/ann/Projects",
+    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b" },
+    tunnel: null,
+    rulesFile: null,
+    timeZone: "Europe/Amsterdam",
+};
+
+const dockerInfoJson = JSON.stringify({ OperatingSystem: "Docker Desktop", SecurityOptions: ["name=seccomp"] });
+
+const fakeDockerRunner: CommandRunner = (command, args) => {
+    const line = [command, ...args].join(" ");
+    if (line.startsWith("docker info")) {
+        return { status: 0, stdout: dockerInfoJson, stderr: "" };
+    }
+    if (line === "docker compose version") {
+        return { status: 0, stdout: "Docker Compose version v2.40.0", stderr: "" };
+    }
+    return { status: 1, stdout: "", stderr: `unexpected command: ${line}` };
+};
+
+let tempDir = "";
+
+beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "prepare-test-"));
+});
+
+afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+test("toolPaths protects the rules file and the config folder", () => {
+    const paths = toolPaths(linuxHost, { ...config, rulesFile: "/home/ann/rules.md" });
+    expect(paths).toContain("/home/ann/.config/local-llm");
+    expect(paths).toContain("/home/ann/rules.md");
+});
+
+test("toolPaths protects the tunnel key and its public key", () => {
+    const tunnel = { sshHost: "ann@gpu-pc", sshKey: "/home/ann/Projects/keys/tunnel", useAgent: false };
+    const paths = toolPaths(linuxHost, { ...config, tunnel });
+    expect(paths).toContain("/home/ann/Projects/keys/tunnel");
+    expect(paths).toContain("/home/ann/Projects/keys/tunnel.pub");
+    expect(checkProjectsDir("/home/ann/Projects", { host: linuxHost, toolPaths: paths }))
+        .toContain("holds the tool's own files: /home/ann/Projects/keys/tunnel");
+});
+
+test("prepareRun writes the run files", () => {
+    const host: HostInfo = {
+        ...currentHost(),
+        homeDir: tempDir,
+        env: {
+            APPDATA: path.join(tempDir, "AppData", "Roaming"),
+            LOCALAPPDATA: path.join(tempDir, "AppData", "Local"),
+            XDG_CONFIG_HOME: path.join(tempDir, "config"),
+            XDG_DATA_HOME: path.join(tempDir, "data"),
+        },
+    };
+    saveConfig(host, { ...config, projectsDir: path.join(tempDir, "Projects") });
+
+    const context = prepareRun(host, fakeDockerRunner);
+
+    const openCodeConfig = JSON.parse(fs.readFileSync(path.join(context.runDir, "opencode.json"), "utf8"));
+    expect(openCodeConfig.model).toBe("ollama/agent");
+    expect(fs.readFileSync(path.join(context.runDir, "opencode-rules.md"), "utf8")).toBe("");
+    expect(fs.existsSync(path.join(context.filesDir, "compose.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, "Projects"))).toBe(true);
+});

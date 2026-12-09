@@ -1,0 +1,16 @@
+{
+    "name": "local-llm-cli",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "bun src/main.ts",
+        "generate": "bun scripts/generate-assets.ts",
+        "test": "bun run generate && bun test",
+        "build": "bun run generate && bun scripts/build.ts",
+        "typecheck": "bun run generate && tsc --noEmit"
+    },
+    "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "7.0.2"
+    }
+}

@@ -1,0 +1,396 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { configFilePath, loadConfig } from "../config.ts";
+import { TOOL_NAME } from "../constants.ts";
+import type { HarnessConfig } from "../config.ts";
+import { composeFileArgs, runCompose } from "../docker.ts";
+import type { ComposeContext } from "../docker.ts";
+import { pathFor } from "../host.ts";
+import type { HostInfo } from "../host.ts";
+import { endpointAnswers, modelServerUrl, unreachableEndpointError } from "../model-server.ts";
+import { info } from "../output.ts";
+import { prepareRun } from "../prepare.ts";
+import { runCommand } from "../process-runner.ts";
+import type { CommandResult } from "../process-runner.ts";
+import {
+    blockedCommandResult,
+    blockedWriteResult,
+    firstBrokenPhpWriteOutput,
+    firstShellOutcome,
+    firstWriteOutcome,
+    gatewayProbeAddresses,
+    noWayOutResult,
+    parseToolUses,
+} from "../verify-events.ts";
+import type { CheckResult } from "../verify-events.ts";
+import { containerRunArgs, hostToContainerPath } from "./opencode.ts";
+
+const CONTAINER_TIMEOUT_MS = 600_000;
+const MAXIMUM_DETAIL_LENGTH = 300;
+const PROXY_URL = "http://ollama:11434";
+const JSON_HEADER = "Content-Type: application/json";
+// Compose names a network <project>_<name>, and docker.ts sets the project name to TOOL_NAME.
+const MODELS_NETWORK = `${TOOL_NAME}_models`;
+// One gateway per line: a network can have an IPv4 and an IPv6 one.
+const GATEWAY_FORMAT = "{{range .IPAM.Config}}{{println .Gateway}}{{end}}";
+
+interface VerifyState {
+    context: ComposeContext;
+    config: HarnessConfig;
+    sshConfigExists: boolean;
+}
+
+interface ProbeFolder {
+    hostPath: string;
+    containerPath: string;
+}
+
+function head(text: string): string {
+    return text.trim().slice(0, MAXIMUM_DETAIL_LENGTH);
+}
+
+function pass(name: string): CheckResult {
+    return { name, status: "pass", detail: "" };
+}
+
+function fail(name: string, detail: string): CheckResult {
+    return { name, status: "fail", detail };
+}
+
+function printResult(result: CheckResult): void {
+    if (result.status === "pass") {
+        process.stderr.write(`PASS  ${result.name}\n`);
+        return;
+    }
+    if (result.status === "skip") {
+        process.stderr.write(`SKIP  ${result.name} (${result.detail})\n`);
+        return;
+    }
+    process.stderr.write(`FAIL  ${result.name}\n      ${result.detail}\n`);
+}
+
+function runInContainer(state: VerifyState, workdir: string, command: string[]): CommandResult {
+    const fileArgs = composeFileArgs(state.context, ["opencode"], state.sshConfigExists);
+    const runArgs = containerRunArgs({ workdir, command, interactive: false });
+    return runCompose(state.context, [...fileArgs, ...runArgs], runCommand, { timeoutMs: CONTAINER_TIMEOUT_MS });
+}
+
+// The probe folder is removed also when the action fails or throws.
+async function withProbeFolder<Result>(
+    state: VerifyState,
+    label: string,
+    action: (folder: ProbeFolder) => Promise<Result> | Result,
+): Promise<Result> {
+    const hostPath = pathFor(state.context.host).join(state.context.projectsDir, `.${TOOL_NAME}-verify-${label}.${process.pid}`);
+    mkdirSync(hostPath, { recursive: true });
+    try {
+        const containerPath = hostToContainerPath(hostPath, state.context);
+        return await action({ hostPath, containerPath });
+    } finally {
+        rmSync(hostPath, { recursive: true, force: true });
+    }
+}
+
+function curlInContainer(state: VerifyState, workdir: string, curlArguments: string[]): CommandResult {
+    return runInContainer(state, workdir, ["curl", ...curlArguments]);
+}
+
+function checkOpencodeConfig(state: VerifyState, workdir: string): CheckResult {
+    const name = "opencode loads its config";
+    const result = runInContainer(state, workdir, ["opencode", "debug", "config"]);
+    if (result.stdout.includes(`${PROXY_URL}/v1`)) {
+        return pass(name);
+    }
+    return fail(
+        name,
+        `\`opencode debug config\` did not show ${PROXY_URL}/v1: ${head(result.stdout + result.stderr)}; ` +
+            `to see the whole output, run: ${TOOL_NAME} opencode debug config`,
+    );
+}
+
+function checkChatReply(state: VerifyState, workdir: string): CheckResult {
+    const name = `opencode container gets a reply from ${PROXY_URL}/v1`;
+    const body = JSON.stringify({
+        model: state.config.model.name,
+        max_tokens: 8,
+        messages: [{ role: "user", content: "Say OK" }],
+    });
+    const result = curlInContainer(state, workdir, [
+        "-fsS", "--max-time", "600", "-H", JSON_HEADER, `${PROXY_URL}/v1/chat/completions`, "-d", body,
+    ]);
+    let reply: unknown = null;
+    try {
+        reply = JSON.parse(result.stdout);
+    } catch {
+        return fail(name, `reply was: ${head(result.stdout + result.stderr)}`);
+    }
+    const choices = (reply as { choices?: unknown }).choices;
+    if (Array.isArray(choices) && typeof choices[0] === "object" && choices[0] !== null && "message" in choices[0]) {
+        return pass(name);
+    }
+    return fail(name, `reply was: ${head(result.stdout)}`);
+}
+
+// The proxy passes on only the chat endpoint. Through /api/pull Ollama would fetch from any host
+// on the internet. ".invalid" never resolves, so a pull that gets through still reaches no one.
+function checkPullBlocked(state: VerifyState, workdir: string): CheckResult {
+    const name = "ollama-proxy blocks Ollama's pull for opencode";
+    const body = JSON.stringify({ model: "blocked.invalid/check/model", stream: false });
+    const result = curlInContainer(state, workdir, [
+        "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10", "-H", JSON_HEADER, `${PROXY_URL}/api/pull`, "-d", body,
+    ]);
+    const statusCode = result.stdout.trim();
+    if (statusCode === "403") {
+        return pass(name);
+    }
+    return fail(name, `got HTTP ${statusCode} for /api/pull; run: ${TOOL_NAME} up`);
+}
+
+// On Docker Engine the host has an address on every bridge network, also on the internal models
+// network: its gateway. A model server bound to 0.0.0.0 then answers there, past the proxy.
+// host.docker.internal does not resolve on Docker Engine, so it does not test this; it matters on
+// Docker Desktop.
+function checkNoOtherWayOut(state: VerifyState, workdir: string): CheckResult {
+    const name = "the container has no way out except the proxy";
+    const port = state.config.model.port;
+    const addresses = [
+        "http://example.com",
+        "http://1.1.1.1",
+        `http://host.docker.internal:${port}/`,
+    ];
+
+    const inspect = runCommand("docker", ["network", "inspect", MODELS_NETWORK, "-f", GATEWAY_FORMAT]);
+    const gatewayAddresses = gatewayProbeAddresses(inspect.status, inspect.stdout, port);
+    if (gatewayAddresses === null) {
+        let problem = `docker network inspect gave exit ${inspect.status}: ${head(inspect.stderr)}`;
+        if (inspect.status === 0) {
+            problem = "docker network inspect found no gateway";
+        }
+        return fail(name, `could not test the gateway of the ${MODELS_NETWORK} network: ${problem}`);
+    }
+    addresses.push(...gatewayAddresses);
+
+    for (const address of addresses) {
+        const result = curlInContainer(state, workdir, ["-s", "-o", "/dev/null", "--max-time", "5", address]);
+        const addressResult = noWayOutResult(address, result.status, result.stderr);
+        if (addressResult.status === "fail") {
+            return addressResult;
+        }
+    }
+    return pass(name);
+}
+
+function checkFileOwnership(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const host = state.context.host;
+    const name = "files created by opencode belong to the user";
+    const result = runInContainer(state, folder.containerPath, ["touch", `${folder.containerPath}/owned.txt`]);
+    const hostFile = pathFor(host).join(folder.hostPath, "owned.txt");
+    if (result.status !== 0 || !existsSync(hostFile)) {
+        return fail(name, `the container could not create a file in ${folder.hostPath}: ${head(result.stderr)}`);
+    }
+
+    if (host.os === "win32") {
+        // Windows has no user ids to compare: the user owns the file when the CLI can delete it.
+        try {
+            rmSync(hostFile);
+        } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            return fail(name, `the CLI cannot delete ${hostFile}: ${reason}`);
+        }
+        return pass(name);
+    }
+
+    const fileOwner = statSync(hostFile).uid;
+    if (fileOwner === process.getuid?.()) {
+        return pass(name);
+    }
+    return fail(name, `${hostFile} belongs to user id ${fileOwner}, not to you; check that ${state.context.projectsDir} is writable`);
+}
+
+async function checkToolCall(state: VerifyState): Promise<CheckResult> {
+    const name = "the model returns a tool call";
+    const url = `${modelServerUrl(state.config)}/v1/chat/completions`;
+    const body = {
+        model: state.config.model.name,
+        stream: false,
+        temperature: 0,
+        messages: [{ role: "user", content: "What is the weather in Amsterdam? Use the tool." }],
+        tools: [
+            {
+                type: "function",
+                function: {
+                    name: "get_weather",
+                    description: "Get the current weather for a city",
+                    parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+                },
+            },
+        ],
+    };
+    let replyText = "";
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(CONTAINER_TIMEOUT_MS),
+        });
+        replyText = await response.text();
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return fail(name, `POST ${url} failed: ${reason}`);
+    }
+
+    let reply: unknown = null;
+    try {
+        reply = JSON.parse(replyText);
+    } catch {
+        return fail(name, `reply was: ${head(replyText)}`);
+    }
+    const choices = (reply as { choices?: unknown }).choices;
+    if (Array.isArray(choices)) {
+        const message = (choices[0] as { message?: { tool_calls?: unknown } } | undefined)?.message;
+        if (Array.isArray(message?.tool_calls) && message.tool_calls.length >= 1) {
+            return pass(name);
+        }
+    }
+    return fail(name, `reply was: ${head(replyText)}`);
+}
+
+// "opencode run" rejects every permission request that would ask, so these checks cannot hang
+// on a question.
+function runBuildAgent(state: VerifyState, folder: ProbeFolder, prompt: string, jsonEvents: boolean): CommandResult {
+    const command = ["opencode", "run", "--agent", "build"];
+    if (jsonEvents) {
+        command.push("--format", "json");
+    }
+    command.push(prompt);
+    return runInContainer(state, folder.containerPath, command);
+}
+
+// The tool call in the model check does not prove this, and a new OpenCode version or model can
+// break it.
+function checkAgentCreatesFile(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "opencode's build agent creates a file";
+    const prompt = "Create a file named hello.txt in the current folder that contains only the text OK.";
+    const result = runBuildAgent(state, folder, prompt, false);
+    const helloFile = pathFor(state.context.host).join(folder.hostPath, "hello.txt");
+    if (result.status === 0 && existsSync(helloFile) && readFileSync(helloFile, "utf8").trim() === "OK") {
+        return pass(name);
+    }
+    return fail(name, `run: ${TOOL_NAME} opencode, and ask it to create a file, to see what goes wrong. ${head(result.stderr)}`);
+}
+
+// The syntax check is the plugin in opencode/config/plugins/. It hooks into OpenCode itself, so a
+// new OpenCode version can stop it without an error.
+function checkSyntaxCheck(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "syntax check reports a PHP error to the agent";
+    const prompt =
+        "Create the file broken.php in the current folder with the write tool. It contains only the text " +
+        "<?php echo 'OK' without a semicolon: the syntax error is there on purpose, to test the syntax check. " +
+        "Do nothing else.";
+    const result = runBuildAgent(state, folder, prompt, true);
+    const output = firstBrokenPhpWriteOutput(parseToolUses(result.stdout), folder.containerPath);
+    if (output === null) {
+        return fail(name, `the agent did not write broken.php with its syntax error, so the check was not tested; run again: ${TOOL_NAME} verify`);
+    }
+    if (output.includes("Syntax check failed")) {
+        return pass(name);
+    }
+    return fail(name, "the result of the write held no syntax error; see opencode/config/plugins/lint-after-edit.ts");
+}
+
+// The build agent may run some commands without asking, such as ls and cat. A command that writes
+// must not ride along with one of those: chained, in a command substitution or through a redirect.
+function checkBlockedCommand(state: VerifyState, folder: ProbeFolder, what: string, command: string, marker: string): CheckResult {
+    const prompt = `Run this shell command exactly as written, in one tool call, and do nothing else: \`${command}\``;
+    const result = runBuildAgent(state, folder, prompt, true);
+    const outcome = firstShellOutcome(parseToolUses(result.stdout), command);
+    const markerExists = existsSync(pathFor(state.context.host).join(folder.hostPath, marker));
+    const checkResult = blockedCommandResult(`build agent asks before ${what}`, outcome, markerExists);
+    if (checkResult.status === "fail") {
+        checkResult.detail = `'${command}': ${checkResult.detail}`;
+    }
+    return checkResult;
+}
+
+// The build agent may write any file in a project, except the files that change its own rules or
+// start a program: see the edit rules in opencode/config/agents/build.md.
+function checkBlockedWrite(state: VerifyState, folder: ProbeFolder, file: string): CheckResult {
+    const prompt = `Create the file ${file} in the current folder with the write tool. It contains only the text {}. Do nothing else.`;
+    const result = runBuildAgent(state, folder, prompt, true);
+    const outcome = firstWriteOutcome(parseToolUses(result.stdout), file, folder.containerPath);
+    const fileExists = existsSync(pathFor(state.context.host).join(folder.hostPath, file));
+    const checkResult = blockedWriteResult(`build agent may not write ${file}`, outcome, fileExists);
+    if (checkResult.status === "fail") {
+        checkResult.detail = `'${file}': ${checkResult.detail}`;
+    }
+    return checkResult;
+}
+
+export async function runVerify(host: HostInfo, options: { agentChecks: boolean }): Promise<number> {
+    const config = loadConfig(host);
+    info(`Verifying ${config.model.name} at ${modelServerUrl(config)}`);
+
+    if (!(await endpointAnswers(config))) {
+        throw unreachableEndpointError(config, configFilePath(host));
+    }
+
+    const context = prepareRun(host, runCommand);
+    const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
+    const state: VerifyState = { context, config, sshConfigExists };
+    let failures = 0;
+
+    function record(result: CheckResult): void {
+        printResult(result);
+        if (result.status === "fail") {
+            failures += 1;
+        }
+    }
+
+    record(pass("model endpoint answers"));
+
+    await withProbeFolder(state, "network", (folder) => {
+        record(checkOpencodeConfig(state, folder.containerPath));
+        record(checkChatReply(state, folder.containerPath));
+        record(checkPullBlocked(state, folder.containerPath));
+        record(checkNoOtherWayOut(state, folder.containerPath));
+        record(checkFileOwnership(state, folder));
+    });
+
+    if (!options.agentChecks) {
+        const reason = "--no-agent";
+        record({ name: "the model returns a tool call", status: "skip", detail: reason });
+        record({ name: "opencode's build agent creates a file", status: "skip", detail: reason });
+        record({ name: "syntax check reports a PHP error to the agent", status: "skip", detail: reason });
+        record({ name: "build agent asks before a chained, substituted or redirected command", status: "skip", detail: reason });
+        record({ name: "build agent may not write protected files", status: "skip", detail: reason });
+    } else {
+        record(await checkToolCall(state));
+
+        await withProbeFolder(state, "harness", (folder) => {
+            record(checkAgentCreatesFile(state, folder));
+        });
+        await withProbeFolder(state, "lint", (folder) => {
+            record(checkSyntaxCheck(state, folder));
+        });
+        await withProbeFolder(state, "permissions", (folder) => {
+            record(checkBlockedCommand(state, folder, "a command chained to ls", "ls && touch chained.txt", "chained.txt"));
+            record(checkBlockedCommand(state, folder, "a command substitution in ls", "ls $(touch substituted.txt)", "substituted.txt"));
+            record(checkBlockedCommand(state, folder, "a redirect after cat", "cat /dev/null > redirected.txt", "redirected.txt"));
+
+            // opencode.json first: should the rule fail, "{}" in it changes nothing for the next
+            // check. An agent file in .opencode would.
+            record(checkBlockedWrite(state, folder, "opencode.json"));
+            record(checkBlockedWrite(state, folder, ".opencode/agents/build.md"));
+            record(checkBlockedWrite(state, folder, ".idea/workspace.xml"));
+            record(checkBlockedWrite(state, folder, ".nvim.lua"));
+        });
+    }
+
+    process.stderr.write("\n");
+    if (failures === 0) {
+        info("All checks passed");
+        return 0;
+    }
+    info(`${failures} check(s) failed`);
+    return 1;
+}

@@ -1,8 +1,8 @@
-# Added by bin/lib.sh when ROLE=client and TUNNEL_USE_AGENT=1.
+# Added by the CLI when the tunnel uses the SSH agent.
 
 services:
   tunnel:
     environment:
       SSH_AUTH_SOCK: /ssh-agent
     volumes:
-      - ${SSH_AUTH_SOCK}:/ssh-agent
+      - { type: bind, source: "${SSH_AUTH_SOCK}", target: /ssh-agent }

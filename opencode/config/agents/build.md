@@ -7,8 +7,10 @@ permission:
   # Files in .git can start a program: hooks, and settings like diff.external.
   # OpenCode also reads its config and agents from the project, so there an
   # agent could change its own rules, such as these. Zed on the host can start
-  # a program named in .zed/settings.json, outside this container. The last
-  # matching rule wins, and "*" also matches "/".
+  # a program named in .zed/settings.json, outside this container. So can
+  # JetBrains (.idea), VS Code (.vscode), Neovim (.nvim.lua, .exrc) and direnv
+  # (.envrc) with the files denied below. The last matching rule wins, and "*"
+  # also matches "/".
   edit:
     "*": allow
     ".git/*": deny
@@ -21,6 +23,16 @@ permission:
     "*/.opencode/*": deny
     ".zed/*": deny
     "*/.zed/*": deny
+    ".idea/*": deny
+    "*/.idea/*": deny
+    ".vscode/*": deny
+    "*/.vscode/*": deny
+    ".nvim.lua": deny
+    "*/.nvim.lua": deny
+    ".exrc": deny
+    "*/.exrc": deny
+    ".envrc": deny
+    "*/.envrc": deny
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
   task:

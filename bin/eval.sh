@@ -4,27 +4,66 @@
 #   bin/eval.sh                  all tasks in eval/tasks
 #   bin/eval.sh php-bug large-file   only these tasks
 #   EVAL_REPEAT=3 bin/eval.sh    each task three times
-# Every run is added to out/eval-results.tsv.
+#   LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json bin/eval.sh   another model
+# Settings, all optional:
+#   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
+#                      arguments, for example "bun cli/src/main.ts". It is split
+#                      on spaces, so a path with spaces is not supported.
+#   EVAL_REPEAT        how often each task runs, default 1
+#   EVAL_TIMEOUT       seconds before the agent is stopped, default 900
+#   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
+#                      column. Set it to match Ollama's own setting, default n/a.
+#   EVAL_OLLAMA_LOG    an Ollama log file. The run counts the lines about
+#                      truncated prompts in it, default n/a.
+#   EVAL_RESULTS       the results file, default out/eval-results.tsv
+# Every run is added to the results file.
+# It runs on Linux, macOS or WSL, where the host path of a folder equals its
+# path in the container.
 
-# shellcheck source=lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-load_config
+set -euo pipefail
+
+info() { printf '==> %s\n' "$*"; }
+
+# die <what failed> [<command or action that fixes it>]
+die() {
+  printf 'error: %s\n' "$1" >&2
+  if [ $# -gt 1 ]; then printf '  fix: %s\n' "$2" >&2; fi
+  exit 1
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "'$1' is not installed" "$2"
+}
+
 need curl "sudo apt-get install curl"
 need git "sudo apt-get install git"
 need jq "sudo apt-get install jq"
 
-tasks_dir="$REPO_ROOT/eval/tasks"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
+need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
+
+tasks_dir="$repo_root/eval/tasks"
 task_timeout="${EVAL_TIMEOUT:-900}"
 # A local model does not answer the same way twice, so one run of a task says
 # little about how often the model solves it.
 repeat_count="${EVAL_REPEAT:-1}"
 [[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
   die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval.sh"
-results_file="$OUT_DIR/eval-results.tsv"
+results_file="${EVAL_RESULTS:-$repo_root/out/eval-results.tsv}"
+kv_cache="${EVAL_KV_CACHE:-n/a}"
+ollama_log="${EVAL_OLLAMA_LOG:-}"
 run_id="$(date +%Y%m%d-%H%M%S)"
 
-# The container only sees PROJECTS_DIR, so the tasks run in a folder in there.
-run_dir="$PROJECTS_DIR/.local-llm-eval.$$"
+config_json="$("${local_llm[@]}" config)" ||
+  die "could not read the config from '${local_llm[*]} config'" "run: ${local_llm[*]} setup"
+projects_dir="$(jq -r '.projectsDir' <<<"$config_json")"
+model_port="$(jq -r '.model.port' <<<"$config_json")"
+context_tokens="$(jq -r '.model.contextTokens' <<<"$config_json")"
+model_label="$(jq -r '.model.ollamaBase // .model.name' <<<"$config_json")"
+
+# The container only sees the projects folder, so the tasks run in a folder in there.
+run_dir="$projects_dir/.local-llm-eval.$$"
 trap 'rm -rf "$run_dir"' EXIT
 
 task_names=("$@")
@@ -37,10 +76,19 @@ for task in "${task_names[@]}"; do
   [ -f "$tasks_dir/$task/prompt.txt" ] || die "unknown task '$task'" "see the folders in eval/tasks"
 done
 
-curl -fsS --max-time 5 "$(endpoint_url)/api/version" >/dev/null 2>&1 ||
-  die "nothing answers at $(endpoint_url)" "run bin/up.sh"
-"$REPO_ROOT/bin/render.sh" >/dev/null
-compose build --quiet opencode || die "could not build the OpenCode image"
+endpoint_url="http://127.0.0.1:$model_port"
+curl -fsS --max-time 5 "$endpoint_url/v1/models" >/dev/null 2>&1 ||
+  die "nothing answers at $endpoint_url" "start your model server, then run: ${local_llm[*]} up"
+
+if [ -n "$ollama_log" ] && [ ! -r "$ollama_log" ]; then
+  die "EVAL_OLLAMA_LOG '$ollama_log' is not a readable file" "set EVAL_OLLAMA_LOG to Ollama's log file, or unset it"
+fi
+
+# exec builds the image on its first call. Run it once here, before the timers
+# start and with its errors visible, so a failed build or a stopped Docker stops
+# the eval instead of becoming FAIL rows in the results.
+"${local_llm[@]}" exec true </dev/null ||
+  die "could not start the OpenCode container" "run: ${local_llm[*]} verify --no-agent"
 
 prepare_project() {
   local task="$1" project_dir="$2"
@@ -51,25 +99,20 @@ prepare_project() {
   git -C "$project_dir" -c user.name=eval -c user.email=eval@example.invalid commit -qm start
 }
 
-# How often Ollama cut a prompt because it did not fit. Only the server has
-# Ollama's logs.
-count_truncations() {
-  local since="$1"
-  if [ "$ROLE" != server ]; then
-    echo "n/a"
-    return
-  fi
-  compose logs --no-log-prefix --since "$since" ollama 2>/dev/null |
-    grep -c 'truncating input prompt' || true
+# How many times Ollama cut a prompt because it did not fit, counted in the
+# log file named by EVAL_OLLAMA_LOG.
+count_truncation_lines() {
+  grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
+mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\n' >"$results_file"
 fi
 
 passed=0
 declare -A passed_by_task
-info "Running ${#task_names[@]} task(s) $repeat_count time(s) each with $AGENT_BASE, context $AGENT_CTX, KV cache $OLLAMA_KV_CACHE_TYPE"
+info "Running ${#task_names[@]} task(s) $repeat_count time(s) each with $model_label, context $context_tokens, KV cache $kv_cache"
 printf '%-22s %3s %-6s %8s %6s %12s %11s  %s\n' task try result seconds steps peak_tokens truncations reason
 
 for task in "${task_names[@]}"; do
@@ -81,26 +124,35 @@ for task in "${task_names[@]}"; do
     events="$task_dir/events.jsonl"
     prepare_project "$task" "$project_dir"
     prompt="$(cat "$tasks_dir/$task/prompt.txt")"
-    started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     started_seconds="$SECONDS"
+    truncations_before=0
+    if [ -n "$ollama_log" ]; then
+      truncations_before="$(count_truncation_lines)"
+    fi
 
     # "opencode run" rejects every permission request that would ask, so a task
     # cannot hang on a question. A run that stops early still gets checked.
+    # exec gets no terminal on stdin: a terminal would make it allocate a TTY,
+    # which merges stderr into the events file.
     agent_stopped=0
-    compose run --rm -T --no-deps -w "$project_dir" opencode \
+    "${local_llm[@]}" exec --workdir "$project_dir" \
       timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
-      >"$events" 2>/dev/null || agent_stopped=1
+      </dev/null >"$events" 2>/dev/null || agent_stopped=1
     seconds=$((SECONDS - started_seconds))
 
     steps="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish")] | length' "$events")"
     peak_tokens="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish") | .part.tokens | .input + .cache.read] | max // 0' "$events")"
-    truncations="$(count_truncations "$started_at")"
+    truncations="n/a"
+    if [ -n "$ollama_log" ]; then
+      truncations_after="$(count_truncation_lines)"
+      truncations=$((truncations_after - truncations_before))
+    fi
 
     # The check is copied only now, so the agent cannot read it during the task.
-    cp "$tasks_dir/$task/check.sh" "$REPO_ROOT/eval/check-lib.sh" "$task_dir/"
+    cp "$tasks_dir/$task/check.sh" "$repo_root/eval/check-lib.sh" "$task_dir/"
     result=FAIL
     reason=""
-    if check_output="$(compose run --rm -T --no-deps -w "$project_dir" opencode sh ../check.sh 2>/dev/null)"; then
+    if check_output="$("${local_llm[@]}" exec --workdir "$project_dir" sh ../check.sh </dev/null 2>/dev/null)"; then
       result=PASS
       passed=$((passed + 1))
       passed_by_task[$task]=$((${passed_by_task[$task]} + 1))
@@ -115,8 +167,8 @@ for task in "${task_names[@]}"; do
     # kv_cache is the last column, so the rows of an older results file keep
     # their columns. The attempts of a task share its run and task columns.
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$run_id" "$AGENT_BASE" "$AGENT_CTX" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
-      "$OLLAMA_KV_CACHE_TYPE" >>"$results_file"
+      "$run_id" "$model_label" "$context_tokens" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
+      "$kv_cache" >>"$results_file"
   done
 done
 
@@ -127,5 +179,5 @@ if [ "$repeat_count" -gt 1 ]; then
     printf '    %-22s %s of %s\n' "$task" "${passed_by_task[$task]}" "$repeat_count"
   done
 fi
-info "$passed of $((${#task_names[@]} * repeat_count)) run(s) solved by $AGENT_BASE"
+info "$passed of $((${#task_names[@]} * repeat_count)) run(s) solved by $model_label"
 info "Results added to $results_file"

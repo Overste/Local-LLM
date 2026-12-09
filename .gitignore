@@ -1,3 +1,7 @@
 local.env
 local-rules.md
 out/
+cli/node_modules/
+cli/src/generated/
+cli/dist/
+cli/.bun-cache/
