@@ -69,7 +69,12 @@ jobs:
       - name: Install Ollama and pull the test model
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
-          # The service may not answer right after the install.
+          # The installer starts the service only when systemd reports "running"
+          # or "degraded". A runner that is still starting up gets the service
+          # file without a start, so start it here. A running service stays as is.
+          sudo systemctl daemon-reload
+          sudo systemctl start ollama
+          # The service may not answer right after the start.
           curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/ > /dev/null
           ollama pull qwen2.5:1.5b
       - name: Write the config file
