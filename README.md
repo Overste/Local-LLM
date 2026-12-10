@@ -44,9 +44,9 @@ those come from the tool's code and config.
 ## Requirements
 
 - **Docker**: Docker Desktop on Windows and macOS, Docker Engine on Linux
-  (rootful or rootless). Each release is tested on these. Other runtimes, such
-  as OrbStack, Colima, Podman or Rancher Desktop, may work, but only when
-  `verify` passes on that machine.
+  (rootful or rootless). The notes of each release say on which of these it
+  was tested. Other runtimes, such as OrbStack, Colima, Podman or Rancher
+  Desktop, may work, but only when `verify` passes on that machine.
 - **git**, for `new-project`.
 - **The OpenSSH client** (`ssh` and `ssh-keygen`), for a model on another
   machine.
@@ -59,7 +59,8 @@ No WSL distribution, bash or Node is needed.
 
 ## Install
 
-1. Download the executable for your OS from the release page: Linux x64
+1. Download the executable for your OS from the
+   [latest release](https://github.com/Overste/Local-LLM/releases/latest): Linux x64
    (`local-llm-linux-x64`), macOS arm64 (`local-llm-darwin-arm64`) or Windows
    x64 (`local-llm-windows-x64.exe`). Other platforms build from source: see
    [development](#repository-layout-and-development).
@@ -114,8 +115,12 @@ gateway, and fails when something answers.
 
 Ollama can run in a container of its own instead of on the host, which keeps
 the host clean. For this tool that is the same as Ollama on the host, as long
-as the container publishes its port on `127.0.0.1` only. This section is for
-Linux with Docker Engine and an NVIDIA GPU.
+as the container publishes its port on `127.0.0.1` only. This works with an
+NVIDIA GPU on Linux with Docker Engine and on Windows with Docker Desktop.
+
+On Windows, skip step 1: Docker Desktop gives a container the GPU through
+WSL 2, with the NVIDIA driver for Windows. In step 2, quit the Ollama app if it
+runs on Windows. The other steps work the same in PowerShell.
 
 1. Install the NVIDIA Container Toolkit, which lets Docker give a container
    the GPU. Follow NVIDIA's install guide for the package, then run:
