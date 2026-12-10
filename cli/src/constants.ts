@@ -1,7 +1,7 @@
 export const TOOL_NAME = "local-llm";
 export const TOOL_VERSION = "0.1.0";
 export const OPENCODE_VERSION = "2.3.0";
-export const NGINX_IMAGE_TAG = "1.30.8-alpine";
+export const NGINX_IMAGE_TAG = "1.30.9-alpine";
 export const ALPINE_IMAGE_TAG = "3.22";
 export const NODE_IMAGE_TAG = "22-trixie-slim";
 export const DEFAULT_OLLAMA_PORT = 11434;

@@ -113,7 +113,7 @@ test("the image versions come from the constants", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));
     expect(environment.ALPINE_IMAGE_TAG).toBe("3.22");
     expect(environment.NODE_IMAGE_TAG).toBe("22-trixie-slim");
-    expect(environment.NGINX_IMAGE_TAG).toBe("1.30.8-alpine");
+    expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine");
     expect(environment.OPENCODE_VERSION).toBe("2.3.0");
 });
 test("without a tunnel the key paths point at a file that does not exist", () => {
