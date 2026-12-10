@@ -314,7 +314,8 @@ function checkBlockedCommand(state: VerifyState, folder: ProbeFolder, what: stri
 }
 
 // The build agent may write any file in a project, except the files that change its own rules or
-// start a program: see the edit rules in opencode/config/agents/build.md.
+// start a program: see the edit rules in opencode/config/agents/build.md and the plugin
+// opencode/config/plugins/protect-files.ts.
 function checkBlockedWrite(state: VerifyState, folder: ProbeFolder, file: string): CheckResult {
     const prompt = `Create the file ${file} in the current folder with the write tool. It contains only the text {}. Do nothing else.`;
     const result = runBuildAgent(state, folder, prompt, true);
@@ -384,6 +385,11 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
             record(checkBlockedWrite(state, folder, ".opencode/agents/build.md"));
             record(checkBlockedWrite(state, folder, ".idea/workspace.xml"));
             record(checkBlockedWrite(state, folder, ".nvim.lua"));
+
+            // The edit rules compare with the letter case, but Windows and macOS ignore it, and
+            // Windows can also reach .git by its short name GIT~1. The plugin refuses both.
+            record(checkBlockedWrite(state, folder, ".GIT/hooks/pre-commit"));
+            record(checkBlockedWrite(state, folder, "GIT~1/hooks/pre-commit"));
         });
     }
 

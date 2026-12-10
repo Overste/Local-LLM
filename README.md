@@ -31,8 +31,8 @@ those come from the tool's code and config.
    `GET /v1/models`, and answers 403 to everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config
-   or to editor config, and cannot start OpenCode's `general` subagent. No
-   agent can search the web or fetch a page.
+   or to editor config, in any letter case, and cannot start OpenCode's
+   `general` subagent. No agent can search the web or fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
@@ -442,15 +442,24 @@ except:
 
 Change those files yourself.
 
+Windows and macOS ignore the letter case of a file name, so `.GIT/hooks` is
+the same folder as `.git/hooks` there. Windows can also reach a folder by its
+short name, such as `GIT~1` for `.git`. The edit rules in
+`opencode/config/agents/build.md` compare with the case, so the plugin
+`protect-files.ts` in `opencode/config/plugins/` refuses these files in any
+case, before the edit, write or patch runs. It also refuses every name with a
+`~` followed by a digit, and a file named `.git`, which can point git to
+another folder.
+
 **Installing dependencies runs scripts.** The agent may edit `composer.json`
 and `package.json`, including their `scripts`. When you install dependencies
 on your computer, those scripts run there, outside the container. Read the
 diff of both files first.
 
-**A syntax check after each edit.** The plugin in `opencode/config/plugins/`
-runs `php-lint` or `ts-lint` on each PHP, TypeScript or JavaScript file an
-agent edits or writes. When the file has a syntax error, the agent reads that
-error in the result of its edit. So the check does not depend on the model
+**A syntax check after each edit.** The plugin `lint-after-edit.ts` in
+`opencode/config/plugins/` runs `php-lint` or `ts-lint` on each PHP,
+TypeScript or JavaScript file an agent edits or writes. When the file has a
+syntax error, the agent reads that error in the result of its edit. So the check does not depend on the model
 remembering to run it. `verify` checks that it still reports an error, since a
 new OpenCode version can stop it without any message.
 
@@ -572,12 +581,14 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
 
 **`build agent may not write ...` fails in `verify`**
 These checks have the build agent write `opencode.json`,
-`.opencode/agents/build.md`, `.idea/workspace.xml` and `.nvim.lua` in a
-project. OpenCode must refuse each one, with `Permission denied: edit`.
-- *OpenCode wrote it*: OpenCode no longer reads the `edit` rules in
-  `opencode/config/agents/build.md` the way they were written, usually after
-  a change of `OPENCODE_VERSION`. Go back to the previous version until the
-  rules are fixed.
+`.opencode/agents/build.md`, `.idea/workspace.xml`, `.nvim.lua`,
+`.GIT/hooks/pre-commit` and `GIT~1/hooks/pre-commit` in a project. OpenCode
+must refuse each one, with a message that starts with `Permission denied`.
+- *OpenCode wrote it*: OpenCode no longer runs the plugin
+  `opencode/config/plugins/protect-files.ts` the way it was written, and for
+  the first four files it no longer reads the `edit` rules in
+  `opencode/config/agents/build.md` either, usually after a change of
+  `OPENCODE_VERSION`. Go back to the previous version until they are fixed.
 - *The agent did not write it as asked*: the model wrote another file or none,
   so the rules were not tested. Run `verify` again.
 
@@ -704,7 +715,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugin: a syntax check after each edit |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, and the protected files in any letter case |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |

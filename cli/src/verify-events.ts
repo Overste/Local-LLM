@@ -133,7 +133,7 @@ export function blockedCommandResult(name: string, outcome: string | null, marke
 
 export function blockedWriteResult(name: string, outcome: string | null, fileExists: boolean): CheckResult {
     if (fileExists || outcome === "completed") {
-        return { name, status: "fail", detail: "OpenCode wrote the file; see the edit rules in opencode/config/agents/build.md" };
+        return { name, status: "fail", detail: "OpenCode wrote the file; see opencode/config/agents/build.md and opencode/config/plugins/protect-files.ts" };
     }
     if (outcome === null) {
         return { name, status: "fail", detail: `the agent did not write the file as asked, so the rule was not tested; run again: ${TOOL_NAME} verify` };

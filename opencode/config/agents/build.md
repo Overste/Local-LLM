@@ -10,7 +10,9 @@ permission:
   # a program named in .zed/settings.json, outside this container. So can
   # JetBrains (.idea), VS Code (.vscode), Neovim (.nvim.lua, .exrc) and direnv
   # (.envrc) with the files denied below. The last matching rule wins, and "*"
-  # also matches "/".
+  # also matches "/". These rules compare with the letter case; the plugin
+  # opencode/config/plugins/protect-files.ts refuses the same files in any
+  # case. Keep both lists the same.
   edit:
     "*": allow
     ".git/*": deny
