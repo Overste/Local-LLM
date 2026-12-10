@@ -13,7 +13,8 @@ you reach by SSH. Nothing leaves your machines.
 ## What it guarantees
 
 These hold on every OS. `verify` checks that the container has no route out
-except the proxy, that the proxy blocks `/api/pull`, that `build` refuses a
+except the proxy and cannot look up names on the internet, that the proxy
+blocks `/api/pull`, that `build` refuses a
 chained, substituted or redirected command and the writes to protected files,
 that the syntax check reports an error, that files the container creates
 belong to you, that OpenCode's config points at the proxy, and that the model
@@ -26,9 +27,10 @@ those come from the tool's code and config.
    folder above it, a hidden folder in it such as `~/.ssh`, an app-data
    folder, a system folder, a network drive, or a folder that holds this
    tool's own files. See [Projects folder](#projects-folder).
-3. **No internet.** The container has no route out. It reaches the model only
-   through a proxy that passes on `POST /v1/chat/completions` and
-   `GET /v1/models`, and answers 403 to everything else.
+3. **No internet.** The container has no route out, and cannot look up a name
+   on the internet. It reaches the model only through a proxy that passes on
+   `POST /v1/chat/completions` and `GET /v1/models`, and answers 403 to
+   everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config
    or to editor config, in any letter case, and cannot start OpenCode's
@@ -543,6 +545,13 @@ Linux with rootless Docker, set
 of the Docker daemon, restart the daemon, and run `up` again. See
 [rootless Docker](#linux-with-rootless-docker). On another setup, check that
 the model server runs and that the model name in the config exists on it.
+
+**`the container cannot look up names on the internet` fails in `verify`**
+Docker's own DNS server passes a lookup from the container's internal network
+on to the internet. A lookup of a made-up name, such as `<data>.example.com`,
+then carries data out, even though the container has no route. Docker Engine
+does this before version 26.0 (CVE-2024-29018). Update Docker, then run
+`verify` again.
 
 **`Host key verification failed` in the tunnel's logs**
 The server's host key is not in `~/.ssh/known_hosts`. Run `ssh <host> true`

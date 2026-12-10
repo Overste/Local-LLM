@@ -180,6 +180,22 @@ function checkNoOtherWayOut(state: VerifyState, workdir: string): CheckResult {
     return pass(name);
 }
 
+// Docker's own DNS server answers the containers on a network. When it passes a lookup from the
+// internal network on to the internet, a lookup of a made-up name such as <data>.example.com
+// carries data out, even without a route. Docker Engine before 26.0 did so (CVE-2024-29018).
+// "getent hosts" exits with 2 when it finds no address.
+function checkNoNameLookup(state: VerifyState, workdir: string): CheckResult {
+    const name = "the container cannot look up names on the internet";
+    const result = runInContainer(state, workdir, ["getent", "hosts", "example.com"]);
+    if (result.status === 2) {
+        return pass(name);
+    }
+    if (result.status === 0) {
+        return fail(name, `the container found an address for example.com: ${head(result.stdout)}; update Docker to Engine 26.0 or later`);
+    }
+    return fail(name, `could not test the lookup: getent gave exit ${result.status}: ${head(result.stderr)}`);
+}
+
 function checkFileOwnership(state: VerifyState, folder: ProbeFolder): CheckResult {
     const host = state.context.host;
     const name = "files created by opencode belong to the user";
@@ -355,6 +371,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkChatReply(state, folder.containerPath));
         record(checkPullBlocked(state, folder.containerPath));
         record(checkNoOtherWayOut(state, folder.containerPath));
+        record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));
     });
 
