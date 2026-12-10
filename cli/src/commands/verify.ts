@@ -22,7 +22,7 @@ import {
     parseToolUses,
 } from "../verify-events.ts";
 import type { CheckResult } from "../verify-events.ts";
-import { containerRunArgs, hostToContainerPath } from "./opencode.ts";
+import { containerRunArgs, currentContainerOwner, hostToContainerPath } from "./opencode.ts";
 
 const CONTAINER_TIMEOUT_MS = 600_000;
 const MAXIMUM_DETAIL_LENGTH = 300;
@@ -70,7 +70,8 @@ function printResult(result: CheckResult): void {
 
 function runInContainer(state: VerifyState, workdir: string, command: string[]): CommandResult {
     const fileArgs = composeFileArgs(state.context, ["opencode"], state.sshConfigExists);
-    const runArgs = containerRunArgs({ workdir, command, interactive: false });
+    const owner = currentContainerOwner(state.context.host);
+    const runArgs = containerRunArgs({ workdir, command, interactive: false, owner });
     return runCompose(state.context, [...fileArgs, ...runArgs], runCommand, { timeoutMs: CONTAINER_TIMEOUT_MS });
 }
 

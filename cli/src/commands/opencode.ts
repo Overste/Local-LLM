@@ -1,20 +1,102 @@
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, containerProjectsDir, runComposeFiltered, runComposeInteractive } from "../docker.ts";
 import type { ComposeContext } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
-import { HarnessError } from "../output.ts";
+import { HarnessError, info } from "../output.ts";
 import { prepareRun } from "../prepare.ts";
 import { isInside } from "../projects-dir.ts";
 import { runCommand } from "../process-runner.ts";
 
 const EXEC_USAGE = `${TOOL_NAME} exec [--workdir <folder>] <command> [arguments]`;
 
+// Each container records which CLI process started it. Closing a terminal window kills
+// docker compose before its --rm removes the container, so the container keeps running.
+// The next start removes the containers whose CLI process is gone.
+const OWNER_MACHINE_LABEL = `${TOOL_NAME}.owner-machine`;
+const OWNER_PID_LABEL = `${TOOL_NAME}.owner-pid`;
+
+export interface ContainerOwner {
+    machine: string;
+    pid: number;
+}
+
 export interface ContainerRunOptions {
     workdir: string;
     command: string[];
     interactive: boolean;
+    owner: ContainerOwner;
+}
+
+// Windows and its WSL distros share one Docker daemon and one host name, but not their
+// process ids, so the machine also names the OS and the WSL distro.
+export function containerOwner(host: HostInfo, hostName: string, pid: number): ContainerOwner {
+    const wslDistro = host.env.WSL_DISTRO_NAME ?? "";
+    return { machine: `${host.os}/${hostName}/${wslDistro}`, pid };
+}
+
+export function currentContainerOwner(host: HostInfo): ContainerOwner {
+    return containerOwner(host, os.hostname(), process.pid);
+}
+
+// The listing has one line per container: id, owner machine and owner pid, split by tabs.
+// Returns the ids of this machine's containers whose CLI process no longer runs.
+export function leftoverContainerIds(
+    listing: string,
+    machine: string,
+    processIsRunning: (pid: number) => boolean,
+): string[] {
+    const ids: string[] = [];
+    for (const line of listing.split("\n")) {
+        const [id, ownerMachine, ownerPidText] = line.trim().split("\t");
+        if (id === undefined || id === "" || ownerMachine !== machine) {
+            continue;
+        }
+        const ownerPid = Number.parseInt(ownerPidText ?? "", 10);
+        if (Number.isNaN(ownerPid) || processIsRunning(ownerPid)) {
+            continue;
+        }
+        ids.push(id);
+    }
+    return ids;
+}
+
+function processIsRunning(pid: number): boolean {
+    try {
+        // Signal 0 only checks that the process exists.
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        // EPERM: the process exists, but belongs to another user.
+        return error instanceof Error && "code" in error && error.code === "EPERM";
+    }
+}
+
+// A failure here must not stop the start of OpenCode, so it is reported and skipped.
+function removeLeftoverContainers(host: HostInfo): void {
+    const format = `{{.ID}}\t{{.Label "${OWNER_MACHINE_LABEL}"}}\t{{.Label "${OWNER_PID_LABEL}"}}`;
+    const listing = runCommand("docker", ["ps", "-a", "--filter", `label=${OWNER_PID_LABEL}`, "--format", format]);
+    if (listing.status !== 0) {
+        process.stderr.write(
+            `${TOOL_NAME}: could not list leftover OpenCode containers: docker ps failed with status ${listing.status}: ${listing.stderr.trim()}\n`,
+        );
+        return;
+    }
+
+    const ids = leftoverContainerIds(listing.stdout, currentContainerOwner(host).machine, processIsRunning);
+    if (ids.length === 0) {
+        return;
+    }
+    const removal = runCommand("docker", ["rm", "-f", ...ids]);
+    if (removal.status !== 0) {
+        process.stderr.write(
+            `${TOOL_NAME}: could not remove the leftover OpenCode containers ${ids.join(", ")}: docker rm failed with status ${removal.status}: ${removal.stderr.trim()}\n`,
+        );
+        return;
+    }
+    info(`removed ${ids.length} OpenCode container(s) that a closed window left running: ${ids.join(", ")}`);
 }
 
 // Turns a folder on this computer into the same folder inside the container.
@@ -43,6 +125,8 @@ export function containerRunArgs(options: ContainerRunOptions): string[] {
     if (!options.interactive) {
         args.push("-T");
     }
+    args.push("--label", `${OWNER_MACHINE_LABEL}=${options.owner.machine}`);
+    args.push("--label", `${OWNER_PID_LABEL}=${options.owner.pid}`);
     args.push("-w", options.workdir, "opencode", ...options.command);
     return args;
 }
@@ -69,8 +153,11 @@ async function runInContainer(
         workdir = hostToContainerPath(workdirOnHost, context);
     }
 
+    removeLeftoverContainers(host);
+
     const fileArgs = composeFileArgs(context, ["opencode"], sshConfigExists);
-    const runArgs = containerRunArgs({ workdir, command, interactive });
+    const owner = currentContainerOwner(host);
+    const runArgs = containerRunArgs({ workdir, command, interactive, owner });
     return composeRunner(context, [...fileArgs, ...runArgs]);
 }
 

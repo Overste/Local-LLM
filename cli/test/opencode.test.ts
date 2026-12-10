@@ -3,10 +3,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acpCommand, containerRunArgs, hostToContainerPath } from "../src/commands/opencode.ts";
+import { acpCommand, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds } from "../src/commands/opencode.ts";
+import type { ContainerOwner } from "../src/commands/opencode.ts";
 import { parseConfig } from "../src/config.ts";
 import type { ComposeContext } from "../src/docker.ts";
-import { catchHarnessError, windowsHost } from "./hosts.ts";
+import type { HostInfo } from "../src/host.ts";
+import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
 
 const cliDir = join(import.meta.dir, "..");
 const windowsProjectsDir = "C:\\Users\\Jan de Vries\\Projecten";
@@ -31,10 +33,13 @@ const windowsComposeContext: ComposeContext = {
     userIds: null,
 };
 
+const testOwner: ContainerOwner = { machine: "win32/DESKTOP-1/", pid: 4242 };
+
 test("ACP runs without a TTY and through the bridge", () => {
-    expect(containerRunArgs({ workdir: "/projects", command: acpCommand(), interactive: false })).toEqual([
-        "run", "--build", "--quiet-build", "--rm", "--no-deps", "-T", "-w", "/projects",
-        "opencode", "acp-path-bridge.ts", "opencode", "acp",
+    expect(containerRunArgs({ workdir: "/projects", command: acpCommand(), interactive: false, owner: testOwner })).toEqual([
+        "run", "--build", "--quiet-build", "--rm", "--no-deps", "-T",
+        "--label", "local-llm.owner-machine=win32/DESKTOP-1/", "--label", "local-llm.owner-pid=4242",
+        "-w", "/projects", "opencode", "acp-path-bridge.ts", "opencode", "acp",
     ]);
 });
 
@@ -44,9 +49,31 @@ test("ACP goes through the bridge on Linux and macOS as well", () => {
 });
 
 test("a terminal run keeps its TTY", () => {
-    expect(containerRunArgs({ workdir: "/projects", command: ["opencode"], interactive: true })).toEqual([
-        "run", "--build", "--quiet-build", "--rm", "--no-deps", "-w", "/projects", "opencode", "opencode",
+    expect(containerRunArgs({ workdir: "/projects", command: ["opencode"], interactive: true, owner: testOwner })).toEqual([
+        "run", "--build", "--quiet-build", "--rm", "--no-deps",
+        "--label", "local-llm.owner-machine=win32/DESKTOP-1/", "--label", "local-llm.owner-pid=4242",
+        "-w", "/projects", "opencode", "opencode",
     ]);
+});
+
+// Windows and WSL share one Docker daemon and one host name, but each has its own process ids.
+test("the container owner names the OS and the WSL distro", () => {
+    expect(containerOwner(windowsHost, "DESKTOP-1", 4242)).toEqual({ machine: "win32/DESKTOP-1/", pid: 4242 });
+    const wslHost: HostInfo = { ...linuxHost, env: { ...linuxHost.env, WSL_DISTRO_NAME: "Ubuntu" } };
+    expect(containerOwner(wslHost, "DESKTOP-1", 4242)).toEqual({ machine: "linux/DESKTOP-1/Ubuntu", pid: 4242 });
+});
+
+test("only this machine's containers whose CLI process is gone are leftovers", () => {
+    const listing = [
+        "aaa111\twin32/DESKTOP-1/\t100",
+        "bbb222\twin32/DESKTOP-1/\t200",
+        "ccc333\tlinux/DESKTOP-1/Ubuntu\t100",
+        "ddd444\twin32/DESKTOP-1/\tnot-a-number",
+        "",
+    ].join("\n");
+    const runningPids = new Set([200]);
+    const ids = leftoverContainerIds(listing, "win32/DESKTOP-1/", (pid) => runningPids.has(pid));
+    expect(ids).toEqual(["aaa111"]);
 });
 
 test("a project folder on Windows maps to the container folder", () => {
