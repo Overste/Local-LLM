@@ -192,8 +192,10 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
         info(`models on the server: ${modelNames.join(", ")}`);
     }
 
+    // Only a server with a single model gives a safe default. The first of several is often
+    // a small autocomplete or embedding model, so with several the user types a name.
     let defaultModelName: string | undefined;
-    if (modelNames.length > 0) {
+    if (modelNames.length === 1) {
         defaultModelName = modelNames[0];
     }
     if (serverKind === "ollama") {
