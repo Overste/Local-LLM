@@ -110,6 +110,76 @@ answer there, so the container could reach it past the proxy, including
 Ollama's `/api/pull`. `verify` checks this: it tries the model's port on that
 gateway, and fails when something answers.
 
+## Ollama in a container
+
+Ollama can run in a container of its own instead of on the host, which keeps
+the host clean. For this tool that is the same as Ollama on the host, as long
+as the container publishes its port on `127.0.0.1` only. This section is for
+Linux with Docker Engine and an NVIDIA GPU.
+
+1. Install the NVIDIA Container Toolkit, which lets Docker give a container
+   the GPU. Follow NVIDIA's install guide for the package, then run:
+
+   ```sh
+   sudo nvidia-ctk runtime configure --runtime=docker
+   sudo systemctl restart docker
+   docker run --rm --gpus all ubuntu nvidia-smi
+   ```
+
+   The last command must show your GPU.
+2. Stop an Ollama that runs on the host, with
+   `sudo systemctl disable --now ollama`. Both want port 11434.
+3. Write a Compose file in a folder outside the projects folder, such as
+   `~/ollama/compose.yaml`:
+
+   ```yaml
+   name: ollama
+   services:
+     ollama:
+       image: ollama/ollama:<version>
+       restart: unless-stopped
+       ports:
+         - "127.0.0.1:11434:11434"
+       volumes:
+         - ollama-models:/root/.ollama
+       deploy:
+         resources:
+           reservations:
+             devices:
+               - driver: nvidia
+                 count: all
+                 capabilities: [gpu]
+   volumes:
+     ollama-models:
+   ```
+
+   - `127.0.0.1:` before the port is required. Without it, Docker opens the
+     port to the whole network, past a firewall such as `ufw`, and the
+     OpenCode container can reach Ollama past the proxy. `verify` then fails.
+   - `name: ollama` keeps it out of this tool's own Compose project,
+     `local-llm`.
+   - Replace `<version>` with a fixed tag from
+     [Docker Hub](https://hub.docker.com/r/ollama/ollama/tags).
+   - `restart: unless-stopped` starts it again after a reboot.
+   - Ollama settings, such as `OLLAMA_KV_CACHE_TYPE`, go under
+     `environment:` in this file.
+4. Start it and pull a model:
+
+   ```sh
+   cd ~/ollama
+   docker compose up -d
+   docker compose exec ollama ollama pull <model>
+   ```
+
+5. Run `local-llm setup`, with the model server on this machine (`here`).
+
+The models stay in the `ollama_ollama-models` volume.
+`docker compose down -v` in that folder removes the container and the models.
+
+Other machines can use this model through the tunnel: see
+[A model on another machine](#a-model-on-another-machine). The tunnel reaches
+`127.0.0.1:11434` on the server, where the container listens.
+
 ## Editors
 
 The editor starts `local-llm acp`, and talks to OpenCode in its container
