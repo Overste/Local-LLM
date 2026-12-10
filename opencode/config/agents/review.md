@@ -22,7 +22,9 @@ permission:
     "git diff HEAD": allow
     "git diff --stat": allow
     "git diff --staged": allow
-    "ls*": allow
+    # "ls *" also matches ls alone, but no other command that starts with ls,
+    # such as lsblk.
+    "ls *": allow
     "cat *": allow
     "grep *": allow
     # A redirect writes a file, whatever the command is. Keep this rule last:

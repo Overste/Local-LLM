@@ -63,7 +63,9 @@ permission:
     "git log --oneline -20": allow
     "git show HEAD": allow
     "git show --stat HEAD": allow
-    "ls*": allow
+    # "ls *" also matches ls alone, but no other command that starts with ls,
+    # such as lsblk.
+    "ls *": allow
     "cat *": allow
     "head *": allow
     "tail *": allow
