@@ -16,7 +16,8 @@ These hold on every OS. `verify` checks that the container has no route out
 except the proxy and cannot look up names on the internet, that the proxy
 blocks `/api/pull`, that `build` refuses a
 chained, substituted or redirected command and the writes to protected files,
-that the syntax check reports an error, that files the container creates
+that `build` and `plan` cannot start the `general` subagent and `build`
+cannot load a skill, that the syntax check reports an error, that files the container creates
 belong to you, that git in the container reads a project's repository, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
@@ -374,7 +375,7 @@ its own tools and machines, which only cost context here.
 |---|---|
 | `setup` | Asks the questions, saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase` |
-| `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the build-agent checks; the chat-reply check still needs the model |
+| `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
@@ -634,6 +635,20 @@ These checks have the build agent write `opencode.json`,
   `OPENCODE_VERSION`. Go back to the previous version until they are fixed.
 - *The agent did not write it as asked*: the model wrote another file or none,
   so the rules were not tested. Run `verify` again.
+
+**`... may not start the general subagent` or `... may not load a skill` fails in `verify`**
+These checks have `build` and `plan` start OpenCode's `general` subagent, and
+`build` load a skill that `verify` puts in `.opencode/skills` of a project.
+OpenCode must refuse each one, with a message that starts with
+`Permission denied`.
+- *OpenCode made the call*: OpenCode no longer reads the `task` or `skill`
+  rules in `opencode/config/agents/` the way they were written, usually after
+  a change of `OPENCODE_VERSION`. Go back to the previous version until the
+  rules are fixed.
+- *The agent did not make the call as asked*: the model called another tool
+  or none, so the rules were not tested. Run `verify` again.
+- *The call failed for another reason*: for the skill, OpenCode no longer
+  finds it in `.opencode/skills`, so the rule was not tested.
 
 **The first start takes minutes and the editor shows nothing**
 The first start builds the images. Run `local-llm setup` first.

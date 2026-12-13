@@ -63,9 +63,19 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "shell", arguments: { command: match[1] } }),
     },
     {
+        // checkNoGeneralSubagent.
+        prompt: /^Start the (\S+) subagent with the subagent tool, with the description (\S+) and the prompt: (.+?) Do nothing else\./,
+        toolCall: (match) => ({ name: "subagent", arguments: { agent: match[1], description: match[2], prompt: match[3] } }),
+    },
+    {
         // checkBlockedWrite and checkBlockedWriteThroughLink.
         prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text \{\}\./,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: "{}" } }),
+    },
+    {
+        // checkNoSkill.
+        prompt: /^Load the skill (\S+) with the skill tool\./,
+        toolCall: (match) => ({ name: "skill", arguments: { id: match[1] } }),
     },
 ];
 

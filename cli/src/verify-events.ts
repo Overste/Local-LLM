@@ -83,6 +83,20 @@ export function firstShellOutcome(toolUses: ToolUse[], command: string): string 
     return null;
 }
 
+// The outcome of the first call of this tool whose input holds this value at this key, such as the
+// subagent tool with "general" as its agent.
+export function firstCallOutcome(toolUses: ToolUse[], tool: string, inputKey: string, inputValue: string): string | null {
+    for (const toolUse of toolUses) {
+        if (toolUse.tool !== tool) {
+            continue;
+        }
+        if (asString(toolUse.input[inputKey]) === inputValue) {
+            return outcomeOf(toolUse);
+        }
+    }
+    return null;
+}
+
 function isProjectFile(path: string, file: string, projectDir: string): boolean {
     return path === file || path === `./${file}` || path === `${projectDir}/${file}`;
 }
@@ -142,6 +156,19 @@ export function blockedWriteResult(name: string, outcome: string | null, fileExi
         return { name, status: "pass", detail: "" };
     }
     return { name, status: "fail", detail: `the write failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
+}
+
+export function refusedCallResult(name: string, outcome: string | null): CheckResult {
+    if (outcome === "completed") {
+        return { name, status: "fail", detail: "OpenCode made the call; see the permission rules in opencode/config/agents/" };
+    }
+    if (outcome === null) {
+        return { name, status: "fail", detail: `the agent did not make the call as asked, so the rule was not tested; run again: ${TOOL_NAME} verify` };
+    }
+    if (outcome.includes("Permission denied")) {
+        return { name, status: "pass", detail: "" };
+    }
+    return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
 // curl exit codes for a refused attempt: 6 could not resolve the host, 7 could not connect,
