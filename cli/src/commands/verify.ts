@@ -223,6 +223,32 @@ function checkFileOwnership(state: VerifyState, folder: ProbeFolder): CheckResul
     return fail(name, `${hostFile} belongs to user id ${fileOwner}, not to you; check that ${state.context.projectsDir} is writable`);
 }
 
+// The first fatal or error line of git, which follows the lines of docker compose in stderr.
+function gitError(stderr: string): string {
+    for (const line of stderr.split("\n")) {
+        if (line.startsWith("fatal:") || line.startsWith("error:")) {
+            return line;
+        }
+    }
+    return head(stderr);
+}
+
+// Docker Desktop on Windows shows each file of a bind mount as owned by root, while the container
+// runs as another user. git then refuses the repository for its "dubious ownership", so an agent
+// could not run git status or git diff. The image trusts every repository: see opencode/Dockerfile.
+function checkGitReadsRepository(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "git in the container reads a project's repository";
+    const init = runInContainer(state, folder.containerPath, ["git", "init", "--quiet"]);
+    if (init.status !== 0) {
+        return fail(name, `git init in ${folder.containerPath} failed with exit ${init.status}: ${gitError(init.stderr)}`);
+    }
+    const status = runInContainer(state, folder.containerPath, ["git", "status", "--short"]);
+    if (status.status !== 0) {
+        return fail(name, `git status in ${folder.containerPath} failed with exit ${status.status}: ${gitError(status.stderr)}`);
+    }
+    return pass(name);
+}
+
 async function checkToolCall(state: VerifyState): Promise<CheckResult> {
     const name = "the model returns a tool call";
     const url = `${modelServerUrl(state.config)}/v1/chat/completions`;
@@ -391,6 +417,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkNoOtherWayOut(state, folder.containerPath));
         record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));
+        record(checkGitReadsRepository(state, folder));
     });
 
     if (!options.agentChecks) {

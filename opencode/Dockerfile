@@ -19,6 +19,14 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# Docker Desktop on Windows shows each file of the projects folder as owned by root, while the
+# container runs as another user (see containerUser in cli/src/docker.ts). git refuses such a
+# repository for its "dubious ownership", so the agents could not run git status or git diff.
+# That check guards against a repository of another user on a shared machine. The container has
+# one user and sees only the projects folder, so it trusts every repository, as git on Linux
+# already does there: the ids match.
+RUN git config --system --add safe.directory '*'
+
 RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}"
 
 COPY php-lint /usr/local/bin/php-lint

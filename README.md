@@ -17,7 +17,8 @@ except the proxy and cannot look up names on the internet, that the proxy
 blocks `/api/pull`, that `build` refuses a
 chained, substituted or redirected command and the writes to protected files,
 that the syntax check reports an error, that files the container creates
-belong to you, that OpenCode's config points at the proxy, and that the model
+belong to you, that git in the container reads a project's repository, that
+OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
 those come from the tool's code and config.
 
