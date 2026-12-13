@@ -15,8 +15,8 @@
 // code of another. OpenCode's own external_directory rule does not stop the write tools in 2.3.0.
 //
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
-// refuse. Keep protectedNames and protectedSuffixes the same as the files denied there:
-// cli/test/assets.test.ts checks it.
+// refuse. Keep protectedNames, protectedPrefixes and protectedSuffixes the same as the files
+// denied there: cli/test/assets.test.ts checks it.
 
 import { Plugin } from "@opencode/plugin";
 import { lstatSync, realpathSync } from "node:fs";
@@ -53,7 +53,17 @@ const protectedNames = [
     ".pnpmfile.cjs",
     ".gitmodules",
     ".gitconfig",
+    ".husky",
+    ".pre-commit-config.yaml",
+    "captainhook.json",
+    "node_modules",
+    "vendor",
 ];
+
+// A path is also refused when one of its names starts with one of these, in any letter case.
+// lefthook reads lefthook.yml, .lefthook.toml, lefthook-local.json and more, and runs the scripts
+// in .lefthook and .lefthook-local. GrumPHP reads grumphp.yml, grumphp.yaml.dist and more.
+const protectedPrefixes = ["lefthook", ".lefthook", "grumphp."];
 
 // A path is also refused when one of its names ends with one of these, in any letter case. VS Code
 // opens a workspace file of any name, such as project.code-workspace.
@@ -106,6 +116,11 @@ function refusalReason(filePath: string): string | null {
     for (const name of filePath.split(/[\\/]/)) {
         const lowerCaseName = name.toLowerCase();
         let isProtected = protectedNames.includes(lowerCaseName);
+        for (const prefix of protectedPrefixes) {
+            if (lowerCaseName.startsWith(prefix)) {
+                isProtected = true;
+            }
+        }
         for (const suffix of protectedSuffixes) {
             if (lowerCaseName.endsWith(suffix)) {
                 isProtected = true;

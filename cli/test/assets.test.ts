@@ -76,9 +76,13 @@ function stringsOfPluginList(pluginFile: string, listName: string): string[] {
     return strings;
 }
 
-// The names the plugin refuses, with each suffix written as the edit rule writes it: "*.code-workspace".
+// The names the plugin refuses, with each prefix and suffix written as the edit rule writes it:
+// "lefthook*" and "*.code-workspace".
 function protectedNamesOfPlugin(pluginFile: string): string[] {
     const names = stringsOfPluginList(pluginFile, "protectedNames");
+    for (const prefix of stringsOfPluginList(pluginFile, "protectedPrefixes")) {
+        names.push(`${prefix}*`);
+    }
     for (const suffix of stringsOfPluginList(pluginFile, "protectedSuffixes")) {
         names.push(`*${suffix}`);
     }

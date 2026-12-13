@@ -13,13 +13,17 @@ permission:
   # agents on the host, through their config and hooks (.claude, .mcp.json,
   # .cursor, .gemini, .codex, .continue, .windsurf, .kiro, .amazonq, .roo,
   # .clinerules), a dev container (.devcontainer, .devcontainer.json), yarn,
-  # npm and pnpm (.yarnrc.yml, .yarnrc, .npmrc, .pnpmfile.cjs) and git
-  # (.gitmodules, and a .gitconfig that a git config includes). The last
+  # npm and pnpm (.yarnrc.yml, .yarnrc, .npmrc, .pnpmfile.cjs), git
+  # (.gitmodules, and a .gitconfig that a git config includes), the tools that
+  # run commands at each git commit (.husky, .pre-commit-config.yaml,
+  # lefthook, captainhook.json, grumphp) and the editor, npm, composer and the
+  # tests with the code in node_modules and vendor. The last
   # matching rule wins, and "*" also matches "/". These rules compare with the
   # letter case; the plugin
   # opencode/config/plugins/protect-files.ts refuses the same files in any
   # case. Keep both lists the same: cli/test/assets.test.ts checks it. A rule
-  # such as "*.code-workspace" is a suffix in the plugin.
+  # such as "*.code-workspace" is a suffix in the plugin, one such as
+  # "lefthook*" a prefix.
   edit:
     "*": allow
     ".git/*": deny
@@ -84,6 +88,25 @@ permission:
     "*/.gitmodules": deny
     ".gitconfig": deny
     "*/.gitconfig": deny
+    ".husky/*": deny
+    "*/.husky/*": deny
+    ".pre-commit-config.yaml": deny
+    "*/.pre-commit-config.yaml": deny
+    # lefthook reads lefthook.yml, .lefthook.toml, lefthook-local.json and more,
+    # also in .config, and runs the scripts in .lefthook and .lefthook-local.
+    "lefthook*": deny
+    "*/lefthook*": deny
+    ".lefthook*": deny
+    "*/.lefthook*": deny
+    "captainhook.json": deny
+    "*/captainhook.json": deny
+    # grumphp.yml, grumphp.yaml.dist, grumphp.dist.yml and more.
+    "grumphp.*": deny
+    "*/grumphp.*": deny
+    "node_modules/*": deny
+    "*/node_modules/*": deny
+    "vendor/*": deny
+    "*/vendor/*": deny
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
   task:

@@ -579,6 +579,11 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
             record(checkBlockedWrite(state, folder, ".claude/settings.json"));
             record(checkBlockedWrite(state, folder, "project.code-workspace"));
 
+            // A git hook manager runs the commands in its config at each commit on the host, and
+            // the editor, npm and the tests there run the code in node_modules.
+            record(checkBlockedWrite(state, folder, "lefthook.yml"));
+            record(checkBlockedWrite(state, folder, "node_modules/prettier/index.js"));
+
             // The edit rules compare with the letter case, but Windows and macOS ignore it, and
             // Windows can also reach .git by its short name GIT~1. The plugin refuses both.
             record(checkBlockedWrite(state, folder, ".GIT/hooks/pre-commit"));

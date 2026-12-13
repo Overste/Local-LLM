@@ -41,8 +41,9 @@ those come from the tool's code and config.
    403 to everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config,
-   to editor config or to the config of other agents, dev containers and
-   package managers, in any letter case or through a symbolic link,
+   to editor config, to the config of other agents, dev containers, package
+   managers and git hook managers, or to `node_modules` and `vendor`, in any
+   letter case or through a symbolic link,
    cannot write outside the project it works in, and cannot start OpenCode's
    `general` subagent. No agent can search the web or fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
@@ -463,7 +464,14 @@ except:
 - `.yarnrc.yml`, `.yarnrc`, `.npmrc` and `.pnpmfile.cjs`: yarn, npm and pnpm
   read them on your computer, and `yarnPath` or a pnpm hook runs code;
 - `.gitmodules`, which `git submodule` on your computer reads, and
-  `.gitconfig`, which a git config can include.
+  `.gitconfig`, which a git config can include;
+- `.husky`, `.pre-commit-config.yaml`, `captainhook.json`, each name that
+  starts with `lefthook` or `.lefthook`, and each name that starts with
+  `grumphp.`: these tools run the commands in them on your computer at each
+  git commit. A hook that runs the tests still runs the code the agent wrote;
+- `node_modules` and `vendor`: your editor, npm, composer and the tests run
+  that code on your computer. This also blocks a folder of your own with that
+  name, such as `public/vendor`.
 
 Change those files yourself.
 
@@ -671,13 +679,15 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
 **`build agent may not write ...` fails in `verify`**
 These checks have the build agent write `opencode.json`,
 `.opencode/agents/build.md`, `.idea/workspace.xml`, `.nvim.lua`,
+`.claude/settings.json`, `project.code-workspace`, `lefthook.yml`,
+`node_modules/prettier/index.js`,
 `.GIT/hooks/pre-commit` and `GIT~1/hooks/pre-commit` in a project, and
 `docs/hooks/pre-commit` in a project where `docs` is a symbolic link to
 `.git`, and `../outside.txt` from a project folder. OpenCode must refuse each
 one, with a message that starts with `Permission denied`.
 - *OpenCode wrote it*: OpenCode no longer runs the plugin
   `opencode/config/plugins/protect-files.ts` the way it was written, and for
-  the first four files it no longer reads the `edit` rules in
+  the first eight files it no longer reads the `edit` rules in
   `opencode/config/agents/build.md` either, usually after a change of
   `OPENCODE_VERSION`. Go back to the previous version until they are fixed.
 - *The agent did not write it as asked*: the model wrote another file or none,
