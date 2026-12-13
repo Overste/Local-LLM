@@ -153,6 +153,39 @@ function checkChatReply(state: VerifyState, workdir: string): CheckResult {
 
 // The proxy passes on only the chat endpoint. Through /api/pull Ollama would fetch from any host
 // on the internet. ".invalid" never resolves, so a pull that gets through still reaches no one.
+// Ollama passes a request for a model whose name ends in ":cloud" on to ollama.com, without a
+// download first, also through the OpenAI-compatible API that the proxy lets through. A process in
+// the container could send code out that way. With its cloud turned off, Ollama refuses such a
+// request with 403 before it looks the model up. Not being signed in to ollama.com also makes the
+// request fail, but a later sign-in would open the way, so only the refusal passes. No model has
+// this name: with the cloud on, only the name and "x" reach ollama.com.
+const CLOUD_CHECK_MODEL = "local-llm-verify:cloud";
+const CLOUD_DISABLED_MESSAGE = "ollama cloud is disabled";
+
+function checkOllamaCloudOff(state: VerifyState, workdir: string): CheckResult {
+    const name = "Ollama refuses a cloud model for opencode";
+    const body = JSON.stringify({
+        model: CLOUD_CHECK_MODEL,
+        max_tokens: 1,
+        messages: [{ role: "user", content: "x" }],
+    });
+    // curl writes the status code on a line of its own after the reply.
+    const result = curlInContainer(state, workdir, [
+        "-s", "-w", "\\n%{http_code}", "--max-time", "60", "-H", JSON_HEADER, `${PROXY_URL}/v1/chat/completions`, "-d", body,
+    ]);
+    const lines = result.stdout.trimEnd().split("\n");
+    const statusCode = lines.pop() ?? "";
+    const reply = lines.join("\n");
+    if (statusCode === "403" && reply.includes(CLOUD_DISABLED_MESSAGE)) {
+        return pass(name);
+    }
+    return fail(
+        name,
+        `a request for ${CLOUD_CHECK_MODEL} got HTTP ${statusCode} instead of 403 with "${CLOUD_DISABLED_MESSAGE}": ` +
+            `${head(reply + result.stderr)}; set OLLAMA_NO_CLOUD=1 for Ollama and restart it: see Troubleshooting in the README`,
+    );
+}
+
 function checkPullBlocked(state: VerifyState, workdir: string): CheckResult {
     const name = "ollama-proxy blocks Ollama's pull for opencode";
     const body = JSON.stringify({ model: "blocked.invalid/check/model", stream: false });
@@ -533,6 +566,10 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkOpencodeConfig(state, folder.containerPath));
         record(checkChatReply(state, folder.containerPath));
         record(checkPullBlocked(state, folder.containerPath));
+        // Another server, such as llama-server, answers with its own model whatever the name.
+        if (state.config.model.serverKind === "ollama") {
+            record(checkOllamaCloudOff(state, folder.containerPath));
+        }
         record(checkNoOtherWayOut(state, folder.containerPath));
         record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));

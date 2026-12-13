@@ -76,9 +76,12 @@ jobs:
           curl -fsSL https://ollama.com/install.sh | sh
           # The installer starts the service only when systemd reports "running"
           # or "degraded". A runner that is still starting up gets the service
-          # file without a start, so start it here. A running service stays as is.
+          # file without a start, so start it here. The restart also makes a
+          # running service read OLLAMA_NO_CLOUD, which verify checks.
+          sudo mkdir -p /etc/systemd/system/ollama.service.d
+          printf '[Service]\nEnvironment="OLLAMA_NO_CLOUD=1"\n' | sudo tee /etc/systemd/system/ollama.service.d/no-cloud.conf > /dev/null
           sudo systemctl daemon-reload
-          sudo systemctl start ollama
+          sudo systemctl restart ollama
           # The service may not answer right after the start.
           curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/ > /dev/null
           ollama pull qwen2.5:1.5b

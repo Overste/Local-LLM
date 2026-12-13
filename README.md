@@ -15,7 +15,7 @@ you reach by SSH. Nothing leaves your machines.
 These hold on every OS. `verify` checks that the container has no route out
 except the proxy, cannot reach the host and cannot look up names on the
 internet, that the proxy
-blocks `/api/pull`, that `build` refuses a
+blocks `/api/pull`, that Ollama has its cloud turned off, that `build` refuses a
 chained, substituted or redirected command, the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
@@ -49,7 +49,9 @@ those come from the tool's code and config.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
-   pick in the model menu cannot send code out.
+   pick in the model menu cannot send code out. Ollama runs a model whose
+   name ends in `:cloud` on ollama.com, also through the proxy, so turn off
+   Ollama's cloud as well: see [Requirements](#requirements).
 7. **A limited tunnel key.** For a model on another machine, the tunnel
    container gets one SSH key of its own, which the server lets reach the
    model's port and nothing else. See [A model on another machine](#a-model-on-another-machine).
@@ -68,6 +70,12 @@ those come from the tool's code and config.
   as LM Studio. The model must make tool calls. Some small models write a tool
   call as plain text, which `verify` reports as a failure. Other model
   runtimes may work as well, when `verify` passes.
+
+  With Ollama, turn off its cloud: set the environment variable
+  `OLLAMA_NO_CLOUD=1` for the Ollama server, or put
+  `{"disable_ollama_cloud": true}` in `~/.ollama/server.json`, and restart
+  Ollama. Its log then shows `Ollama cloud disabled: true`, and `verify`
+  checks it. For a model on another machine, do this on that machine.
 
 No WSL distribution, bash or Node is needed.
 
@@ -159,6 +167,8 @@ runs on Windows. The other steps work the same in PowerShell.
        restart: unless-stopped
        ports:
          - "127.0.0.1:11434:11434"
+       environment:
+         OLLAMA_NO_CLOUD: "1"
        volumes:
          - ollama-models:/root/.ollama
        deploy:
@@ -180,8 +190,8 @@ runs on Windows. The other steps work the same in PowerShell.
    - Replace `<version>` with a fixed tag from
      [Docker Hub](https://hub.docker.com/r/ollama/ollama/tags).
    - `restart: unless-stopped` starts it again after a reboot.
-   - Ollama settings, such as `OLLAMA_KV_CACHE_TYPE`, go under
-     `environment:` in this file.
+   - `OLLAMA_NO_CLOUD` turns off Ollama's cloud. Other Ollama settings, such
+     as `OLLAMA_KV_CACHE_TYPE`, go under `environment:` as well.
 4. Start it and pull a model:
 
    ```sh
@@ -706,6 +716,23 @@ OpenCode must refuse each one, with a message that starts with
   or none, so the rules were not tested. Run `verify` again.
 - *The call failed for another reason*: for the skill, OpenCode no longer
   finds it in `.opencode/skills`, so the rule was not tested.
+
+**`Ollama refuses a cloud model for opencode` fails in `verify`**
+Ollama passed a request for a model whose name ends in `:cloud` on to
+ollama.com. Turn off its cloud as described under
+[Requirements](#requirements):
+- *The Ollama app on Windows*: add `OLLAMA_NO_CLOUD` with the value `1` to
+  the environment variables of your account, then quit Ollama in the tray and
+  start it again.
+- *The Ollama app on macOS*: run `launchctl setenv OLLAMA_NO_CLOUD 1`, then
+  quit Ollama and start it again.
+- *Ollama as a service on Linux*: run `sudo systemctl edit ollama`, add
+  `Environment="OLLAMA_NO_CLOUD=1"` under `[Service]`, then run
+  `sudo systemctl restart ollama`.
+- *Ollama in a container*: see [Ollama in a container](#ollama-in-a-container).
+
+When it still fails, update Ollama: an older version does not know this
+setting.
 
 **`the opencode container has no capabilities, ...` fails in `verify`**
 The detail names what the container still has. The `opencode` service in
