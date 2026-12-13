@@ -60,6 +60,23 @@ services:
         OPENCODE_VERSION: ${OPENCODE_VERSION}
         NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
     user: ${CONTAINER_USER}
+    # The agent runs its commands in this container. None of them needs a capability, a setuid
+    # program or a write outside the mounts and the folders below, so the container gets none of
+    # these. The process limit stops a command that starts processes without end. verify checks
+    # each one.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    # Writable folders in memory, empty at each start. Bun unpacks native modules into /tmp and
+    # loads them from there, so /tmp may hold programs. OpenCode keeps caches in the home folder,
+    # in ~/.bun and ~/.cache, and its state in ~/.config/opencode. That folder needs its own
+    # tmpfs: Docker makes the folders for the files mounted below as root, so the user could not
+    # write in it.
+    tmpfs:
+      - /tmp:exec
+      - /home/opencode
+      - /home/opencode/.config/opencode
+    pids_limit: 1024
     # On Linux and macOS, PROJECTS_DIR has the same path inside the container as
     # on the host, so the project paths Zed sends over ACP also exist in here.
     # On Windows the folder is mounted at /projects.

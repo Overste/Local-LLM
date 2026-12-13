@@ -171,6 +171,46 @@ export function refusedCallResult(name: string, outcome: string | null): CheckRe
     return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
+// What the opencode container may still do that compose.yaml takes away. The output holds
+// /proc/self/status, /proc/self/mounts and the process limit (pids.max) from inside the container,
+// split by lines of "---". An empty list means the container is locked down.
+export function lockdownProblems(output: string): string[] {
+    const [status = "", mounts = "", pidsMax = ""] = output.split("\n---\n");
+    const problems: string[] = [];
+
+    // The bounding set limits each capability a process can ever hold. 0 means none.
+    const boundingSet = /^CapBnd:\s+([0-9a-f]+)$/m.exec(status);
+    if (boundingSet === null) {
+        problems.push("found no CapBnd line in /proc/self/status");
+    } else if (!/^0+$/.test(boundingSet[1] ?? "")) {
+        problems.push(`capabilities are left: CapBnd ${boundingSet[1]}`);
+    }
+
+    if (!/^NoNewPrivs:\s+1$/m.test(status)) {
+        problems.push("a setuid program can gain rights: no-new-privileges is off");
+    }
+
+    // Each line of /proc/self/mounts: device, mount point, type, options.
+    let rootOptions: string[] | null = null;
+    for (const line of mounts.split("\n")) {
+        const fields = line.split(" ");
+        if (fields[1] === "/") {
+            rootOptions = (fields[3] ?? "").split(",");
+        }
+    }
+    if (rootOptions === null) {
+        problems.push("found no root file system in /proc/self/mounts");
+    } else if (!rootOptions.includes("ro")) {
+        problems.push("the root file system is writable");
+    }
+
+    const processLimit = pidsMax.trim();
+    if (!/^[0-9]+$/.test(processLimit)) {
+        problems.push(`there is no process limit: pids.max is "${processLimit}"`);
+    }
+    return problems;
+}
+
 // curl exit codes for a refused attempt: 6 could not resolve the host, 7 could not connect,
 // 28 timed out. Any other status, such as a failure of docker compose itself, tested nothing.
 const CURL_BLOCKED_STATUSES = [6, 7, 28];

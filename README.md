@@ -19,6 +19,8 @@ chained, substituted or redirected command and the writes to protected files,
 that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
 belong to you, that git in the container reads a project's repository, that
+the OpenCode container has no capabilities, cannot gain rights, has a
+read-only root and a process limit, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
 those come from the tool's code and config.
@@ -650,6 +652,12 @@ OpenCode must refuse each one, with a message that starts with
 - *The call failed for another reason*: for the skill, OpenCode no longer
   finds it in `.opencode/skills`, so the rule was not tested.
 
+**`the opencode container has no capabilities, ...` fails in `verify`**
+The detail names what the container still has. The `opencode` service in
+`compose.yaml` takes it away, but the container runtime did not apply it. With
+rootless Docker, the process limit works only on cgroup v2 with systemd: see
+Docker's documentation on rootless mode.
+
 **The first start takes minutes and the editor shows nothing**
 The first start builds the images. Run `local-llm setup` first.
 
@@ -688,6 +696,11 @@ deep. The editor is trusted, so the line went to the agent unchanged.
 - The OpenCode container can read and write everything in the projects
   folder, and nothing else on your computer. The tool refuses a projects
   folder that holds your home folder, `~/.ssh` and the like, or its own files.
+- The agent's commands run as you, without any Linux capability, and a
+  setuid program such as `su` cannot give them more rights. Outside the
+  projects folder they can only write to folders in memory, such as `/tmp`
+  and the home folder, which are empty at each start. A limit of 1024
+  processes stops a command that starts processes without end.
 - The container has no route to the internet. It is on an internal network
   and reaches the model only through the proxy, an nginx container that passes
   on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.

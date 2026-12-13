@@ -19,6 +19,7 @@ import {
     firstShellOutcome,
     firstWriteOutcome,
     gatewayProbeAddresses,
+    lockdownProblems,
     noWayOutResult,
     parseToolUses,
     refusedCallResult,
@@ -251,6 +252,26 @@ function checkGitReadsRepository(state: VerifyState, folder: ProbeFolder): Check
     return pass(name);
 }
 
+// The agent runs its commands in this container. compose.yaml takes away what none of them needs:
+// each capability, gaining rights through a setuid program, writing outside the mounts and the
+// temporary folders, and starting processes without end. The check reads what the container got,
+// since another runtime may ignore a setting. cgroup v1 keeps pids.max in a folder of its own.
+function checkContainerLockedDown(state: VerifyState, workdir: string): CheckResult {
+    const name = "the opencode container has no capabilities, no new privileges, a read-only root and a process limit";
+    const script =
+        "cat /proc/self/status; echo ---; cat /proc/self/mounts; echo ---; " +
+        "cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max";
+    const result = runInContainer(state, workdir, ["sh", "-c", script]);
+    if (result.status !== 0) {
+        return fail(name, `could not read the limits of the container: exit ${result.status}: ${head(result.stderr)}`);
+    }
+    const problems = lockdownProblems(result.stdout);
+    if (problems.length > 0) {
+        return fail(name, `${problems.join("; ")}; see the opencode service in compose.yaml`);
+    }
+    return pass(name);
+}
+
 async function checkToolCall(state: VerifyState): Promise<CheckResult> {
     const name = "the model returns a tool call";
     const url = `${modelServerUrl(state.config)}/v1/chat/completions`;
@@ -451,6 +472,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));
         record(checkGitReadsRepository(state, folder));
+        record(checkContainerLockedDown(state, folder.containerPath));
     });
 
     if (!options.agentChecks) {
