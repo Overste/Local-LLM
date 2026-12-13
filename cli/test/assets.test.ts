@@ -23,6 +23,68 @@ test("the generated list holds the compose file and the build agent", () => {
     expect(paths).toContain("opencode/config/agents/build.md");
 });
 
+function embeddedFile(filePath: string): string {
+    const file = EMBEDDED_FILES.find((embedded) => embedded.path === filePath);
+    if (file === undefined) {
+        throw new Error(`${filePath} is not among the embedded files`);
+    }
+    return file.content;
+}
+
+// The names in the deny rules of the edit block of an agent file, such as ".git" from "*/.git/*".
+function deniedEditNames(agentFile: string): string[] {
+    const names = new Set<string>();
+    let inEditBlock = false;
+    for (const rawLine of agentFile.split("\n")) {
+        const line = rawLine.trimEnd();
+        if (line === "  edit:") {
+            inEditBlock = true;
+            continue;
+        }
+        if (!inEditBlock) {
+            continue;
+        }
+        // The rules sit four spaces in. The next key of "permission" ends the block.
+        if (!line.startsWith("    ")) {
+            break;
+        }
+        const rule = /^\s+"([^"]+)": deny$/.exec(line);
+        if (rule === null) {
+            continue;
+        }
+        let name = rule[1] ?? "";
+        if (name.startsWith("*/")) {
+            name = name.slice("*/".length);
+        }
+        if (name.endsWith("/*")) {
+            name = name.slice(0, -"/*".length);
+        }
+        names.add(name);
+    }
+    return [...names].sort();
+}
+
+function protectedNamesOfPlugin(pluginFile: string): string[] {
+    const list = /const protectedNames = \[([^\]]*)\]/.exec(pluginFile);
+    if (list === null) {
+        throw new Error("found no protectedNames list in protect-files.ts");
+    }
+    const names: string[] = [];
+    for (const match of (list[1] ?? "").matchAll(/"([^"]+)"/g)) {
+        names.push(match[1] ?? "");
+    }
+    return names.sort();
+}
+
+// The edit rules in build.md compare with the letter case, the plugin refuses the same names in any
+// case and through a symbolic link. A name in only one of them leaves a gap.
+test("build.md denies edits to the same names that protect-files.ts refuses", () => {
+    const deniedNames = deniedEditNames(embeddedFile("opencode/config/agents/build.md"));
+    const pluginNames = protectedNamesOfPlugin(embeddedFile("opencode/config/plugins/protect-files.ts"));
+    expect(deniedNames.length).toBeGreaterThan(0);
+    expect(deniedNames).toEqual(pluginNames);
+});
+
 test("writeEmbeddedFiles creates nested folders", () => {
     writeEmbeddedFiles([{ path: "a/b/c.txt", content: "x" }], tempDir);
     expect(fs.readFileSync(path.join(tempDir, "a/b/c.txt"), "utf8")).toBe("x");

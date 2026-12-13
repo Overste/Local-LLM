@@ -11,7 +11,7 @@
 // the path see it, so this plugin also checks the path that a write reaches after each link.
 //
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
-// refuse. Keep protectedNames the same as the files denied there.
+// refuse. Keep protectedNames the same as the files denied there: cli/test/assets.test.ts checks it.
 
 import { Plugin } from "@opencode/plugin";
 import { lstatSync, realpathSync } from "node:fs";

@@ -12,7 +12,7 @@ permission:
   # (.envrc) with the files denied below. The last matching rule wins, and "*"
   # also matches "/". These rules compare with the letter case; the plugin
   # opencode/config/plugins/protect-files.ts refuses the same files in any
-  # case. Keep both lists the same.
+  # case. Keep both lists the same: cli/test/assets.test.ts checks it.
   edit:
     "*": allow
     ".git/*": deny
