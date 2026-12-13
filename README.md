@@ -18,7 +18,8 @@ blocks `/api/pull`, that `build` refuses a
 chained, substituted or redirected command, the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
-belong to you, that git in the container reads a project's repository, that
+belong to you, that git in the container reads a project's repository and
+starts no program named in `~/.gitconfig`, that
 the OpenCode container has no capabilities, cannot gain rights, has a
 read-only root and a process limit, that
 OpenCode's config points at the proxy, and that the model
@@ -711,6 +712,11 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   projects folder they can only write to folders in memory, such as `/tmp`
   and the home folder, which are empty at each start. A limit of 1024
   processes stops a command that starts processes without end.
+- git in the container reads only the system config of the image, not
+  `~/.gitconfig` or `~/.config/git/config`. `build` runs `git status` and
+  `git diff` without asking, and a `~/.gitconfig` written by a command you
+  approved could otherwise name a program in `core.fsmonitor` or
+  `diff.external` that those commands start.
 - The container has no route to the internet. It is on an internal network
   and reaches the model only through the proxy, an nginx container that passes
   on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.

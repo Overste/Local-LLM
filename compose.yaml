@@ -94,6 +94,11 @@ services:
       # CLI sets WINDOWS_PROJECTS_DIR to PROJECTS_DIR, so the bridge changes no path.
       PROJECTS_DIR: ${PROJECTS_DIR}
       WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR}
+      # git reads no config of the user, in ~/.gitconfig or ~/.config/git. Such a file, written
+      # by a command you approved, could name a program in core.fsmonitor or diff.external, and
+      # the git status and git diff that build runs without asking would start it. The system
+      # config of the image, with safe.directory, still applies.
+      GIT_CONFIG_GLOBAL: /dev/null
     volumes:
       - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}" }
       - { type: bind, source: "${RUN_DIR}/opencode.json", target: /home/opencode/.config/opencode/opencode.json, read_only: true }

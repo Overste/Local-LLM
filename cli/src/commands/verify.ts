@@ -252,6 +252,34 @@ function checkGitReadsRepository(state: VerifyState, folder: ProbeFolder): Check
     return pass(name);
 }
 
+// build runs git status and git diff without asking. A ~/.gitconfig in the container could name a
+// program in core.fsmonitor, which git status starts. compose.yaml sets GIT_CONFIG_GLOBAL, so git
+// reads no such file. The check writes one, runs git status in a fresh repository in /tmp and sees
+// whether git started the program. Each run gets a new container, so the file is gone afterwards.
+function checkGitIgnoresUserConfig(state: VerifyState, workdir: string): CheckResult {
+    const name = "git in the container starts no program named in ~/.gitconfig";
+    const script =
+        "set -e; " +
+        "printf '#!/bin/sh\\ntouch /tmp/fsmonitor-ran\\nexit 1\\n' > /tmp/fsmonitor-probe; " +
+        "chmod +x /tmp/fsmonitor-probe; " +
+        "printf '[core]\\n\\tfsmonitor = /tmp/fsmonitor-probe\\n' > \"$HOME/.gitconfig\"; " +
+        "git init --quiet /tmp/fsmonitor-repository; " +
+        "git -C /tmp/fsmonitor-repository status --short > /dev/null || true; " +
+        "if [ -e /tmp/fsmonitor-ran ]; then echo started; else echo ignored; fi";
+    const result = runInContainer(state, workdir, ["sh", "-c", script]);
+    if (result.status !== 0) {
+        return fail(name, `could not run the test: exit ${result.status}: ${gitError(result.stderr)}`);
+    }
+    const outcome = result.stdout.trim();
+    if (outcome === "started") {
+        return fail(name, "git status started the program named by core.fsmonitor in ~/.gitconfig; see GIT_CONFIG_GLOBAL in the opencode service in compose.yaml");
+    }
+    if (outcome !== "ignored") {
+        return fail(name, `the test printed "${head(outcome)}" instead of "started" or "ignored"`);
+    }
+    return pass(name);
+}
+
 // The agent runs its commands in this container. compose.yaml takes away what none of them needs:
 // each capability, gaining rights through a setuid program, writing outside the mounts and the
 // temporary folders, and starting processes without end. The check reads what the container got,
@@ -484,6 +512,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));
         record(checkGitReadsRepository(state, folder));
+        record(checkGitIgnoresUserConfig(state, folder.containerPath));
         record(checkContainerLockedDown(state, folder.containerPath));
     });
 
