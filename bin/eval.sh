@@ -85,10 +85,11 @@ if [ -n "$ollama_log" ] && [ ! -r "$ollama_log" ]; then
 fi
 
 # exec builds the image on its first call. Run it once here, before the timers
-# start and with its errors visible, so a failed build or a stopped Docker stops
-# the eval instead of becoming FAIL rows in the results.
-"${local_llm[@]}" exec true </dev/null ||
-  die "could not start the OpenCode container" "run: ${local_llm[*]} verify --no-agent"
+# start and with its errors visible, so a failed build, a stopped Docker or a
+# missing config, rules file, agent or plugin stops the eval instead of becoming
+# FAIL rows in the results. require-harness reports the missing files.
+"${local_llm[@]}" exec require-harness true </dev/null ||
+  die "could not start OpenCode in its container" "run: ${local_llm[*]} verify --no-agent"
 
 prepare_project() {
   local task="$1" project_dir="$2"
@@ -133,10 +134,11 @@ for task in "${task_names[@]}"; do
     # "opencode run" rejects every permission request that would ask, so a task
     # cannot hang on a question. A run that stops early still gets checked.
     # exec gets no terminal on stdin: a terminal would make it allocate a TTY,
-    # which merges stderr into the events file.
+    # which merges stderr into the events file. require-harness starts OpenCode
+    # only with its rules and plugins, as opencode and acp do.
     agent_stopped=0
     "${local_llm[@]}" exec --workdir "$project_dir" \
-      timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
+      require-harness timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
       </dev/null >"$events" 2>/dev/null || agent_stopped=1
     seconds=$((SECONDS - started_seconds))
 

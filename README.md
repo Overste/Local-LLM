@@ -509,7 +509,8 @@ computer into the container. When Docker cannot see one of them, it mounts an
 empty folder instead, without an error, and OpenCode would run without the
 rules of `build` and without the plugins. So `opencode` and `acp` start
 OpenCode through `require-harness`, which refuses when one of them is
-missing. `exec` runs any command and does not check.
+missing. `exec` runs any command and does not check; `bin/eval.sh` puts
+`require-harness` before `opencode run` itself.
 
 The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
