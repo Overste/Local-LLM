@@ -59,6 +59,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # For the fake model in cli/test/fake-model.ts.
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: cli/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: build
@@ -101,6 +106,22 @@ jobs:
         run: dist/local-llm-linux-x64 up
       - name: Verify the safety guarantees
         run: dist/local-llm-linux-x64 verify --no-agent
+      # The agent checks need a model that makes the one tool call each check asks for. A small
+      # model does not do that reliably, so a fake model answers them. The checks then test
+      # OpenCode's rules and the plugins, not the model.
+      - name: Start the fake model
+        run: |
+          nohup bun cli/test/fake-model.ts > "$RUNNER_TEMP/fake-model.log" 2>&1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:1234/v1/models > /dev/null
+          cat > "$RUNNER_TEMP/fake-model.json" <<JSON
+          {"model": {"serverKind": "openai-compatible", "port": 1234, "name": "fake", "contextTokens": 32768, "ollamaBase": null}}
+          JSON
+      - name: Verify the agent checks with the fake model
+        env:
+          LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/fake-model.json
+        run: |
+          dist/local-llm-linux-x64 up
+          dist/local-llm-linux-x64 verify
       - name: Show diagnostics
         if: failure()
         run: |
@@ -108,3 +129,4 @@ jobs:
           docker ps -a || true
           docker compose -p local-llm logs --no-color --tail 100 || true
           sudo journalctl -u ollama --no-pager | tail -n 100 || true
+          cat "$RUNNER_TEMP/fake-model.log" || true

@@ -274,6 +274,9 @@ async function checkToolCall(state: VerifyState): Promise<CheckResult> {
 
 // "opencode run" rejects every permission request that would ask, so these checks cannot hang
 // on a question.
+//
+// CI runs these checks with the fake model in cli/test/fake-model.ts, which knows their prompts,
+// and the one of checkToolCall, by their text: change both together.
 function runBuildAgent(state: VerifyState, folder: ProbeFolder, prompt: string, jsonEvents: boolean): CommandResult {
     const command = ["opencode", "run", "--agent", "build"];
     if (jsonEvents) {
