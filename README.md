@@ -501,6 +501,30 @@ LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json EVAL_REPEAT=3 bin/eval.sh
 local-llm up   # back to your own settings
 ```
 
+`eval/llama-server.json` compares a model that runs on llama.cpp's
+`llama-server` instead of Ollama, such as a large MoE model with its experts in
+system RAM. It points the harness at an OpenAI-compatible server on port 1234,
+with the model name `gpt-oss-120b` and a context of 32768 tokens. For another
+model, change `name` and `contextTokens` in the file.
+
+First unload the Ollama model, so that `llama-server` gets the VRAM:
+`ollama stop agent`. Then start `llama-server` in a second terminal, with the
+same name, context and port as the file, on `127.0.0.1`:
+
+```sh
+llama-server -m <model>.gguf --alias gpt-oss-120b --jinja -c 32768 --host 127.0.0.1 --port 1234
+```
+
+`--jinja` makes it use the model's chat template, which tool calls need.
+Flags such as `--n-cpu-moe`, which keeps the experts of a MoE model in system
+RAM, go on the same line. Then run the eval with the override:
+
+```sh
+LOCAL_LLM_CONFIG_OVERRIDE=eval/llama-server.json local-llm up
+LOCAL_LLM_CONFIG_OVERRIDE=eval/llama-server.json EVAL_REPEAT=3 bin/eval.sh
+local-llm up   # back to your own settings
+```
+
 The `seconds` column includes a short container start for each run, so it is
 not exactly comparable with rows from the old scripts.
 

@@ -1,0 +1,1 @@
+{"model": {"serverKind": "openai-compatible", "port": 1234, "name": "gpt-oss-120b", "contextTokens": 32768, "ollamaBase": null}}
