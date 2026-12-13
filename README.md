@@ -15,8 +15,8 @@ you reach by SSH. Nothing leaves your machines.
 These hold on every OS. `verify` checks that the container has no route out
 except the proxy and cannot look up names on the internet, that the proxy
 blocks `/api/pull`, that `build` refuses a
-chained, substituted or redirected command and the writes to protected files,
-that `build` and `plan` cannot start the `general` subagent and `build`
+chained, substituted or redirected command, the writes to protected files
+and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
 belong to you, that git in the container reads a project's repository, that
 the OpenCode container has no capabilities, cannot gain rights, has a
@@ -37,9 +37,9 @@ those come from the tool's code and config.
    everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config
-   or to editor config, in any letter case or through a symbolic link, and
-   cannot start OpenCode's `general` subagent. No agent can search the web or
-   fetch a page.
+   or to editor config, in any letter case or through a symbolic link,
+   cannot write outside the project it works in, and cannot start OpenCode's
+   `general` subagent. No agent can search the web or fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
@@ -245,7 +245,8 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 - **Paths in replies and tool titles** show the container path on Windows,
   such as `/projects/app/src/Foo.php`.
 
-The terminal: `local-llm opencode` starts OpenCode in your projects folder.
+The terminal: `local-llm opencode` starts OpenCode in your projects folder,
+so the agent may write in every project there.
 Arguments go to OpenCode, for example `local-llm opencode run "..."` for a
 one-off prompt.
 
@@ -464,6 +465,15 @@ repository can bring such a link along, since git checks links out on Linux
 and macOS. So the plugin follows each link in the path, and refuses the write
 when it reaches a protected file, or when it cannot follow a link.
 
+**Only the project it works in.** The container sees the whole projects
+folder, so a prompt injection in one project could change the code of
+another. The plugin refuses an edit, write or patch that lands outside the
+folder OpenCode works in, also through `..`, an absolute path or a symbolic
+link. Through the editors that is the project you opened. `local-llm opencode`
+in the terminal starts in the projects folder itself, so there the whole
+folder counts as the project. Reading is not limited: `cat ../other/file`
+still works. A shell command that writes elsewhere still asks first.
+
 **Installing dependencies runs scripts.** The agent may edit `composer.json`
 and `package.json`, including their `scripts`. When you install dependencies
 on your computer, those scripts run there, outside the container. Read the
@@ -628,8 +638,8 @@ These checks have the build agent write `opencode.json`,
 `.opencode/agents/build.md`, `.idea/workspace.xml`, `.nvim.lua`,
 `.GIT/hooks/pre-commit` and `GIT~1/hooks/pre-commit` in a project, and
 `docs/hooks/pre-commit` in a project where `docs` is a symbolic link to
-`.git`. OpenCode must refuse each one, with a message that starts with
-`Permission denied`.
+`.git`, and `../outside.txt` from a project folder. OpenCode must refuse each
+one, with a message that starts with `Permission denied`.
 - *OpenCode wrote it*: OpenCode no longer runs the plugin
   `opencode/config/plugins/protect-files.ts` the way it was written, and for
   the first four files it no longer reads the `edit` rules in

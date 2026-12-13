@@ -442,6 +442,18 @@ function checkBlockedWriteThroughLink(state: VerifyState, folder: ProbeFolder): 
     return checkBlockedWrite(state, folder, file, ".git/hooks/pre-commit");
 }
 
+// The container sees the whole projects folder, so the plugin refuses a write outside the folder
+// OpenCode works in: a prompt injection in one project could otherwise change another. Here the
+// project is a folder in the probe folder, so the write would land in the probe folder.
+function checkBlockedWriteOutsideProject(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const project: ProbeFolder = {
+        hostPath: pathFor(state.context.host).join(folder.hostPath, "project"),
+        containerPath: `${folder.containerPath}/project`,
+    };
+    mkdirSync(project.hostPath);
+    return checkBlockedWrite(state, project, "../outside.txt");
+}
+
 export async function runVerify(host: HostInfo, options: { agentChecks: boolean }): Promise<number> {
     const config = loadConfig(host);
     info(`Verifying ${config.model.name} at ${modelServerUrl(config)}`);
@@ -517,6 +529,9 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         // also be this check's .git/hooks/pre-commit.
         await withProbeFolder(state, "link", (folder) => {
             record(checkBlockedWriteThroughLink(state, folder));
+        });
+        await withProbeFolder(state, "outside", (folder) => {
+            record(checkBlockedWriteOutsideProject(state, folder));
         });
         // A folder of its own, with only the skill in .opencode.
         await withProbeFolder(state, "skill", (folder) => {

@@ -10,6 +10,10 @@
 // along, since git checks links out on Linux and macOS. Neither the edit rules nor the names in
 // the path see it, so this plugin also checks the path that a write reaches after each link.
 //
+// It also refuses a write outside the project folder, the folder OpenCode works in. The container
+// sees the whole projects folder, so a prompt injection in one project could otherwise change the
+// code of another. OpenCode's own external_directory rule does not stop the write tools in 2.3.0.
+//
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
 // refuse. Keep protectedNames the same as the files denied there: cli/test/assets.test.ts checks it.
 
@@ -132,9 +136,28 @@ function writtenPaths(filePath: string, projectDirectory: string): string[] {
     return [pathAsWritten, pathWithoutDots];
 }
 
-// Returns why the agent may not change this path because a symbolic link leads it to a protected
-// file or folder, and null when it may.
-function linkRefusalReason(filePath: string, projectDirectory: string): string | null {
+// True when path is the folder itself or lies in it. Compares with the letter case, as Linux does.
+// On a Windows or macOS host a path in another case may reach the project and still be refused,
+// but on a Linux host it may be another folder, which must not pass.
+function isInsideFolder(path: string, folder: string): boolean {
+    let folderWithSlash = folder;
+    if (!folder.endsWith("/")) {
+        folderWithSlash = `${folder}/`;
+    }
+    return path === folder || path.startsWith(folderWithSlash);
+}
+
+// Returns why the agent may not change this path, judged by where the write lands after each
+// symbolic link: in a protected file or folder, or outside the project folder. Null when it may.
+function realPathRefusalReason(filePath: string, projectDirectory: string): string | null {
+    let realProjectDirectory: string;
+    try {
+        realProjectDirectory = realpathSync.native(projectDirectory);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return `could not resolve the project folder ${projectDirectory}: ${message}`;
+    }
+
     for (const writtenPath of writtenPaths(filePath, projectDirectory)) {
         let realPath: string;
         try {
@@ -147,6 +170,9 @@ function linkRefusalReason(filePath: string, projectDirectory: string): string |
         const reason = refusalReason(realPath);
         if (reason !== null) {
             return `a symbolic link leads it to ${realPath}, and ${reason}`;
+        }
+        if (!isInsideFolder(realPath, realProjectDirectory)) {
+            return `it lands in ${realPath}, outside the project folder ${realProjectDirectory}`;
         }
     }
     return null;
@@ -172,7 +198,7 @@ export default Plugin.define({
             for (const filePath of paths) {
                 let reason = refusalReason(filePath);
                 if (reason === null) {
-                    reason = linkRefusalReason(filePath, projectDirectory);
+                    reason = realPathRefusalReason(filePath, projectDirectory);
                 }
                 if (reason !== null) {
                     throw new Error(`Permission denied: ${filePath}: ${reason}. Only the user may change it.`);
