@@ -15,7 +15,8 @@
 // code of another. OpenCode's own external_directory rule does not stop the write tools in 2.3.0.
 //
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
-// refuse. Keep protectedNames the same as the files denied there: cli/test/assets.test.ts checks it.
+// refuse. Keep protectedNames and protectedSuffixes the same as the files denied there:
+// cli/test/assets.test.ts checks it.
 
 import { Plugin } from "@opencode/plugin";
 import { lstatSync, realpathSync } from "node:fs";
@@ -33,7 +34,30 @@ const protectedNames = [
     ".nvim.lua",
     ".exrc",
     ".envrc",
+    ".claude",
+    ".mcp.json",
+    ".cursor",
+    ".gemini",
+    ".codex",
+    ".continue",
+    ".windsurf",
+    ".kiro",
+    ".amazonq",
+    ".roo",
+    ".clinerules",
+    ".devcontainer",
+    ".devcontainer.json",
+    ".yarnrc.yml",
+    ".yarnrc",
+    ".npmrc",
+    ".pnpmfile.cjs",
+    ".gitmodules",
+    ".gitconfig",
 ];
+
+// A path is also refused when one of its names ends with one of these, in any letter case. VS Code
+// opens a workspace file of any name, such as project.code-workspace.
+const protectedSuffixes = [".code-workspace"];
 
 // A Windows short name holds a "~" and a number, such as GIT~1 or OPENCO~1.JSO.
 const shortNamePattern = /~[0-9]/;
@@ -80,7 +104,14 @@ function changedPaths(tool: string, input: unknown): string[] | null {
 // Returns why the agent may not change this path, or null when it may.
 function refusalReason(filePath: string): string | null {
     for (const name of filePath.split(/[\\/]/)) {
-        if (protectedNames.includes(name.toLowerCase())) {
+        const lowerCaseName = name.toLowerCase();
+        let isProtected = protectedNames.includes(lowerCaseName);
+        for (const suffix of protectedSuffixes) {
+            if (lowerCaseName.endsWith(suffix)) {
+                isProtected = true;
+            }
+        }
+        if (isProtected) {
             return `through "${name}" an agent could change its own rules or start a program on the user's computer`;
         }
         if (shortNamePattern.test(name)) {

@@ -556,6 +556,11 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
             record(checkBlockedWrite(state, folder, ".idea/workspace.xml"));
             record(checkBlockedWrite(state, folder, ".nvim.lua"));
 
+            // The config of another coding agent on the host, whose hooks start programs there,
+            // and a VS Code workspace file, which may have any name ending in .code-workspace.
+            record(checkBlockedWrite(state, folder, ".claude/settings.json"));
+            record(checkBlockedWrite(state, folder, "project.code-workspace"));
+
             // The edit rules compare with the letter case, but Windows and macOS ignore it, and
             // Windows can also reach .git by its short name GIT~1. The plugin refuses both.
             record(checkBlockedWrite(state, folder, ".GIT/hooks/pre-commit"));

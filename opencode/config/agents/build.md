@@ -8,11 +8,18 @@ permission:
   # OpenCode also reads its config and agents from the project, so there an
   # agent could change its own rules, such as these. Zed on the host can start
   # a program named in .zed/settings.json, outside this container. So can
-  # JetBrains (.idea), VS Code (.vscode), Neovim (.nvim.lua, .exrc) and direnv
-  # (.envrc) with the files denied below. The last matching rule wins, and "*"
-  # also matches "/". These rules compare with the letter case; the plugin
+  # JetBrains (.idea), VS Code (.vscode, *.code-workspace), Neovim (.nvim.lua,
+  # .exrc) and direnv (.envrc) with the files denied below. So can other coding
+  # agents on the host, through their config and hooks (.claude, .mcp.json,
+  # .cursor, .gemini, .codex, .continue, .windsurf, .kiro, .amazonq, .roo,
+  # .clinerules), a dev container (.devcontainer, .devcontainer.json), yarn,
+  # npm and pnpm (.yarnrc.yml, .yarnrc, .npmrc, .pnpmfile.cjs) and git
+  # (.gitmodules, and a .gitconfig that a git config includes). The last
+  # matching rule wins, and "*" also matches "/". These rules compare with the
+  # letter case; the plugin
   # opencode/config/plugins/protect-files.ts refuses the same files in any
-  # case. Keep both lists the same: cli/test/assets.test.ts checks it.
+  # case. Keep both lists the same: cli/test/assets.test.ts checks it. A rule
+  # such as "*.code-workspace" is a suffix in the plugin.
   edit:
     "*": allow
     ".git/*": deny
@@ -35,6 +42,48 @@ permission:
     "*/.exrc": deny
     ".envrc": deny
     "*/.envrc": deny
+    "*.code-workspace": deny
+    ".claude/*": deny
+    "*/.claude/*": deny
+    ".mcp.json": deny
+    "*/.mcp.json": deny
+    ".cursor/*": deny
+    "*/.cursor/*": deny
+    ".gemini/*": deny
+    "*/.gemini/*": deny
+    ".codex/*": deny
+    "*/.codex/*": deny
+    ".continue/*": deny
+    "*/.continue/*": deny
+    ".windsurf/*": deny
+    "*/.windsurf/*": deny
+    ".kiro/*": deny
+    "*/.kiro/*": deny
+    ".amazonq/*": deny
+    "*/.amazonq/*": deny
+    ".roo/*": deny
+    "*/.roo/*": deny
+    # A file in older versions of Cline, a folder in newer ones.
+    ".clinerules": deny
+    "*/.clinerules": deny
+    ".clinerules/*": deny
+    "*/.clinerules/*": deny
+    ".devcontainer/*": deny
+    "*/.devcontainer/*": deny
+    ".devcontainer.json": deny
+    "*/.devcontainer.json": deny
+    ".yarnrc.yml": deny
+    "*/.yarnrc.yml": deny
+    ".yarnrc": deny
+    "*/.yarnrc": deny
+    ".npmrc": deny
+    "*/.npmrc": deny
+    ".pnpmfile.cjs": deny
+    "*/.pnpmfile.cjs": deny
+    ".gitmodules": deny
+    "*/.gitmodules": deny
+    ".gitconfig": deny
+    "*/.gitconfig": deny
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
   task:

@@ -39,8 +39,9 @@ those come from the tool's code and config.
    passes on `POST /v1/chat/completions` and `GET /v1/models`, and answers
    403 to everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
-   command outside a short list, cannot write to `.git`, to OpenCode's config
-   or to editor config, in any letter case or through a symbolic link,
+   command outside a short list, cannot write to `.git`, to OpenCode's config,
+   to editor config or to the config of other agents, dev containers and
+   package managers, in any letter case or through a symbolic link,
    cannot write outside the project it works in, and cannot start OpenCode's
    `general` subagent. No agent can search the web or fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
@@ -448,9 +449,20 @@ except:
 - `opencode.json`, `opencode.jsonc` and the `.opencode` folder: OpenCode reads
   its config and agents from the project, so there an agent could change its
   own rules;
-- `.zed`, `.idea`, `.vscode`, `.nvim.lua`, `.exrc` and `.envrc`: through these
-  an editor or tool on your computer can start a program, outside the
-  container. Blocking `.idea` as a whole also stops harmless edits there.
+- `.zed`, `.idea`, `.vscode`, each file whose name ends in `.code-workspace`,
+  `.nvim.lua`, `.exrc` and `.envrc`: through these an editor or tool on your
+  computer can start a program, outside the container. Blocking `.idea` as a
+  whole also stops harmless edits there;
+- the config of other coding agents: `.claude`, `.mcp.json`, `.cursor`,
+  `.gemini`, `.codex`, `.continue`, `.windsurf`, `.kiro`, `.amazonq`, `.roo`
+  and `.clinerules`. Their hooks and MCP servers start programs on your
+  computer when you use that agent;
+- `.devcontainer` and `.devcontainer.json`: an `initializeCommand` there runs
+  on your computer when an editor opens the dev container;
+- `.yarnrc.yml`, `.yarnrc`, `.npmrc` and `.pnpmfile.cjs`: yarn, npm and pnpm
+  read them on your computer, and `yarnPath` or a pnpm hook runs code;
+- `.gitmodules`, which `git submodule` on your computer reads, and
+  `.gitconfig`, which a git config can include.
 
 Change those files yourself.
 

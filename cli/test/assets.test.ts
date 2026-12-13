@@ -64,14 +64,23 @@ function deniedEditNames(agentFile: string): string[] {
     return [...names].sort();
 }
 
-function protectedNamesOfPlugin(pluginFile: string): string[] {
-    const list = /const protectedNames = \[([^\]]*)\]/.exec(pluginFile);
+function stringsOfPluginList(pluginFile: string, listName: string): string[] {
+    const list = new RegExp(`const ${listName} = \\[([^\\]]*)\\]`).exec(pluginFile);
     if (list === null) {
-        throw new Error("found no protectedNames list in protect-files.ts");
+        throw new Error(`found no ${listName} list in protect-files.ts`);
     }
-    const names: string[] = [];
+    const strings: string[] = [];
     for (const match of (list[1] ?? "").matchAll(/"([^"]+)"/g)) {
-        names.push(match[1] ?? "");
+        strings.push(match[1] ?? "");
+    }
+    return strings;
+}
+
+// The names the plugin refuses, with each suffix written as the edit rule writes it: "*.code-workspace".
+function protectedNamesOfPlugin(pluginFile: string): string[] {
+    const names = stringsOfPluginList(pluginFile, "protectedNames");
+    for (const suffix of stringsOfPluginList(pluginFile, "protectedSuffixes")) {
+        names.push(`*${suffix}`);
     }
     return names.sort();
 }
