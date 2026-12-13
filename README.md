@@ -745,11 +745,13 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   `.pre-commit-config.yaml` and similar files run files of the project on your
   computer, outside the container. Review a foreign repository before you open
   it with the agent.
-- **Updates.** Docker keeps the first build of each image. The tunnel's SSH
-  client gets security fixes only from a release that raises
-  `ALPINE_IMAGE_TAG`, and the OpenCode image's packages, such as git and PHP,
-  only from one that raises `NODE_IMAGE_TAG`. `NODE_IMAGE_TAG` stays a
-  `-trixie` tag, for PHP 8.4. Update the executable to get them.
+- **Updates.** Each base image is pinned by its digest, so every user builds
+  on the same image, whatever its tag points at later. Docker keeps the first
+  build of each image. The tunnel's SSH client gets security fixes only from a
+  release that changes `ALPINE_IMAGE_TAG`, and the OpenCode image's packages,
+  such as git and PHP, only from one that changes `NODE_IMAGE_TAG`.
+  `NODE_IMAGE_TAG` stays a `-trixie` tag, for PHP 8.4. Update the executable
+  to get them.
 
 ## Moving from the old scripts
 
