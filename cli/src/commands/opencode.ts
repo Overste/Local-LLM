@@ -131,11 +131,16 @@ export function containerRunArgs(options: ContainerRunOptions): string[] {
     return args;
 }
 
+// Starts the command in the container only when OpenCode's config, rules, agents and plugins are
+// there. Docker mounts an empty folder in place of a source it cannot see, and OpenCode would then
+// run without the rules. See opencode/require-harness.
+const REQUIRE_HARNESS = "require-harness";
+
 // OpenCode runs behind the bridge on every OS. It removes the editor's file and terminal
 // capabilities, through which the agent could act on the host, and on Windows it maps the
 // editor's Windows paths to the container. See opencode/acp-path-bridge.ts.
 export function acpCommand(): string[] {
-    return ["acp-path-bridge.ts", "opencode", "acp"];
+    return [REQUIRE_HARNESS, "acp-path-bridge.ts", "opencode", "acp"];
 }
 
 async function runInContainer(
@@ -162,7 +167,7 @@ async function runInContainer(
 }
 
 export function runOpencode(host: HostInfo, args: string[]): Promise<number> {
-    return runInContainer(host, ["opencode", ...args], process.stdin.isTTY === true, null, runComposeInteractive);
+    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, null, runComposeInteractive);
 }
 
 // Editors talk ACP over stdin and stdout, so nothing else may write to stdout. Both pass

@@ -22,7 +22,8 @@ cannot load a skill, that the syntax check reports an error, that files the cont
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, that
 the OpenCode container has no capabilities, cannot gain rights, has a
-read-only root and a process limit, that
+read-only root and a process limit, that it has OpenCode's config, your
+rules, the agents and the plugins, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
 those come from the tool's code and config.
@@ -502,6 +503,14 @@ syntax error, the agent reads that error in the result of its edit. So the check
 remembering to run it. `verify` checks that it still reports an error, since a
 new OpenCode version can stop it without any message.
 
+**OpenCode does not start without its rules.** `compose.yaml` mounts
+OpenCode's config, your coding rules, the agents and the plugins from your
+computer into the container. When Docker cannot see one of them, it mounts an
+empty folder instead, without an error, and OpenCode would run without the
+rules of `build` and without the plugins. So `opencode` and `acp` start
+OpenCode through `require-harness`, which refuses when one of them is
+missing. `exec` runs any command and does not check.
+
 The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
 above, and `opencode run` sends `/name` to the model as plain text.
@@ -692,6 +701,17 @@ The detail names what the container still has. The `opencode` service in
 `compose.yaml` takes it away, but the container runtime did not apply it. With
 rootless Docker, the process limit works only on cgroup v2 with systemd: see
 Docker's documentation on rootless mode.
+
+**`require-harness: OpenCode does not start`, or `the opencode container has OpenCode's config, ...` fails in `verify`**
+Docker cannot see the files that the CLI wrote to its data folder, and
+mounted empty folders instead. On Windows, an app installed from a package,
+such as the Claude desktop app, gives the programs it starts its own copy of
+`%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see. Run `local-llm`
+from your own terminal or editor, and run `setup` there: the config that such
+an app wrote stays in its copy. Docker leaves the empty folders it made in the
+real `%LOCALAPPDATA%\local-llm`, also with the names of files such as
+`nginx.conf`. When the CLI then fails with `EISDIR`, remove those empty
+folders.
 
 **The first start takes minutes and the editor shows nothing**
 The first start builds the images. Run `local-llm setup` first.

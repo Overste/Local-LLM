@@ -39,6 +39,10 @@ RUN npm install -g "typescript@7.0.2"
 COPY ts-lint /usr/local/bin/ts-lint
 RUN chmod 755 /usr/local/bin/ts-lint
 
+# Starts OpenCode only when its config, rules, agents and plugins are mounted.
+COPY require-harness /usr/local/bin/require-harness
+RUN chmod 755 /usr/local/bin/require-harness
+
 # Sits between the editor and OpenCode over ACP: removes the editor's file and
 # terminal capabilities, and translates paths on Windows. Node runs TypeScript
 # files directly.

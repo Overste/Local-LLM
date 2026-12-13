@@ -1,0 +1,32 @@
+#!/bin/sh
+# Starts the given command only when OpenCode's config, rules, agents and plugins are in this
+# container. compose.yaml mounts each of them from the computer. When Docker cannot see a source
+# there, it mounts an empty folder instead, without an error, and OpenCode would start without
+# the rules of the build agent and without the plugins. That happens, for example, when an app
+# keeps its own copy of the app-data folder and runs the CLI. One file per mount shows that the
+# mount worked. Messages go to stderr: over ACP, stdout holds only ACP messages.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: require-harness <command> [<argument> ...]" >&2
+  exit 2
+fi
+
+config_dir=/home/opencode/.config/opencode
+missing=""
+for file in \
+  "$config_dir/opencode.json" \
+  "$config_dir/AGENTS.md" \
+  "$config_dir/agents/build.md" \
+  "$config_dir/plugins/protect-files.ts"; do
+  if [ ! -f "$file" ]; then
+    missing="$missing $file"
+  fi
+done
+
+if [ -n "$missing" ]; then
+  echo "require-harness: OpenCode does not start, because these files are missing in the container:$missing. Docker mounts an empty folder when it cannot see a file on your computer. See Troubleshooting in the README of local-llm." >&2
+  exit 1
+fi
+
+exec "$@"

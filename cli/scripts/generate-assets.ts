@@ -17,6 +17,7 @@ const listedFiles = [
     "opencode/Dockerfile",
     "opencode/php-lint",
     "opencode/ts-lint",
+    "opencode/require-harness",
     "opencode/acp-path-rewrite.ts",
     "opencode/acp-path-bridge.ts",
     "opencode/opencode.json.tmpl",

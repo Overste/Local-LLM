@@ -98,6 +98,23 @@ function curlInContainer(state: VerifyState, workdir: string, curlArguments: str
     return runInContainer(state, workdir, ["curl", ...curlArguments]);
 }
 
+// opencode and acp start OpenCode through require-harness, which refuses when its config, rules,
+// agents or plugins are missing in the container: Docker mounts an empty folder in place of a
+// source it cannot see. The check starts a harmless command the same way.
+function checkHarnessMounted(state: VerifyState, workdir: string): CheckResult {
+    const name = "the opencode container has OpenCode's config, rules, agents and plugins";
+    const result = runInContainer(state, workdir, ["require-harness", "true"]);
+    if (result.status === 0) {
+        return pass(name);
+    }
+    for (const line of result.stderr.split("\n")) {
+        if (line.startsWith("require-harness:")) {
+            return fail(name, line);
+        }
+    }
+    return fail(name, `could not run require-harness: exit ${result.status}: ${head(result.stderr)}`);
+}
+
 function checkOpencodeConfig(state: VerifyState, workdir: string): CheckResult {
     const name = "opencode loads its config";
     const result = runInContainer(state, workdir, ["opencode", "debug", "config"]);
@@ -512,6 +529,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
     record(pass("model endpoint answers"));
 
     await withProbeFolder(state, "network", (folder) => {
+        record(checkHarnessMounted(state, folder.containerPath));
         record(checkOpencodeConfig(state, folder.containerPath));
         record(checkChatReply(state, folder.containerPath));
         record(checkPullBlocked(state, folder.containerPath));
