@@ -33,8 +33,9 @@ those come from the tool's code and config.
    everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config
-   or to editor config, in any letter case, and cannot start OpenCode's
-   `general` subagent. No agent can search the web or fetch a page.
+   or to editor config, in any letter case or through a symbolic link, and
+   cannot start OpenCode's `general` subagent. No agent can search the web or
+   fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
@@ -453,6 +454,12 @@ case, before the edit, write or patch runs. It also refuses every name with a
 `~` followed by a digit, and a file named `.git`, which can point git to
 another folder.
 
+A symbolic link reaches these files under another name: with `docs` linked to
+`.git`, a write to `docs/hooks/pre-commit` lands in `.git/hooks/pre-commit`. A
+repository can bring such a link along, since git checks links out on Linux
+and macOS. So the plugin follows each link in the path, and refuses the write
+when it reaches a protected file, or when it cannot follow a link.
+
 **Installing dependencies runs scripts.** The agent may edit `composer.json`
 and `package.json`, including their `scripts`. When you install dependencies
 on your computer, those scripts run there, outside the container. Read the
@@ -591,8 +598,10 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
 **`build agent may not write ...` fails in `verify`**
 These checks have the build agent write `opencode.json`,
 `.opencode/agents/build.md`, `.idea/workspace.xml`, `.nvim.lua`,
-`.GIT/hooks/pre-commit` and `GIT~1/hooks/pre-commit` in a project. OpenCode
-must refuse each one, with a message that starts with `Permission denied`.
+`.GIT/hooks/pre-commit` and `GIT~1/hooks/pre-commit` in a project, and
+`docs/hooks/pre-commit` in a project where `docs` is a symbolic link to
+`.git`. OpenCode must refuse each one, with a message that starts with
+`Permission denied`.
 - *OpenCode wrote it*: OpenCode no longer runs the plugin
   `opencode/config/plugins/protect-files.ts` the way it was written, and for
   the first four files it no longer reads the `edit` rules in
