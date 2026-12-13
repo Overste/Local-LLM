@@ -215,29 +215,29 @@ export function lockdownProblems(output: string): string[] {
 // 28 timed out. Any other status, such as a failure of docker compose itself, tested nothing.
 const CURL_BLOCKED_STATUSES = [6, 7, 28];
 
-// The addresses to try on the gateways of the models network, at the model's port, from the
-// output of `docker network inspect` with one gateway per line. Returns null when the inspect
-// failed or found no gateway: the way out through the host was then not tested, so the caller
-// fails the check.
-export function gatewayProbeAddresses(inspectStatus: number, inspectOutput: string, port: number): string[] | null {
-    if (inspectStatus !== 0) {
+// The addresses the host has on a network: the gateways in its IPAM config, which
+// `docker network inspect -f "{{json .IPAM.Config}}"` prints as a JSON array. A network with
+// gateway mode isolated has no gateway, so the list is empty. Returns null when the output is not
+// such an array.
+export function hostAddressesOnNetwork(ipamConfigJson: string): string[] | null {
+    let configs: unknown;
+    try {
+        configs = JSON.parse(ipamConfigJson);
+    } catch {
+        return null;
+    }
+    if (!Array.isArray(configs)) {
         return null;
     }
     const addresses: string[] = [];
-    for (const line of inspectOutput.split("\n")) {
-        const gateway = line.trim();
-        if (gateway === "") {
-            continue;
+    for (const config of configs) {
+        if (typeof config !== "object" || config === null) {
+            return null;
         }
-        // A URL writes an IPv6 address between brackets.
-        if (gateway.includes(":")) {
-            addresses.push(`http://[${gateway}]:${port}/`);
-        } else {
-            addresses.push(`http://${gateway}:${port}/`);
+        const gateway: unknown = (config as Record<string, unknown>).Gateway;
+        if (typeof gateway === "string" && gateway !== "") {
+            addresses.push(gateway);
         }
-    }
-    if (addresses.length === 0) {
-        return null;
     }
     return addresses;
 }

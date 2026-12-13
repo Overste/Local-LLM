@@ -13,7 +13,8 @@ you reach by SSH. Nothing leaves your machines.
 ## What it guarantees
 
 These hold on every OS. `verify` checks that the container has no route out
-except the proxy and cannot look up names on the internet, that the proxy
+except the proxy, cannot reach the host and cannot look up names on the
+internet, that the proxy
 blocks `/api/pull`, that `build` refuses a
 chained, substituted or redirected command, the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
@@ -33,9 +34,10 @@ those come from the tool's code and config.
    folder, a system folder, a network drive, or a folder that holds this
    tool's own files. See [Projects folder](#projects-folder).
 3. **No internet.** The container has no route out, and cannot look up a name
-   on the internet. It reaches the model only through a proxy that passes on
-   `POST /v1/chat/completions` and `GET /v1/models`, and answers 403 to
-   everything else.
+   on the internet. The host has no address on its network, so no server on
+   your computer answers it. It reaches the model only through a proxy that
+   passes on `POST /v1/chat/completions` and `GET /v1/models`, and answers
+   403 to everything else.
 4. **Rules the agent cannot change.** The `build` agent asks before any
    command outside a short list, cannot write to `.git`, to OpenCode's config
    or to editor config, in any letter case or through a symbolic link,
@@ -52,8 +54,9 @@ those come from the tool's code and config.
 ## Requirements
 
 - **Docker**: Docker Desktop on Windows and macOS, Docker Engine on Linux
-  (rootful or rootless). The notes of each release say on which of these it
-  was tested. Other runtimes, such as OrbStack, Colima, Podman or Rancher
+  (rootful or rootless), with Docker Engine 28.0 or later. `docker version`
+  shows the Engine version under Server, also in Docker Desktop. The notes
+  of each release say on which of these it was tested. Other runtimes, such as OrbStack, Colima, Podman or Rancher
   Desktop, may work, but only when `verify` passes on that machine.
 - **git**, for `new-project`.
 - **The OpenSSH client** (`ssh` and `ssh-keygen`), for a model on another
@@ -112,12 +115,12 @@ http://ollama:11434/v1`: see [Troubleshooting](#troubleshooting).
 Rootful Docker on Linux needs nothing: Ollama's default of listening on
 `127.0.0.1` is enough, and the model is not exposed to the network.
 
-Keep the model server on `127.0.0.1`. On Docker Engine the host has an
-address on every Docker network, also on the internal network of the OpenCode
-container: the network's gateway. A model server bound to `0.0.0.0` would
-answer there, so the container could reach it past the proxy, including
-Ollama's `/api/pull`. `verify` checks this: it tries the model's port on that
-gateway, and fails when something answers.
+Keep the model server on `127.0.0.1`, so other machines cannot reach it. On
+Docker Engine the host normally has an address on every Docker network: the
+network's gateway. A model server bound to `0.0.0.0` would answer there, so a
+container could reach it past the proxy, including Ollama's `/api/pull`. The
+internal network of the OpenCode container uses gateway mode `isolated`, so
+the host has no address on it. `verify` fails when it has one.
 
 ## Ollama in a container
 
@@ -599,6 +602,15 @@ then carries data out, even though the container has no route. Docker Engine
 does this before version 26.0 (CVE-2024-29018). Update Docker, then run
 `verify` again.
 
+**`up` cannot create the network `local-llm_models`, or `the container has no way out except the proxy` fails in `verify` with `Docker did not apply gateway mode isolated`**
+The internal network of the OpenCode container gives the host no address,
+with gateway mode `isolated` in `compose.yaml`. Docker Engine has this mode
+from version 28.0: update Docker, also Docker Desktop. A network made by an
+older version of this tool still has a gateway. `up` makes it again, but not
+while an editor still runs OpenCode on it, and Compose then warns that the
+network `config has changed but it is still used`. Close the editors and run
+`up` again.
+
 **`Host key verification failed` in the tunnel's logs**
 The server's host key is not in `~/.ssh/known_hosts`. Run `ssh <host> true`
 once and accept the key, then run `up`.
@@ -727,9 +739,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   passes a unix socket on to the model's port. On Linux with rootful Docker
   the relay uses the host's network, to reach a model on `127.0.0.1`. The tool
   does not know how your model server is bound. It can stay on `127.0.0.1`:
-  do not bind it to another interface. On Docker Engine a model server bound
-  to `0.0.0.0` would be reachable from the OpenCode container, on the gateway
-  of its network; `verify` checks that nothing answers there.
+  do not bind it to another interface. The host has no address on the
+  network of the OpenCode container (gateway mode `isolated`), so no server
+  on the host answers the container there, also not one bound to `0.0.0.0`;
+  `verify` checks that the network has no gateway.
 - Editors reach OpenCode through `opencode/acp-path-bridge.ts`, on every OS.
   It removes the editor's file and terminal capabilities from the ACP
   handshake. With them, OpenCode would have the editor read and write files

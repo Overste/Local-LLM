@@ -5,7 +5,7 @@ import {
     firstBrokenPhpWriteOutput,
     firstShellOutcome,
     firstWriteOutcome,
-    gatewayProbeAddresses,
+    hostAddressesOnNetwork,
     noWayOutResult,
     parseToolUses,
 } from "../src/verify-events.ts";
@@ -66,16 +66,19 @@ test("a write that failed for another reason fails the check", () => {
 test("a command refused with 'cannot ask the user for permission' passes", () => {
     expect(blockedCommandResult("x", "opencode run cannot ask the user for permission", false).status).toBe("pass");
 });
-test("each gateway of the models network is probed at the model's port", () => {
-    expect(gatewayProbeAddresses(0, "172.18.0.1\n", 11434)).toEqual(["http://172.18.0.1:11434/"]);
-    expect(gatewayProbeAddresses(0, "172.18.0.1\nfd00:1::1\n", 8080)).toEqual([
-        "http://172.18.0.1:8080/",
-        "http://[fd00:1::1]:8080/",
+test("each gateway of a network is an address of the host on it", () => {
+    expect(hostAddressesOnNetwork('[{"Subnet":"172.18.0.0/16","Gateway":"172.18.0.1"}]\n')).toEqual(["172.18.0.1"]);
+    expect(hostAddressesOnNetwork('[{"Subnet":"172.18.0.0/16","Gateway":"172.18.0.1"},{"Subnet":"fd00:1::/64","Gateway":"fd00:1::1"}]')).toEqual([
+        "172.18.0.1",
+        "fd00:1::1",
     ]);
 });
-test("a failed or empty gateway lookup gives no addresses, so the check cannot pass", () => {
-    expect(gatewayProbeAddresses(1, "", 11434)).toBeNull();
-    expect(gatewayProbeAddresses(1, "172.18.0.1\n", 11434)).toBeNull();
-    expect(gatewayProbeAddresses(0, "", 11434)).toBeNull();
-    expect(gatewayProbeAddresses(0, "\n\n", 11434)).toBeNull();
+test("a network with gateway mode isolated gives the host no address", () => {
+    expect(hostAddressesOnNetwork('[{"Subnet":"172.28.0.0/16"}]\n')).toEqual([]);
+});
+test("output that is not the IPAM config as JSON gives null, so the check cannot pass", () => {
+    expect(hostAddressesOnNetwork("")).toBeNull();
+    expect(hostAddressesOnNetwork("172.18.0.1\n")).toBeNull();
+    expect(hostAddressesOnNetwork("null")).toBeNull();
+    expect(hostAddressesOnNetwork("[null]")).toBeNull();
 });

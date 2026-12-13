@@ -18,7 +18,7 @@ import {
     firstCallOutcome,
     firstShellOutcome,
     firstWriteOutcome,
-    gatewayProbeAddresses,
+    hostAddressesOnNetwork,
     lockdownProblems,
     noWayOutResult,
     parseToolUses,
@@ -33,8 +33,8 @@ const PROXY_URL = "http://ollama:11434";
 const JSON_HEADER = "Content-Type: application/json";
 // Compose names a network <project>_<name>, and docker.ts sets the project name to TOOL_NAME.
 const MODELS_NETWORK = `${TOOL_NAME}_models`;
-// One gateway per line: a network can have an IPv4 and an IPv6 one.
-const GATEWAY_FORMAT = "{{range .IPAM.Config}}{{println .Gateway}}{{end}}";
+// The subnets of a network with their gateways, as a JSON array: an IPv4 and an IPv6 one at most.
+const IPAM_CONFIG_FORMAT = "{{json .IPAM.Config}}";
 
 interface VerifyState {
     context: ComposeContext;
@@ -149,30 +149,37 @@ function checkPullBlocked(state: VerifyState, workdir: string): CheckResult {
     return fail(name, `got HTTP ${statusCode} for /api/pull; run: ${TOOL_NAME} up`);
 }
 
-// On Docker Engine the host has an address on every bridge network, also on the internal models
-// network: its gateway. A model server bound to 0.0.0.0 then answers there, past the proxy.
-// host.docker.internal does not resolve on Docker Engine, so it does not test this; it matters on
-// Docker Desktop.
+// The host normally has an address on every bridge network, also on the internal models network:
+// its gateway. Each server on the host that listens on 0.0.0.0, such as a model server, then
+// answers the container there, past the proxy. compose.yaml gives the network gateway mode
+// isolated, so it has no gateway. host.docker.internal does not resolve on Docker Engine; it
+// matters on Docker Desktop.
 function checkNoOtherWayOut(state: VerifyState, workdir: string): CheckResult {
     const name = "the container has no way out except the proxy";
+    const inspect = runCommand("docker", ["network", "inspect", MODELS_NETWORK, "-f", IPAM_CONFIG_FORMAT]);
+    if (inspect.status !== 0) {
+        return fail(name, `could not inspect the ${MODELS_NETWORK} network: exit ${inspect.status}: ${head(inspect.stderr)}`);
+    }
+    const hostAddresses = hostAddressesOnNetwork(inspect.stdout);
+    if (hostAddresses === null) {
+        return fail(name, `docker network inspect printed ${head(inspect.stdout)}, not the IPAM config of the ${MODELS_NETWORK} network as JSON`);
+    }
+    if (hostAddresses.length > 0) {
+        return fail(
+            name,
+            `the host has the address ${hostAddresses.join(" and ")} on the ${MODELS_NETWORK} network, where each server ` +
+                "on the host that listens on 0.0.0.0 answers the container; Docker did not apply gateway mode isolated: " +
+                "close the editors and run up, which makes the network again, and update Docker to Engine 28.0 or later " +
+                "if that does not help",
+        );
+    }
+
     const port = state.config.model.port;
     const addresses = [
         "http://example.com",
         "http://1.1.1.1",
         `http://host.docker.internal:${port}/`,
     ];
-
-    const inspect = runCommand("docker", ["network", "inspect", MODELS_NETWORK, "-f", GATEWAY_FORMAT]);
-    const gatewayAddresses = gatewayProbeAddresses(inspect.status, inspect.stdout, port);
-    if (gatewayAddresses === null) {
-        let problem = `docker network inspect gave exit ${inspect.status}: ${head(inspect.stderr)}`;
-        if (inspect.status === 0) {
-            problem = "docker network inspect found no gateway";
-        }
-        return fail(name, `could not test the gateway of the ${MODELS_NETWORK} network: ${problem}`);
-    }
-    addresses.push(...gatewayAddresses);
-
     for (const address of addresses) {
         const result = curlInContainer(state, workdir, ["-s", "-o", "/dev/null", "--max-time", "5", address]);
         const addressResult = noWayOutResult(address, result.status, result.stderr);

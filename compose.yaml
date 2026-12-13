@@ -117,6 +117,12 @@ networks:
   # No route to the outside. OpenCode and ollama-proxy.
   models:
     internal: true
+    # The host gets no address on this network. Otherwise it has one, the gateway, and each
+    # server on the host that listens on 0.0.0.0, such as a model server or a database, answers
+    # the containers there, past the proxy. Needs Docker Engine 28.0 or later.
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
 
 volumes:
   model-socket:
