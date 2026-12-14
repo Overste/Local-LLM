@@ -114,6 +114,13 @@ No WSL distribution, bash or Node is needed.
      `(Get-FileHash local-llm-windows-x64.exe -Algorithm SHA256).Hash` with the
      first word of `local-llm-windows-x64.exe.sha256`. `Get-FileHash` prints
      the hash in upper case, so ignore the case.
+
+   The checksum only shows that the download is complete: whoever replaces an
+   executable in the release can replace its `.sha256` file too. With the
+   [GitHub CLI](https://cli.github.com/) 2.49 or later you can also check that
+   the release workflow of this repository built the file, from the commit of
+   its tag: `gh attestation verify <file> -R Overste/Local-LLM`. It shows
+   where the file comes from, not that its code is safe.
 3. Make it run.
    - macOS: the executable is not signed. Remove the quarantine flag that
      macOS puts on a download with `xattr -d com.apple.quarantine <file>`.
