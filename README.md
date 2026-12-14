@@ -616,6 +616,12 @@ added to `out/eval-results.tsv`. A local model does not answer the same way
 twice, so run each task more than once: `EVAL_REPEAT=3 bin/eval.sh` prints per
 task how often it was solved.
 
+Each attempt keeps three files in `out/eval-runs/<run>/<task>.<try>/`, to see
+why it passed or failed: `events.jsonl` with what the agent did, `agent.diff`
+with its changes to the project, and `check.txt` with the output of the check.
+`out/` is not in git, and the events hold whatever the agent read. Remove old
+runs by hand.
+
 It calls the executable named by `LOCAL_LLM_BIN`, by default `local-llm`. The
 variable may hold a command with arguments, split on spaces, such as
 `bun cli/src/main.ts`.

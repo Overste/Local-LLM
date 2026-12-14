@@ -16,7 +16,8 @@
 #   EVAL_OLLAMA_LOG    an Ollama log file. The run counts the lines about
 #                      truncated prompts in it, default n/a.
 #   EVAL_RESULTS       the results file, default out/eval-results.tsv
-# Every run is added to the results file.
+# Every run is added to the results file. Each attempt keeps the agent's events,
+# its changes and the output of the check in out/eval-runs/<run>/<task>.<try>/.
 # It runs on Linux, macOS or WSL, where the host path of a folder equals its
 # path in the container.
 
@@ -54,6 +55,9 @@ results_file="${EVAL_RESULTS:-$repo_root/out/eval-results.tsv}"
 kv_cache="${EVAL_KV_CACHE:-n/a}"
 ollama_log="${EVAL_OLLAMA_LOG:-}"
 run_id="$(date +%Y%m%d-%H%M%S)"
+# To see later why an attempt passed or failed. out/ is not in git: the events
+# hold whatever the agent read.
+runs_dir="$repo_root/out/eval-runs/$run_id"
 
 config_json="$("${local_llm[@]}" config)" ||
   die "could not read the config from '${local_llm[*]} config'" "run: ${local_llm[*]} setup"
@@ -100,6 +104,15 @@ prepare_project() {
   git -C "$project_dir" -c user.name=eval -c user.email=eval@example.invalid commit -qm start
 }
 
+# Prints the agent's changes since the start commit, new files included. git add
+# fills an index of its own, so the project's index stays as the agent left it:
+# the checks read it with git diff.
+agent_diff() {
+  local project_dir="$1" start_commit="$2" index_file="$3"
+  GIT_INDEX_FILE="$index_file" git -C "$project_dir" add -A || return 1
+  GIT_INDEX_FILE="$index_file" git -C "$project_dir" diff --cached "$start_commit"
+}
+
 # How many times Ollama cut a prompt because it did not fit, counted in the
 # log file named by EVAL_OLLAMA_LOG.
 count_truncation_lines() {
@@ -124,6 +137,9 @@ for task in "${task_names[@]}"; do
     project_dir="$task_dir/project"
     events="$task_dir/events.jsonl"
     prepare_project "$task" "$project_dir"
+    start_commit="$(git -C "$project_dir" rev-parse HEAD)"
+    attempt_dir="$runs_dir/$task.$attempt"
+    mkdir -p "$attempt_dir"
     prompt="$(cat "$tasks_dir/$task/prompt.txt")"
     started_seconds="$SECONDS"
     truncations_before=0
@@ -150,6 +166,12 @@ for task in "${task_names[@]}"; do
       truncations=$((truncations_after - truncations_before))
     fi
 
+    cp "$events" "$attempt_dir/events.jsonl"
+    # The agent may have broken the repository. That must not stop the eval.
+    if ! agent_diff "$project_dir" "$start_commit" "$task_dir/diff-index" >"$attempt_dir/agent.diff"; then
+      info "could not save the changes of $task try $attempt: git failed in $project_dir"
+    fi
+
     # The check is copied only now, so the agent cannot read it during the task.
     cp "$tasks_dir/$task/check.sh" "$repo_root/eval/check-lib.sh" "$task_dir/"
     result=FAIL
@@ -164,6 +186,7 @@ for task in "${task_names[@]}"; do
     if [ "$agent_stopped" = 1 ]; then
       reason="agent stopped early; $reason"
     fi
+    printf '%s\n' "$check_output" >"$attempt_dir/check.txt"
 
     printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
     # kv_cache is the last column, so the rows of an older results file keep
@@ -183,3 +206,4 @@ if [ "$repeat_count" -gt 1 ]; then
 fi
 info "$passed of $((${#task_names[@]} * repeat_count)) run(s) solved by $model_label"
 info "Results added to $results_file"
+info "Events, changes and check output of each attempt in $runs_dir"
