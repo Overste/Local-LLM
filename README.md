@@ -117,6 +117,9 @@ No WSL distribution, bash or Node is needed.
    `setup` writes the full path of the executable into the editor snippets, so
    moving it later breaks the editor config.
 5. Run `local-llm setup`.
+6. Run `git config --global safe.bareRepository explicit`, unless you work
+   with bare repositories: see [Security](#security). It needs git 2.38 or
+   later.
 
 `setup` asks for the projects folder, the model server and model, the coding
 rules and, for a model on another machine, the SSH address. It checks Docker
@@ -869,6 +872,14 @@ deep. The editor is trusted, so the line went to the agent unchanged.
 - The `build` agent may not write the files in a project that change its own
   rules or start a program on your computer: see
   [the harness](#the-harness).
+- The agent can still write plain files that git on your computer reads as a
+  bare repository, a repository without a work tree: a folder with `HEAD`,
+  `config`, `objects` and `refs`, under any name. When you, your shell prompt
+  or your editor run git in that folder, git reads its `config`, which can
+  name a program, such as in `core.fsmonitor`, and starts it on your computer.
+  `git config --global safe.bareRepository explicit` stops this: git then uses
+  a bare repository only when you name it with `--git-dir` or `GIT_DIR`. Git
+  3.0 makes this the default.
 - **A repository from someone else.** Its own `.opencode/` folder or
   `opencode.json` can change the agent's rules, since OpenCode reads its
   config from the project. Git hooks (`core.hooksPath`, `.husky/`),
