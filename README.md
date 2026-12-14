@@ -606,6 +606,14 @@ The last matching rule wins. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
 above, and `opencode run` sends `/name` to the model as plain text.
 
+The text under the frontmatter of each agent file is that agent's whole system
+prompt. Keep it there. OpenCode 2.3.0 picks a system prompt by the model name
+for an agent without one of its own: a name with `gpt`, `claude`, `kimi`,
+`trinity` or `muse` in it gets a prompt for that model family. With the text in
+place, it skips that choice, also when it shortens a long conversation. So the
+models `agent` and `gpt-oss-120b` in [Comparing models](#comparing-models) get
+the same prompts, and an eval compares the models, not their prompts.
+
 ## Comparing models
 
 `bin/eval.sh` compares models and settings on fixed tasks: it has the build
