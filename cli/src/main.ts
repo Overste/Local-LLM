@@ -7,6 +7,7 @@ import { loadConfig } from "./config.ts";
 import { TOOL_NAME, TOOL_VERSION } from "./constants.ts";
 import { currentHost } from "./host.ts";
 import { formatError, HarnessError } from "./output.ts";
+import { checkForUpdate } from "./update-check.ts";
 
 const USAGE = `usage: ${TOOL_NAME} <command>
 
@@ -24,6 +25,7 @@ commands:
 
 async function dispatch(command: string | undefined, args: string[]): Promise<number> {
     if (command === "up") {
+        await checkForUpdate(currentHost());
         await runUp(currentHost());
         return 0;
     }
@@ -41,6 +43,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
             process.stderr.write(`${USAGE}\n`);
             return 2;
         }
+        await checkForUpdate(currentHost());
         return runVerify(currentHost(), { agentChecks: args[0] !== "--no-agent" });
     }
     if (command === "config") {
@@ -49,6 +52,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
         return 0;
     }
     if (command === "setup") {
+        await checkForUpdate(currentHost());
         return runSetup(currentHost());
     }
     if (command === "new-project") {

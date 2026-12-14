@@ -469,6 +469,12 @@ the plugins. Put the rules of one project in your coding rules as well.
 the config for that run, such as `eval/qwen3.8.json`. A `model` in it changes
 only the fields it names.
 
+Once a day at most, `setup`, `up` and `verify` ask GitHub for the latest
+release and say when there is a newer version. GitHub sees your address and
+the time of that request; the CLI sends nothing else. It is off when `CI` is
+set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
+check is the file `last-update-check` in the data folder.
+
 After a change of the model, `contextTokens` or `ollamaBase`, run `up`.
 
 ## The harness
@@ -985,7 +991,8 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   release that changes `ALPINE_IMAGE_TAG`, and the OpenCode image's packages,
   such as git and PHP, only from one that changes `NODE_IMAGE_TAG`.
   `NODE_IMAGE_TAG` stays a `-trixie` tag, for PHP 8.4. Update the executable
-  to get them.
+  to get them: `setup`, `up` and `verify` say when there is a newer one, see
+  [Configuration](#configuration).
 
 ## Moving from the old scripts
 
