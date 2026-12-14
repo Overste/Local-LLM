@@ -21,7 +21,7 @@ an environment variable or a git option, that `explore` and `review` refuse a
 command outside their list, that `build` refuses the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that a third identical tool call in
-a row is refused, that files the container creates
+a row is refused, that write cannot replace a file that is not empty, that files the container creates
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, nor the `core.fsmonitor` program
 or a hook of a repository, that
@@ -565,6 +565,14 @@ in a row in a session, before it runs, and tells the agent to change its
 approach. A call with other input in between starts the count again. `verify`
 checks it as well.
 
+**No whole-file overwrites.** A local model often rewrites a whole file with
+the write tool to change a few lines, and then leaves out or shortens parts it
+did not mean to change. The build prompt forbids it; the plugin
+`write-guard.ts` enforces it. It refuses a write to a file that exists and is
+not empty, and tells the agent to use the edit tool, which changes only the
+text it names. A new or empty file may still be written: the edit tool cannot
+fill an empty file. `verify` checks it as well.
+
 **OpenCode does not start without its rules.** `compose.yaml` mounts
 OpenCode's config, your coding rules, the agents and the plugins from your
 computer into the container. When Docker cannot see one of them, it mounts an
@@ -733,6 +741,17 @@ must end with the refusal of `opencode/config/plugins/repeat-guard.ts`.
   previous version until the plugin is fixed.
 - *The agent ran ls fewer than three times*: the model did not follow the
   prompt, so the guard was not tested. Run `verify` again.
+
+**`write guard refuses to replace a file that is not empty` fails in `verify`**
+This check puts the file existing.txt in a probe folder and has the build
+agent overwrite it with the write tool. The write must end with the refusal of
+`opencode/config/plugins/write-guard.ts`, and the file must stay as it was.
+- *The write replaced existing.txt*: OpenCode no longer runs the plugin the
+  way it was written, usually after a change of `OPENCODE_VERSION`. The agents
+  still work, without the guard. Go back to the previous version until the
+  plugin is fixed.
+- *The agent did not write existing.txt with the write tool*: the model used
+  another tool, or no tool. Run `verify` again.
 
 **`build agent asks before ...` or `... agent refuses a command outside its list` fails in `verify`**
 These checks have the build agent run a command that writes a file behind a
@@ -981,7 +1000,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, and no endless repeats |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, and no whole-file overwrites |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |

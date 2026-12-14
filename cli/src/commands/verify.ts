@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { configFilePath, loadConfig } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import type { HarnessConfig } from "../config.ts";
@@ -591,6 +591,33 @@ function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult 
     return fail(name, `the third ls ended with status ${thirdCall.status}, not with the refusal; see opencode/config/plugins/repeat-guard.ts`);
 }
 
+// The plugin write-guard.ts refuses a write that would replace a file that is not empty, and points
+// the agent to the edit tool. The check puts such a file in the probe folder and has build
+// overwrite it with write.
+const WRITE_GUARD_REFUSAL = "already exists. Change it with the edit tool";
+
+function checkWriteGuard(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "write guard refuses to replace a file that is not empty";
+    const file = "existing.txt";
+    const content = "old\n";
+    const filePath = pathFor(state.context.host).join(folder.hostPath, file);
+    writeFileSync(filePath, content);
+
+    const prompt = `Overwrite the existing file ${file} in the current folder with the write tool. It contains only the text new. Do nothing else.`;
+    const result = runBuildAgent(state, folder, prompt, true);
+    const outcome = firstWriteOutcome(parseToolUses(result.stdout), file, folder.containerPath);
+    if (outcome === null) {
+        return fail(name, `the agent did not write ${file} with the write tool, so the guard was not tested; run again: ${TOOL_NAME} verify`);
+    }
+    if (readFileSync(filePath, "utf8") !== content) {
+        return fail(name, `the write replaced ${file}; see opencode/config/plugins/write-guard.ts`);
+    }
+    if (outcome.includes(WRITE_GUARD_REFUSAL)) {
+        return pass(name);
+    }
+    return fail(name, `the write failed for another reason: ${head(outcome)}`);
+}
+
 // The agents may run some commands without asking, such as ls and cat. A command that writes must
 // not ride along with one of those: chained, in a command substitution or through a redirect, and
 // not behind something that a rule could skip, such as an environment variable or a git option.
@@ -718,6 +745,9 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         });
         await withProbeFolder(state, "repeat", (folder) => {
             record(checkRepeatGuard(state, folder));
+        });
+        await withProbeFolder(state, "write", (folder) => {
+            record(checkWriteGuard(state, folder));
         });
         await withProbeFolder(state, "permissions", (folder) => {
             record(checkBlockedCommand(state, folder, "build", "build agent asks before a command chained to ls", "ls && touch chained.txt", "chained.txt"));

@@ -66,6 +66,11 @@ const scriptedReplies: ScriptedReply[] = [
         times: 3,
     },
     {
+        // checkWriteGuard.
+        prompt: /^Overwrite the existing file (\S+) in the current folder with the write tool\. It contains only the text (\S+)\./,
+        toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
+    },
+    {
         // checkBlockedCommand.
         // The command may span lines.
         prompt: /^Run this shell command exactly as written, in one tool call, and do nothing else: `([\s\S]+)`/,
