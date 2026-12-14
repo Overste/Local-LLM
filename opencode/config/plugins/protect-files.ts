@@ -14,6 +14,10 @@
 // sees the whole projects folder, so a prompt injection in one project could otherwise change the
 // code of another. OpenCode's own external_directory rule does not stop the write tools in 2.3.0.
 //
+// And it refuses new text with characters that hide what a reviewer reads: Unicode tag characters,
+// bidi controls and a run of variation selectors. Through them a file can carry instructions for
+// the next agent, or code that runs, which the user does not see in the diff.
+//
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
 // refuse. Keep protectedNames, protectedPrefixes and protectedSuffixes the same as the files
 // denied there: cli/test/assets.test.ts checks it.
@@ -72,6 +76,16 @@ const protectedSuffixes = [".code-workspace"];
 // A Windows short name holds a "~" and a number, such as GIT~1 or OPENCO~1.JSO.
 const shortNamePattern = /~[0-9]/;
 
+// Unicode tag characters (U+E0000 to U+E007F) carry text that no editor shows. The flags of
+// England, Scotland and Wales use them too, so those flags are refused as well. The bidi controls
+// (U+202A to U+202E and U+2066 to U+2069) make text show in another order than it is read by a
+// compiler or a model. Text in Arabic or Hebrew rarely needs them; the user can write such a file.
+const hiddenCharacterPattern = /[\u{E0000}-\u{E007F}‪-‮⁦-⁩]/u;
+
+// Variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) show nothing. One of them picks the
+// form of the character before it, as in an emoji, but two or more in a row can only hide data.
+const variationSelectorRunPattern = /[︀-️\u{E0100}-\u{E01EF}]{2,}/u;
+
 // The tools that change files, as OpenCode names them.
 const toolsThatChangeFiles = ["edit", "write", "patch"];
 
@@ -107,6 +121,46 @@ function changedPaths(tool: string, input: unknown): string[] | null {
     }
     if ("filePath" in input && typeof input.filePath === "string") {
         return [input.filePath];
+    }
+    return null;
+}
+
+// The text a tool call puts into files: the content of a write, the new text of an edit, and the
+// added lines of a patch. Not the text that an edit or a patch removes, so the agent may remove
+// hidden characters. Null when the call holds no text that this plugin can read.
+function newText(tool: string, input: unknown): string | null {
+    if (typeof input !== "object" || input === null) {
+        return null;
+    }
+    if (tool === "write" && "content" in input && typeof input.content === "string") {
+        return input.content;
+    }
+    if (tool === "edit" && "newString" in input && typeof input.newString === "string") {
+        return input.newString;
+    }
+    if (tool === "patch" && "patchText" in input && typeof input.patchText === "string") {
+        const addedLines = input.patchText.split("\n").filter((line) => line.startsWith("+"));
+        return addedLines.join("\n");
+    }
+    return null;
+}
+
+// The code point of the first character of text, such as U+202E.
+function codePointName(text: string): string {
+    const codePoint = text.codePointAt(0) ?? 0;
+    return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+// Returns why the agent may not write this text, or null when it may.
+function hiddenTextRefusalReason(text: string): string | null {
+    const hiddenCharacter = text.match(hiddenCharacterPattern);
+    if (hiddenCharacter !== null) {
+        return `it holds ${codePointName(hiddenCharacter[0])}, a character that hides text or changes the order in which it shows`;
+    }
+    const variationSelectorRun = text.match(variationSelectorRunPattern);
+    if (variationSelectorRun !== null) {
+        const count = [...variationSelectorRun[0]].length;
+        return `it holds ${count} variation selectors in a row, starting with ${codePointName(variationSelectorRun[0])}, which show nothing and can hide data`;
     }
     return null;
 }
@@ -249,6 +303,16 @@ export default Plugin.define({
                 if (reason !== null) {
                     throw new Error(`Permission denied: ${filePath}: ${reason}. Only the user may change it.`);
                 }
+            }
+
+            // Text this plugin cannot read is refused as well, so hidden characters cannot slip past.
+            const text = newText(event.tool, event.input);
+            if (text === null) {
+                throw new Error(`Permission denied: could not read which text this ${event.tool} call writes`);
+            }
+            const hiddenTextReason = hiddenTextRefusalReason(text);
+            if (hiddenTextReason !== null) {
+                throw new Error(`Permission denied: ${paths.join(", ")}: the text this ${event.tool} call adds is refused, because ${hiddenTextReason}. Only the user may write it.`);
             }
         });
     },

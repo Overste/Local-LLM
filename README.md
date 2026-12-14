@@ -47,7 +47,8 @@ those come from the tool's code and config.
    to editor config, to the config of other agents, dev containers, package
    managers and git hook managers, or to `node_modules` and `vendor`, in any
    letter case or through a symbolic link,
-   cannot write outside the project it works in, and cannot start OpenCode's
+   cannot write outside the project it works in, cannot write characters that
+   hide text from you, and cannot start OpenCode's
    `general` subagent. No agent can search the web or fetch a page.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
@@ -524,6 +525,17 @@ in the terminal starts in the projects folder itself, so there the whole
 folder counts as the project. Reading is not limited: `cat ../other/file`
 still works. A shell command that writes elsewhere still asks first.
 
+**No hidden characters.** Some characters show nothing on screen, or show
+text in another order than a compiler or a model reads it: Unicode tag
+characters (U+E0000 to U+E007F), bidi controls (U+202A to U+202E and U+2066 to
+U+2069) and two or more variation selectors in a row. Through them a file can
+carry instructions for the next agent, or code, that you do not see in the
+diff. The plugin refuses an edit, write or patch whose new text holds one of
+them. The agent may still remove them, and may write one variation selector,
+as in an emoji. The flags of England, Scotland and Wales use tag characters,
+and a file in Arabic or Hebrew may hold bidi controls: write those yourself. A
+shell command that writes them still asks first.
+
 **Installing dependencies runs scripts.** The agent may edit `composer.json`
 and `package.json`, including their `scripts`. When you install dependencies
 on your computer, those scripts run there, outside the container. Read the
@@ -884,8 +896,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   `opencode.json` can change the agent's rules, since OpenCode reads its
   config from the project. Git hooks (`core.hooksPath`, `.husky/`),
   `.pre-commit-config.yaml` and similar files run files of the project on your
-  computer, outside the container. Review a foreign repository before you open
-  it with the agent.
+  computer, outside the container. Its files can hold instructions in
+  characters that no editor shows, which the model still reads: the plugin
+  only stops the agent from writing them. Review a foreign repository before
+  you open it with the agent.
 - **Updates.** Each base image is pinned by its digest, so every user builds
   on the same image, whatever its tag points at later. Docker keeps the first
   build of each image. The tunnel's SSH client gets security fixes only from a
@@ -929,7 +943,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, and the protected files in any letter case |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, and no hidden characters |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
