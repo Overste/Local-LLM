@@ -58,6 +58,19 @@ services:
     profiles: [harness]
     image: nginx:${NGINX_IMAGE_TAG}
     restart: unless-stopped
+    # The agent can send any bytes to this nginx, so it runs as the image's user nginx (101)
+    # instead of root, without capabilities, without gaining rights and with a read-only root. It
+    # listens on a port above 1024 and needs no capability. nginx warns that it ignores the user
+    # directive of the image's nginx.conf: it already runs as that user.
+    user: "101:101"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    # nginx writes a large request body to /var/cache/nginx before it passes it on, and its pid
+    # file to /run. A tmpfs belongs to root unless it names an owner.
+    tmpfs:
+      - /var/cache/nginx:size=256m,uid=101,gid=101,mode=0700
+      - /run:size=1m,uid=101,gid=101,mode=0700
     volumes:
       - ./ollama-proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - model-socket:/relay

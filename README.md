@@ -921,7 +921,9 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   does not know how your model server is bound. It can stay on `127.0.0.1`:
   do not bind it to another interface. The relay has no Linux capability, the
   tunnel only the one to read its key, and both have a read-only root and
-  cannot gain rights. The host has no address on the
+  cannot gain rights. The same holds for the proxy, the only program the agent
+  can send any bytes to: its nginx runs as the image's user `nginx` instead of
+  root, without capabilities, and writes only to folders in memory. The host has no address on the
   network of the OpenCode container (gateway mode `isolated`), so no server
   on the host answers the container there, also not one bound to `0.0.0.0`;
   `verify` checks that the network has no gateway.

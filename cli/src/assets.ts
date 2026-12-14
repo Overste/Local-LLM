@@ -18,5 +18,8 @@ export function writeEmbeddedFiles(files: EmbeddedFile[], targetDir: string): vo
         const targetPath = path.join(targetDir, ...file.path.split("/"));
         fs.mkdirSync(path.dirname(targetPath), { recursive: true });
         fs.writeFileSync(targetPath, file.content);
+        // A container may read a file as another user than its owner: nginx in ollama-proxy runs
+        // as user 101. A strict umask, such as 077, would leave the file readable only by its owner.
+        fs.chmodSync(targetPath, 0o644);
     }
 }
