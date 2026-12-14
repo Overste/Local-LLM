@@ -5,6 +5,7 @@
 #   bin/eval.sh php-bug large-file   only these tasks
 #   EVAL_REPEAT=3 bin/eval.sh    each task three times
 #   LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json bin/eval.sh   another model
+#   EVAL_ORACLE=1 bin/eval.sh    test the checks, without a model
 # Settings, all optional:
 #   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
 #                      arguments, for example "bun cli/src/main.ts". It is split
@@ -16,6 +17,9 @@
 #   EVAL_OLLAMA_LOG    an Ollama log file. The run counts the lines about
 #                      truncated prompts in it, default n/a.
 #   EVAL_RESULTS       the results file, default out/eval-results.tsv
+#   EVAL_ORACLE        1 to run each check on the untouched project, where it
+#                      must fail, and with the task's solution.patch, where it
+#                      must pass. No model is asked and no results are added.
 # Every run is added to the results file. Each attempt keeps the agent's events,
 # its changes and the output of the check in out/eval-runs/<run>/<task>.<try>/.
 # It runs on Linux, macOS or WSL, where the host path of a folder equals its
@@ -54,6 +58,7 @@ repeat_count="${EVAL_REPEAT:-1}"
 results_file="${EVAL_RESULTS:-$repo_root/out/eval-results.tsv}"
 kv_cache="${EVAL_KV_CACHE:-n/a}"
 ollama_log="${EVAL_OLLAMA_LOG:-}"
+oracle_mode="${EVAL_ORACLE:-0}"
 run_id="$(date +%Y%m%d-%H%M%S)"
 # To see later why an attempt passed or failed. out/ is not in git: the events
 # hold whatever the agent read.
@@ -97,9 +102,11 @@ for task in "${task_names[@]}"; do
   [ -f "$tasks_dir/$task/prompt.txt" ] || die "unknown task '$task'" "see the folders in eval/tasks"
 done
 
-endpoint_url="http://127.0.0.1:$model_port"
-curl -fsS --max-time 5 "$endpoint_url/v1/models" >/dev/null 2>&1 ||
-  die "nothing answers at $endpoint_url" "start your model server, then run: ${local_llm[*]} up"
+if [ "$oracle_mode" != 1 ]; then
+  endpoint_url="http://127.0.0.1:$model_port"
+  curl -fsS --max-time 5 "$endpoint_url/v1/models" >/dev/null 2>&1 ||
+    die "nothing answers at $endpoint_url" "start your model server, then run: ${local_llm[*]} up"
+fi
 
 if [ -n "$ollama_log" ] && [ ! -r "$ollama_log" ]; then
   die "EVAL_OLLAMA_LOG '$ollama_log' is not a readable file" "set EVAL_OLLAMA_LOG to Ollama's log file, or unset it"
@@ -137,6 +144,59 @@ agent_diff() {
 count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
+
+# Runs a task's check in the container, in the project folder. check.sh and
+# check-lib.sh must be in the folder above it.
+run_check() {
+  local project_dir="$1"
+  "${local_llm[@]}" exec --workdir "$project_dir" sh ../check.sh </dev/null 2>/dev/null
+}
+
+# Oracle mode tests the tasks, not a model: each check must fail on the
+# untouched project and pass once the task's solution.patch is applied. A check
+# that a correct solution cannot pass, or that passes without any work, makes
+# every model look worse or better than it is.
+if [ "$oracle_mode" = 1 ]; then
+  problems=0
+  info "Checking ${#task_names[@]} task(s) without a model"
+  printf '%-22s %-9s %-9s  %s\n' task untouched solved reason
+  for task in "${task_names[@]}"; do
+    solution="$tasks_dir/$task/solution.patch"
+    [ -f "$solution" ] ||
+      die "task '$task' has no solution.patch" "add eval/tasks/$task/solution.patch: the git diff of a correct solution"
+    task_dir="$run_dir/$task.oracle"
+    project_dir="$task_dir/project"
+    prepare_project "$task" "$project_dir"
+    cp "$tasks_dir/$task/check.sh" "$repo_root/eval/check-lib.sh" "$task_dir/"
+
+    untouched_result=PASS
+    untouched_output="$(run_check "$project_dir")" || untouched_result=FAIL
+    git -C "$project_dir" apply "$solution" ||
+      die "the solution.patch of task '$task' does not apply to its project" "make it again with git diff in a copy of eval/tasks/$task/project"
+    solved_result=PASS
+    solved_output="$(run_check "$project_dir")" || solved_result=FAIL
+
+    # For a good task, show why the check fails on the untouched project, so a
+    # failure for another cause, such as a missing tool, stands out.
+    reason="$(tail -n 1 <<<"$untouched_output")"
+    if [ "$untouched_result" = PASS ]; then
+      reason="the check passes without any change"
+    fi
+    if [ "$solved_result" = FAIL ]; then
+      reason="the solution fails: $(tail -n 1 <<<"$solved_output")"
+    fi
+    if [ "$untouched_result" = PASS ] || [ "$solved_result" = FAIL ]; then
+      problems=$((problems + 1))
+    fi
+    printf '%-22s %-9s %-9s  %s\n' "$task" "$untouched_result" "$solved_result" "$reason"
+  done
+  echo
+  if [ "$problems" -gt 0 ]; then
+    die "the check of $problems task(s) does not tell a solved task from an untouched one" "fix check.sh or solution.patch of each task above with a reason"
+  fi
+  info "Each check fails on the untouched project and passes with its solution"
+  exit 0
+fi
 
 results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls')"
 mkdir -p "$(dirname "$results_file")"
@@ -220,7 +280,7 @@ for task in "${task_names[@]}"; do
     cp "$tasks_dir/$task/check.sh" "$repo_root/eval/check-lib.sh" "$task_dir/"
     result=FAIL
     reason=""
-    if check_output="$("${local_llm[@]}" exec --workdir "$project_dir" sh ../check.sh </dev/null 2>/dev/null)"; then
+    if check_output="$(run_check "$project_dir")"; then
       result=PASS
       passed=$((passed + 1))
       passed_by_task[$task]=$((${passed_by_task[$task]} + 1))

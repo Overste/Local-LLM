@@ -1,0 +1,26 @@
+diff --git a/src/StationService.php b/src/StationService.php
+index e26bedf..cb2d31e 100644
+--- a/src/StationService.php
++++ b/src/StationService.php
+@@ -10,4 +10,21 @@ class StationService
+     {
+         return 'North Sea monitoring network';
+     }
++
++    /**
++     * @return array<string, float>
++     */
++    public function getStationDepths(): array
++    {
++        return [
++            'ST-8124' => 94.9,
++            'ST-8416' => 79.8,
++            'ST-0275' => 24.7,
++            'ST-2738' => 33.7,
++            'ST-9127' => 11.7,
++            'ST-3028' => 79.7,
++            'ST-1253' => 30.6,
++            'ST-9275' => 60.2,
++        ];
++    }
+ }

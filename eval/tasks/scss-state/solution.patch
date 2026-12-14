@@ -1,0 +1,17 @@
+diff --git a/assets/styles/card.scss b/assets/styles/card.scss
+index f84e011..e8c5faa 100644
+--- a/assets/styles/card.scss
++++ b/assets/styles/card.scss
+@@ -5,4 +5,12 @@
+     background: var(--color-surface);
+     border-radius: var(--radius-md);
+     transition: var(--transition-fast);
++
++    &:hover {
++        background: var(--color-highlight);
++    }
++
++    @media (min-width: $breakpoint-md) {
++        padding: var(--space-lg);
++    }
+ }

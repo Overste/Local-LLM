@@ -1,0 +1,13 @@
+diff --git a/src/PriceCalculator.php b/src/PriceCalculator.php
+index daef109..517076c 100644
+--- a/src/PriceCalculator.php
++++ b/src/PriceCalculator.php
+@@ -12,7 +12,7 @@ class PriceCalculator
+     public function getTotal(array $lines): float
+     {
+         $total = 0.0;
+-        for ($index = 1; $index < count($lines); $index++) {
++        for ($index = 0; $index < count($lines); $index++) {
+             $total += $lines[$index]['price'] * $lines[$index]['quantity'];
+         }
+ 

@@ -622,6 +622,15 @@ with its changes to the project, and `check.txt` with the output of the check.
 `out/` is not in git, and the events hold whatever the agent read. Remove old
 runs by hand.
 
+Each task folder holds `prompt.txt`, the `project` the agent works in,
+`check.sh` and `solution.patch`, the `git diff` of a correct solution. The agent
+sees only the project. `EVAL_ORACLE=1 bin/eval.sh` tests the checks without a
+model: each check must fail on the untouched project and pass once
+`solution.patch` is applied. Run it after you add a task or change a check. A
+check that a correct solution cannot pass, or that passes without any work,
+makes each model look worse or better than it is. It shows only that one
+solution passes: a check can still refuse another correct way to write it.
+
 It calls the executable named by `LOCAL_LLM_BIN`, by default `local-llm`. The
 variable may hold a command with arguments, split on spaces, such as
 `bun cli/src/main.ts`.
@@ -1056,7 +1065,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
-| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check, and settings to compare |
+| `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project, a check and a correct solution, and settings to compare |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |

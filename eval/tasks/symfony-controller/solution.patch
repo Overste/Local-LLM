@@ -1,0 +1,21 @@
+diff --git a/src/Controller/NewsController.php b/src/Controller/NewsController.php
+index a58014f..dcc77c2 100644
+--- a/src/Controller/NewsController.php
++++ b/src/Controller/NewsController.php
+@@ -18,4 +18,16 @@ class NewsController extends AbstractController
+ 
+         return $this->render('news/list.html.twig', ['page' => $page]);
+     }
++
++    #[Route('/news/archive', name: 'news-archive')]
++    public function archive(Request $request): Response
++    {
++        $page = $request->query->getInt('page', 1);
++
++        $response = $this->render('news/archive.html.twig', ['page' => $page]);
++        $response->setPublic();
++        $response->setMaxAge(3600);
++
++        return $response;
++    }
+ }

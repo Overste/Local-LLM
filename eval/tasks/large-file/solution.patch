@@ -1,0 +1,13 @@
+diff --git a/src/ReportBuilder.php b/src/ReportBuilder.php
+index 7d9ccf1..3d62cdb 100644
+--- a/src/ReportBuilder.php
++++ b/src/ReportBuilder.php
+@@ -1588,7 +1588,7 @@ class ReportBuilder
+ 
+     public function getRate317(): int
+     {
+-        return 317 * 8;
++        return 317 * 7;
+     }
+ 
+     public function getRate318(): int

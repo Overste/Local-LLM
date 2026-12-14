@@ -1,0 +1,26 @@
+diff --git a/src/Repository/OrganisationRepository.php b/src/Repository/OrganisationRepository.php
+index fac8c5b..b922294 100644
+--- a/src/Repository/OrganisationRepository.php
++++ b/src/Repository/OrganisationRepository.php
+@@ -28,4 +28,21 @@ class OrganisationRepository
+         $result = $queryBuilder->executeQuery();
+         return $result->fetchAssociative() ?: null;
+     }
++
++    public function getOrganisationByEdmoCode(string $edmoCode): ?array
++    {
++        $queryBuilder = $this->lib->conn->createQueryBuilder();
++        $queryBuilder->select(
++                'org.uuid',
++                'org.name',
++                'c.name AS country_name'
++            )
++            ->from(self::ORGANISATIONS_TABLE, 'org')
++            ->leftJoin('org', CountryRepository::COUNTRY_TABLE, 'c', 'org.country = c.n_code')
++            ->where('org.edmo_code = :edmoCode')
++            ->setParameter('edmoCode', $edmoCode);
++
++        $result = $queryBuilder->executeQuery();
++        return $result->fetchAssociative() ?: null;
++    }
+ }
