@@ -77,6 +77,15 @@ those come from the tool's code and config.
   Ollama. Its log then shows `Ollama cloud disabled: true`, and `verify`
   checks it. For a model on another machine, do this on that machine.
 
+  With llama.cpp's `llama-server`, start it without a multimodal projector,
+  the part of a model that reads images: leave out `--mmproj`, and add
+  `--no-mmproj` with `-hf`, which downloads a projector when the model has
+  one. With a projector, `llama-server` fetches an image, audio or video URL
+  in a request from the internet, also a URL that a process in the container
+  sends through the proxy, and the URL can carry your code. `verify` does not
+  check this. Ollama reads only images inside the request. For another server
+  that reads images, check that it fetches no URL from a request.
+
 No WSL distribution, bash or Node is needed.
 
 ## Install
@@ -570,10 +579,12 @@ First unload the Ollama model, so that `llama-server` gets the VRAM:
 same name, context and port as the file, on `127.0.0.1`:
 
 ```sh
-llama-server -m <model>.gguf --alias gpt-oss-120b --jinja -c 32768 --host 127.0.0.1 --port 1234
+llama-server -m <model>.gguf --alias gpt-oss-120b --jinja --no-mmproj -c 32768 --host 127.0.0.1 --port 1234
 ```
 
 `--jinja` makes it use the model's chat template, which tool calls need.
+`--no-mmproj` and no `--mmproj` keep it from fetching image URLs: see
+[Requirements](#requirements).
 Flags such as `--n-cpu-moe`, which keeps the experts of a MoE model in system
 RAM, go on the same line. Then run the eval with the override:
 
@@ -804,7 +815,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.
   Ollama itself can reach the internet: `/api/pull` fetches from any host in a
   model name, the way `hf.co/...` works, and `/api/push` uploads to one.
-  Without the proxy, an agent could send code out that way.
+  Without the proxy, an agent could send code out that way. Through
+  `/v1/chat/completions` itself, Ollama with its cloud on sends a request for
+  a `:cloud` model to ollama.com, and `llama-server` with a multimodal
+  projector fetches an image URL: see [Requirements](#requirements).
 - The proxy reaches your model server through a relay container, which
   passes a unix socket on to the model's port. On Linux with rootful Docker
   the relay uses the host's network, to reach a model on `127.0.0.1`. The tool
