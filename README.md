@@ -616,6 +616,16 @@ added to `out/eval-results.tsv`. A local model does not answer the same way
 twice, so run each task more than once: `EVAL_REPEAT=3 bin/eval.sh` prints per
 task how often it was solved.
 
+The end of a run shows how far to trust the score. `Solved in each of the 3
+tries` counts the tasks the model solved every time: a model you leave alone
+with a task must solve it each time, not now and then. The total gets a 95%
+interval (a Wilson interval), the range the real pass rate lies in. With 7 tasks
+and 3 tries, 15 of 21 runs gives 50-86% and 18 of 21 gives 65-95%: the ranges
+overlap, so count a difference of 3 runs or less as a tie. Compare two models
+per task instead, on the same tasks and tries. More tries make the score of
+each task surer, but say nothing about work that is not in the tasks: only more
+tasks do.
+
 Each attempt keeps three files in `out/eval-runs/<run>/<task>.<try>/`, to see
 why it passed or failed: `events.jsonl` with what the agent did, `agent.diff`
 with its changes to the project, and `check.txt` with the output of the check.

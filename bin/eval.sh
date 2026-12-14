@@ -145,6 +145,20 @@ count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
+# Prints the 95% Wilson interval of <passed> of <total> runs, such as "50-86%":
+# the range the real pass rate lies in. Unlike p +/- 1.96 * sqrt(p(1-p)/n), it
+# also holds for a few runs and for a score of none or all.
+wilson_interval() {
+  awk -v passed="$1" -v total="$2" 'BEGIN {
+    z = 1.96
+    rate = passed / total
+    denominator = 1 + z * z / total
+    center = (rate + z * z / (2 * total)) / denominator
+    margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
+    printf "%.0f-%.0f%%\n", 100 * (center - margin), 100 * (center + margin)
+  }'
+}
+
 # Runs a task's check in the container, in the project folder. check.sh and
 # check-lib.sh must be in the folder above it.
 run_check() {
@@ -305,10 +319,18 @@ done
 echo
 if [ "$repeat_count" -gt 1 ]; then
   info "Solved per task:"
+  always_solved=0
   for task in "${task_names[@]}"; do
     printf '    %-22s %s of %s\n' "$task" "${passed_by_task[$task]}" "$repeat_count"
+    if [ "${passed_by_task[$task]}" -eq "$repeat_count" ]; then
+      always_solved=$((always_solved + 1))
+    fi
   done
+  # A model you can leave alone with a task must solve it each time, not now
+  # and then.
+  info "Solved in each of the $repeat_count tries: $always_solved of ${#task_names[@]} task(s)"
 fi
-info "$passed of $((${#task_names[@]} * repeat_count)) run(s) solved by $model_label"
+run_count=$((${#task_names[@]} * repeat_count))
+info "$passed of $run_count run(s) solved by $model_label, 95% interval $(wilson_interval "$passed" "$run_count")"
 info "Results added to $results_file"
 info "Events, changes and check output of each attempt in $runs_dir"
