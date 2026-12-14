@@ -678,6 +678,16 @@ Two settings fill columns of the results file:
 `EVAL_TIMEOUT` (seconds per task, default 900) and `EVAL_RESULTS` (the results
 file) are optional too.
 
+The last columns of each row say what else the result depends on, so a change
+between two runs shows: `opencode_version` as the container reports it,
+`harness_commit` (the commit of this repo, with `-dirty` for changes not yet
+committed), `rules_hash` (the first 12 characters of `git hash-object` of your
+rules file, or `none`), `server_kind`, `override` (the value of
+`LOCAL_LLM_CONFIG_OVERRIDE`, or `none`) and `timeout_seconds`. With a released
+executable in `LOCAL_LLM_BIN`, the agents and plugins come from that
+executable, not from `harness_commit`. An older results file gets the names of
+the new columns in its first line; its rows keep their columns.
+
 ## Troubleshooting
 
 **`nothing answers at http://127.0.0.1:<port>`**

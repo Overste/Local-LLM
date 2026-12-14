@@ -65,6 +65,23 @@ projects_dir="$(jq -r '.projectsDir' <<<"$config_json")"
 model_port="$(jq -r '.model.port' <<<"$config_json")"
 context_tokens="$(jq -r '.model.contextTokens' <<<"$config_json")"
 model_label="$(jq -r '.model.ollamaBase // .model.name' <<<"$config_json")"
+server_kind="$(jq -r '.model.serverKind' <<<"$config_json")"
+rules_file="$(jq -r '.rulesFile // ""' <<<"$config_json")"
+override="${LOCAL_LLM_CONFIG_OVERRIDE:-none}"
+
+# What else a result depends on, for the columns at the end of each row: the
+# commit of this repo, with -dirty for changes not committed yet, and a short
+# hash of the rules file. git hash-object works the same on Linux and macOS.
+harness_commit="$(git -C "$repo_root" rev-parse --short HEAD)" ||
+  die "could not read the commit of $repo_root" "run bin/eval.sh from a git checkout of the repo"
+if [ -n "$(git -C "$repo_root" status --porcelain)" ]; then
+  harness_commit="$harness_commit-dirty"
+fi
+rules_hash="none"
+if [ -n "$rules_file" ]; then
+  rules_hash="$(git hash-object "$rules_file" | cut -c1-12)" ||
+    die "could not read the rules file $rules_file" "fix rulesFile in the config, see: ${local_llm[*]} config"
+fi
 
 # The container only sees the projects folder, so the tasks run in a folder in there.
 run_dir="$projects_dir/.local-llm-eval.$$"
@@ -91,9 +108,11 @@ fi
 # exec builds the image on its first call. Run it once here, before the timers
 # start and with its errors visible, so a failed build, a stopped Docker or a
 # missing config, rules file, agent or plugin stops the eval instead of becoming
-# FAIL rows in the results. require-harness reports the missing files.
-"${local_llm[@]}" exec require-harness true </dev/null ||
+# FAIL rows in the results. require-harness reports the missing files. The run
+# also asks OpenCode for its version, which it prints as "opencode v2.3.0".
+opencode_version_output="$("${local_llm[@]}" exec require-harness opencode --version </dev/null)" ||
   die "could not start OpenCode in its container" "run: ${local_llm[*]} verify --no-agent"
+opencode_version="${opencode_version_output##* v}"
 
 prepare_project() {
   local task="$1" project_dir="$2"
@@ -119,9 +138,25 @@ count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
+results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
-  printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\n' >"$results_file"
+  printf '%s\n' "$results_header" >"$results_file"
+else
+  existing_header="$(head -n 1 "$results_file")"
+  if [ "$existing_header" != "$results_header" ]; then
+    # New columns come at the end, so the header of an older file is the start
+    # of this one. It gets the names of the new columns; its rows keep theirs.
+    case "$results_header" in
+      "$existing_header"*)
+        { printf '%s\n' "$results_header"; tail -n +2 "$results_file"; } >"$results_file.new"
+        mv "$results_file.new" "$results_file"
+        ;;
+      *)
+        die "the results file $results_file has other columns than this script writes" "set EVAL_RESULTS to a new file"
+        ;;
+    esac
+  fi
 fi
 
 passed=0
@@ -189,11 +224,11 @@ for task in "${task_names[@]}"; do
     printf '%s\n' "$check_output" >"$attempt_dir/check.txt"
 
     printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
-    # kv_cache is the last column, so the rows of an older results file keep
-    # their columns. The attempts of a task share its run and task columns.
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    # New columns go at the end, so the rows of an older results file keep their
+    # columns. The attempts of a task share its run and task columns.
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
-      "$kv_cache" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$task_timeout" >>"$results_file"
   done
 done
 
