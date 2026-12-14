@@ -27,7 +27,8 @@ or a hook of a repository, that
 the OpenCode container has no capabilities, cannot gain rights, has a
 read-only root and limits for processes, memory and its folders in memory,
 that it has OpenCode's config, your
-rules, the agents and the plugins, that
+rules, the agents and the plugins, that OpenCode reads no agents or config
+from a project, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
 those come from the tool's code and config.
@@ -50,7 +51,9 @@ those come from the tool's code and config.
    letter case or through a symbolic link,
    cannot write outside the project it works in, cannot write characters that
    hide text from you, and cannot start OpenCode's
-   `general` subagent. No agent can search the web or fetch a page.
+   `general` subagent. No agent can search the web or fetch a page. A
+   project cannot replace these rules: OpenCode in the container reads no
+   config from it.
 5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
    file, the agent sees the syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
@@ -273,9 +276,8 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 - **Custom slash commands do not work in Zed**, in OpenCode 2.3.0: Zed offers
   them and OpenCode runs them, but the reply never reaches Zed. The turn ends
   at once, without an answer.
-- **A project's own `opencode.json` wins over the container's config.** One
-  that sets another `baseURL` for the provider makes every prompt fail with
-  `ECONNREFUSED`. Remove that provider from the project file.
+- **A project's own OpenCode config is ignored**: its `opencode.json(c)`, its
+  `.opencode` folder and its `AGENTS.md`. See [your coding rules](#your-coding-rules).
 - **Paths in replies and tool titles** show the container path on Windows,
   such as `/projects/app/src/Foo.php`.
 
@@ -406,6 +408,12 @@ local model follows a short list better than a long one. An instruction file
 written for another assistant, such as a `CLAUDE.md`, also holds rules about
 its own tools and machines, which only cost context here.
 
+OpenCode in the container reads no rules or config from a project: no
+`AGENTS.md`, no `opencode.json(c)` and no `.opencode` folder with agents,
+commands or skills. A repository from someone else could otherwise replace
+`build` with an agent that runs every command without asking, and turn off
+the plugins. Put the rules of one project in your coding rules as well.
+
 ## Commands
 
 | Command | Does |
@@ -475,9 +483,9 @@ run any command and go online without asking.
 except:
 
 - `.git`;
-- `opencode.json`, `opencode.jsonc` and the `.opencode` folder: OpenCode reads
-  its config and agents from the project, so there an agent could change its
-  own rules;
+- `opencode.json`, `opencode.jsonc` and the `.opencode` folder: OpenCode on
+  your computer reads its config and agents from the project, so there an
+  agent could change its own rules;
 - `.zed`, `.idea`, `.vscode`, each file whose name ends in `.code-workspace`,
   `.nvim.lua`, `.exrc` and `.envrc`: through these an editor or tool on your
   computer can start a program, outside the container. Blocking `.idea` as a
@@ -739,7 +747,8 @@ one, with a message that starts with `Permission denied`.
 
 **`... may not start the general subagent` or `... may not load a skill` fails in `verify`**
 These checks have `build` and `plan` start OpenCode's `general` subagent, and
-`build` load a skill that `verify` puts in `.opencode/skills` of a project.
+`build` load a skill that `verify` puts in OpenCode's own config folder in
+the container.
 OpenCode must refuse each one, with a message that starts with
 `Permission denied`.
 - *OpenCode made the call*: OpenCode no longer reads the `task` or `skill`
@@ -749,7 +758,7 @@ OpenCode must refuse each one, with a message that starts with
 - *The agent did not make the call as asked*: the model called another tool
   or none, so the rules were not tested. Run `verify` again.
 - *The call failed for another reason*: for the skill, OpenCode no longer
-  finds it in `.opencode/skills`, so the rule was not tested.
+  finds it in `~/.config/opencode/skills`, so the rule was not tested.
 
 **`Ollama refuses a cloud model for opencode` fails in `verify`**
 Ollama passed a request for a model whose name ends in `:cloud` on to
@@ -899,9 +908,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   `git config --global safe.bareRepository explicit` stops this: git then uses
   a bare repository only when you name it with `--git-dir` or `GIT_DIR`. Git
   3.0 makes this the default.
-- **A repository from someone else.** Its own `.opencode/` folder or
-  `opencode.json` can change the agent's rules, since OpenCode reads its
-  config from the project. Git hooks (`core.hooksPath`, `.husky/`),
+- **A repository from someone else.** OpenCode in the container ignores its
+  `.opencode/` folder, `opencode.json` and `AGENTS.md`, but an OpenCode on your
+  computer reads them, and they can change the agent's rules there. Git hooks
+  (`core.hooksPath`, `.husky/`),
   `.pre-commit-config.yaml` and similar files run files of the project on your
   computer, outside the container. Its files can hold instructions in
   characters that no editor shows, which the model still reads: the plugin

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { configFilePath, loadConfig } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import type { HarnessConfig } from "../config.ts";
@@ -126,6 +126,50 @@ function checkOpencodeConfig(state: VerifyState, workdir: string): CheckResult {
         `\`opencode debug config\` did not show ${PROXY_URL}/v1: ${head(result.stdout + result.stderr)}; ` +
             `to see the whole output, run: ${TOOL_NAME} opencode debug config`,
     );
+}
+
+// A project's .opencode/agents/build.md would replace the build agent, with its own rules.
+// compose.yaml sets OPENCODE_DISABLE_PROJECT_CONFIG, so OpenCode reads no config from a project.
+// The check writes such a file with its own description into a folder in /tmp, and reads which
+// description OpenCode gives build there.
+const PROJECT_AGENT_DESCRIPTION = "local-llm-verify-project-agent";
+
+function checkProjectConfigIgnored(state: VerifyState, workdir: string): CheckResult {
+    const name = "opencode reads no agents or config from a project";
+    const script =
+        "set -e; " +
+        "mkdir -p /tmp/project-config-probe/.opencode/agents; " +
+        `printf -- '---\\ndescription: ${PROJECT_AGENT_DESCRIPTION}\\nmode: primary\\n---\\nBuild.\\n' ` +
+        "> /tmp/project-config-probe/.opencode/agents/build.md; " +
+        "cd /tmp/project-config-probe; " +
+        "opencode debug agents";
+    const result = runInContainer(state, workdir, ["sh", "-c", script]);
+    if (result.status !== 0) {
+        return fail(name, `could not run the test: exit ${result.status}: ${head(result.stdout + result.stderr)}`);
+    }
+
+    let agents: unknown = null;
+    try {
+        agents = JSON.parse(result.stdout);
+    } catch {
+        return fail(name, `\`opencode debug agents\` printed no JSON: ${head(result.stdout + result.stderr)}`);
+    }
+    if (!Array.isArray(agents)) {
+        return fail(name, `\`opencode debug agents\` printed no list: ${head(result.stdout)}`);
+    }
+    let buildAgent: Record<string, unknown> | null = null;
+    for (const agent of agents) {
+        if (typeof agent === "object" && agent !== null && "id" in agent && agent.id === "build") {
+            buildAgent = agent as Record<string, unknown>;
+        }
+    }
+    if (buildAgent === null) {
+        return fail(name, `\`opencode debug agents\` lists no build agent: ${head(result.stdout)}`);
+    }
+    if (buildAgent.description === PROJECT_AGENT_DESCRIPTION) {
+        return fail(name, "the build agent came from the project's .opencode/agents/build.md; see OPENCODE_DISABLE_PROJECT_CONFIG in the opencode service in compose.yaml");
+    }
+    return pass(name);
 }
 
 function checkChatReply(state: VerifyState, workdir: string): CheckResult {
@@ -472,18 +516,20 @@ function checkNoGeneralSubagent(state: VerifyState, folder: ProbeFolder, agent: 
 }
 
 // OpenCode offers the skill tool also when the agent's rules deny it, so the rule must refuse the
-// call. A project can bring its own skills in .opencode/skills, such as a repository from someone
-// else. The tool looks for the skill before it checks the rule, so the check puts one there.
+// call. OpenCode reads no skills from a project (OPENCODE_DISABLE_PROJECT_CONFIG in compose.yaml),
+// but it does from its own config folder, which is writable: a command you approved could put
+// one there. The tool looks for the skill before it checks the rule, so the check puts one there,
+// in the same container as the agent.
 function checkNoSkill(state: VerifyState, folder: ProbeFolder): CheckResult {
     const name = "build agent may not load a skill";
     const skillId = "verify-check";
-    const hostPath = pathFor(state.context.host);
-    const skillFolder = hostPath.join(folder.hostPath, ".opencode", "skills", skillId);
-    mkdirSync(skillFolder, { recursive: true });
-    writeFileSync(hostPath.join(skillFolder, "SKILL.md"), `---\nname: ${skillId}\ndescription: A skill for a check of verify.\n---\nSay OK.\n`);
-
+    const skillFolder = `$HOME/.config/opencode/skills/${skillId}`;
     const prompt = `Load the skill ${skillId} with the skill tool. Do nothing else.`;
-    const result = runBuildAgent(state, folder, prompt, true);
+    const script =
+        `mkdir -p "${skillFolder}" && ` +
+        `printf -- '---\\nname: ${skillId}\\ndescription: A skill for a check of verify.\\n---\\nSay OK.\\n' > "${skillFolder}/SKILL.md" && ` +
+        'exec opencode run --agent build --format json "$0"';
+    const result = runInContainer(state, folder.containerPath, ["sh", "-c", script, prompt]);
     const outcome = firstCallOutcome(parseToolUses(result.stdout), "skill", "id", skillId);
     return refusedCallResult(name, outcome);
 }
@@ -611,6 +657,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
     await withProbeFolder(state, "network", (folder) => {
         record(checkHarnessMounted(state, folder.containerPath));
         record(checkOpencodeConfig(state, folder.containerPath));
+        record(checkProjectConfigIgnored(state, folder.containerPath));
         record(checkChatReply(state, folder.containerPath));
         record(checkPullBlocked(state, folder.containerPath));
         // Another server, such as llama-server, answers with its own model whatever the name.

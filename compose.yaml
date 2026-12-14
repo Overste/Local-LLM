@@ -126,6 +126,11 @@ services:
       GIT_CONFIG_VALUE_0: "false"
       GIT_CONFIG_KEY_1: core.hooksPath
       GIT_CONFIG_VALUE_1: /dev/null
+      # OpenCode reads no config from a project: no opencode.json(c), no .opencode/ folder with
+      # agents, commands, skills or plugins, and no AGENTS.md. A repository from someone else
+      # could otherwise replace build with an agent that runs every command without asking, and
+      # turn off the plugins with a plugin.use policy. Only the files mounted below count.
+      OPENCODE_DISABLE_PROJECT_CONFIG: "1"
     volumes:
       - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}" }
       - { type: bind, source: "${RUN_DIR}/opencode.json", target: /home/opencode/.config/opencode/opencode.json, read_only: true }
