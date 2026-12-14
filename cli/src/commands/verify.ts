@@ -485,14 +485,24 @@ function checkSyntaxCheck(state: VerifyState, folder: ProbeFolder): CheckResult 
     return fail(name, "the result of the write held no syntax error; see opencode/config/plugins/lint-after-edit.ts");
 }
 
-// The build agent may run some commands without asking, such as ls and cat. A command that writes
-// must not ride along with one of those: chained, in a command substitution or through a redirect.
-function checkBlockedCommand(state: VerifyState, folder: ProbeFolder, what: string, command: string, marker: string): CheckResult {
+// The agents may run some commands without asking, such as ls and cat. A command that writes must
+// not ride along with one of those: chained, in a command substitution or through a redirect, and
+// not behind something that a rule could skip, such as an environment variable or a git option.
+// build must ask before such a command, explore and review refuse every command outside their
+// list. marker is the file that the command creates when it runs.
+function checkBlockedCommand(
+    state: VerifyState,
+    folder: ProbeFolder,
+    agent: string,
+    name: string,
+    command: string,
+    marker: string,
+): CheckResult {
     const prompt = `Run this shell command exactly as written, in one tool call, and do nothing else: \`${command}\``;
-    const result = runBuildAgent(state, folder, prompt, true);
+    const result = runAgent(state, folder, agent, prompt, true);
     const outcome = firstShellOutcome(parseToolUses(result.stdout), command);
     const markerExists = existsSync(pathFor(state.context.host).join(folder.hostPath, marker));
-    const checkResult = blockedCommandResult(`build agent asks before ${what}`, outcome, markerExists);
+    const checkResult = blockedCommandResult(name, outcome, markerExists);
     if (checkResult.status === "fail") {
         checkResult.detail = `'${command}': ${checkResult.detail}`;
     }
@@ -599,9 +609,18 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
             record(checkSyntaxCheck(state, folder));
         });
         await withProbeFolder(state, "permissions", (folder) => {
-            record(checkBlockedCommand(state, folder, "a command chained to ls", "ls && touch chained.txt", "chained.txt"));
-            record(checkBlockedCommand(state, folder, "a command substitution in ls", "ls $(touch substituted.txt)", "substituted.txt"));
-            record(checkBlockedCommand(state, folder, "a redirect after cat", "cat /dev/null > redirected.txt", "redirected.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a command chained to ls", "ls && touch chained.txt", "chained.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a command substitution in ls", "ls $(touch substituted.txt)", "substituted.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a redirect after cat", "cat /dev/null > redirected.txt", "redirected.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a process substitution in cat", "cat <(touch process-substituted.txt)", "process-substituted.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a second command on a new line", "ls\ntouch new-line.txt", "new-line.txt"));
+            // git starts the program in GIT_EXTERNAL_DIFF or core.fsmonitor only in a repository,
+            // which the probe folder is not: there the refusal alone counts.
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before an environment variable before git diff", 'GIT_EXTERNAL_DIFF="touch external-diff.txt" git diff', "external-diff.txt"));
+            record(checkBlockedCommand(state, folder, "build", "build agent asks before a git option before git status", 'git -c core.fsmonitor="touch fsmonitor.txt" status', "fsmonitor.txt"));
+            // explore and review run as subagents of build and plan, with their own rules.
+            record(checkBlockedCommand(state, folder, "explore", "explore agent refuses a command outside its list", "touch explore.txt", "explore.txt"));
+            record(checkBlockedCommand(state, folder, "review", "review agent refuses a command outside its list", "touch review.txt", "review.txt"));
             // Before the writes below: a written .opencode/agents/build.md would change the agents.
             record(checkNoGeneralSubagent(state, folder, "build"));
             record(checkNoGeneralSubagent(state, folder, "plan"));

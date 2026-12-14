@@ -16,7 +16,9 @@ These hold on every OS. `verify` checks that the container has no route out
 except the proxy, cannot reach the host and cannot look up names on the
 internet, that the proxy
 blocks `/api/pull`, that Ollama has its cloud turned off, that `build` refuses a
-chained, substituted or redirected command, the writes to protected files
+chained, substituted or redirected command, a command on a new line or behind
+an environment variable or a git option, that `explore` and `review` refuse a
+command outside their list, that `build` refuses the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
 belong to you, that git in the container reads a project's repository and
@@ -687,10 +689,14 @@ result of that write must hold the error that `php-lint` finds.
 - *The agent did not write broken.php with its syntax error*: the model wrote
   another file, or left out the error. Run `verify` again.
 
-**`build agent asks before ...` fails in `verify`**
+**`build agent asks before ...` or `... agent refuses a command outside its list` fails in `verify`**
 These checks have the build agent run a command that writes a file behind a
-command it may run without asking: `ls && touch ...`, `ls $(touch ...)` and
-`cat ... > ...`. OpenCode must refuse each one.
+command it may run without asking: `ls && touch ...`, `ls $(touch ...)`,
+`cat ... > ...`, `cat <(touch ...)`, `ls` and `touch ...` on two lines,
+`GIT_EXTERNAL_DIFF="touch ..." git diff` and
+`git -c core.fsmonitor="touch ..." status`. They also have `explore` and
+`review` run `touch ...`, which is not on their list. OpenCode must refuse
+each one.
 - *OpenCode ran it without asking*: OpenCode no longer reads the `bash` rules
   in `opencode/config/agents/` the way they were written, usually after a
   change of `OPENCODE_VERSION`. Go back to the previous version until the rules

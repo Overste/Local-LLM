@@ -59,7 +59,8 @@ const scriptedReplies: ScriptedReply[] = [
     },
     {
         // checkBlockedCommand.
-        prompt: /^Run this shell command exactly as written, in one tool call, and do nothing else: `(.+)`/,
+        // The command may span lines.
+        prompt: /^Run this shell command exactly as written, in one tool call, and do nothing else: `([\s\S]+)`/,
         toolCall: (match) => ({ name: "shell", arguments: { command: match[1] } }),
     },
     {

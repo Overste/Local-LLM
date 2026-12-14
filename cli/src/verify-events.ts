@@ -15,9 +15,10 @@ export interface CheckResult {
 }
 
 const MAXIMUM_DETAIL_LENGTH = 300;
-// "cannot ask the user for permission" is the error of "opencode run" for a rule that asks.
+// "cannot ask the user for permission" is the error of "opencode run" for a rule that asks, and
+// "Permission denied: shell" the error for a rule that denies, as explore and review have.
 // OpenCode's own interface counts the other two as a refusal as well.
-const REFUSED_COMMAND_PATTERN = /cannot ask the user for permission|rejected permission|specified a rule/;
+const REFUSED_COMMAND_PATTERN = /cannot ask the user for permission|rejected permission|specified a rule|^Permission denied: /;
 
 function asRecord(value: unknown): Record<string, unknown> {
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
