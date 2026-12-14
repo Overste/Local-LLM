@@ -22,7 +22,8 @@ command outside their list, that `build` refuses the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
 cannot load a skill, that the syntax check reports an error, that files the container creates
 belong to you, that git in the container reads a project's repository and
-starts no program named in `~/.gitconfig`, that
+starts no program named in `~/.gitconfig`, nor the `core.fsmonitor` program
+or a hook of a repository, that
 the OpenCode container has no capabilities, cannot gain rights, has a
 read-only root and limits for processes, memory and its folders in memory,
 that it has OpenCode's config, your
@@ -836,7 +837,13 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   `~/.gitconfig` or `~/.config/git/config`. `build` runs `git status` and
   `git diff` without asking, and a `~/.gitconfig` written by a command you
   approved could otherwise name a program in `core.fsmonitor` or
-  `diff.external` that those commands start.
+  `diff.external` that those commands start. It also ignores
+  `core.fsmonitor` and `core.hooksPath` in a project's `.git/config`, which
+  such a command can change as well: `git status` starts no fsmonitor program,
+  and `git commit` in the container runs no hook, also not the project's own.
+  A `.git/config` can still name a program that `git diff` starts, such as in
+  `diff.external`. Git on your computer still reads all of `.git/config`:
+  look at it after a command you approved.
 - The container has no route to the internet. It is on an internal network
   and reaches the model only through the proxy, an nginx container that passes
   on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.

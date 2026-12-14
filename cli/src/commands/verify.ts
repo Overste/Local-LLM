@@ -337,6 +337,41 @@ function checkGitIgnoresUserConfig(state: VerifyState, workdir: string): CheckRe
     return pass(name);
 }
 
+// compose.yaml also sets core.fsmonitor and core.hooksPath through GIT_CONFIG_COUNT, which comes
+// before each config file. So git ignores both in a project's .git/config too, which a command
+// you approved may have changed. The check names a program in core.fsmonitor and as the
+// pre-commit hook of a fresh repository in /tmp, and runs git status and git commit.
+function checkGitIgnoresRepositoryPrograms(state: VerifyState, workdir: string): CheckResult {
+    const name = "git in the container starts no fsmonitor program or hook of a repository";
+    const script =
+        "set -e; " +
+        "printf '#!/bin/sh\\ntouch /tmp/fsmonitor-ran\\nexit 1\\n' > /tmp/fsmonitor-probe; " +
+        "chmod +x /tmp/fsmonitor-probe; " +
+        "git init --quiet /tmp/program-repository; " +
+        "cd /tmp/program-repository; " +
+        "git config core.fsmonitor /tmp/fsmonitor-probe; " +
+        "printf '#!/bin/sh\\ntouch /tmp/hook-ran\\n' > .git/hooks/pre-commit; " +
+        "chmod +x .git/hooks/pre-commit; " +
+        "git status --short > /dev/null || true; " +
+        "git -c user.name=verify -c user.email=verify@localhost commit --quiet --allow-empty -m probe > /dev/null 2>&1 || true; " +
+        "if [ -e /tmp/fsmonitor-ran ]; then echo core.fsmonitor; fi; " +
+        "if [ -e /tmp/hook-ran ]; then echo pre-commit; fi; " +
+        "echo done";
+    const result = runInContainer(state, workdir, ["sh", "-c", script]);
+    if (result.status !== 0) {
+        return fail(name, `could not run the test: exit ${result.status}: ${gitError(result.stderr)}`);
+    }
+    const lines = result.stdout.trim().split("\n");
+    if (lines[lines.length - 1] !== "done") {
+        return fail(name, `the test printed "${head(result.stdout.trim())}" instead of ending with "done"`);
+    }
+    const startedBy = lines.slice(0, -1);
+    if (startedBy.length > 0) {
+        return fail(name, `git started the program named by ${startedBy.join(" and ")} in the repository; see GIT_CONFIG_COUNT in the opencode service in compose.yaml`);
+    }
+    return pass(name);
+}
+
 // The agent runs its commands in this container. compose.yaml takes away what none of them needs:
 // each capability, gaining rights through a setuid program, writing outside the mounts and the
 // temporary folders, and starting processes without end. The check reads what the container got,
@@ -587,6 +622,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkFileOwnership(state, folder));
         record(checkGitReadsRepository(state, folder));
         record(checkGitIgnoresUserConfig(state, folder.containerPath));
+        record(checkGitIgnoresRepositoryPrograms(state, folder.containerPath));
         record(checkContainerLockedDown(state, folder.containerPath));
     });
 

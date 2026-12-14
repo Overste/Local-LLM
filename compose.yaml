@@ -116,6 +116,16 @@ services:
       # the git status and git diff that build runs without asking would start it. The system
       # config of the image, with safe.directory, still applies.
       GIT_CONFIG_GLOBAL: /dev/null
+      # git ignores core.fsmonitor and core.hooksPath in every config file, also in a project's
+      # .git/config that a command you approved changed: these settings come before each file.
+      # So git status starts no fsmonitor program, and git commit in the container runs no hook,
+      # also not the project's own. A .git/config can still name a program for git diff, such as
+      # in diff.external: an empty value there would break git diff.
+      GIT_CONFIG_COUNT: "2"
+      GIT_CONFIG_KEY_0: core.fsmonitor
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.hooksPath
+      GIT_CONFIG_VALUE_1: /dev/null
     volumes:
       - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}" }
       - { type: bind, source: "${RUN_DIR}/opencode.json", target: /home/opencode/.config/opencode/opencode.json, read_only: true }
