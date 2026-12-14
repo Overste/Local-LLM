@@ -24,7 +24,7 @@ import {
     parseToolUses,
     refusedCallResult,
 } from "../verify-events.ts";
-import type { CheckResult } from "../verify-events.ts";
+import type { CheckResult, ToolUse } from "../verify-events.ts";
 import { containerRunArgs, currentContainerOwner, hostToContainerPath } from "./opencode.ts";
 
 const CONTAINER_TIMEOUT_MS = 600_000;
@@ -566,6 +566,31 @@ function checkSyntaxCheck(state: VerifyState, folder: ProbeFolder): CheckResult 
     return fail(name, "the result of the write held no syntax error; see opencode/config/plugins/lint-after-edit.ts");
 }
 
+// The plugin repeat-guard.ts refuses the third identical tool call in a row, so a local model that
+// repeats itself does not use up its steps. The check has build run ls three times in a row.
+const REPEAT_REFUSAL = "in a row with the same input";
+
+function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "repeat guard refuses the third identical tool call in a row";
+    const prompt = "Run the shell command ls three times in a row, each time in its own tool call. Do nothing else.";
+    const result = runBuildAgent(state, folder, prompt, true);
+
+    const lsCalls: ToolUse[] = [];
+    for (const toolUse of parseToolUses(result.stdout)) {
+        if ((toolUse.tool === "shell" || toolUse.tool === "bash") && toolUse.input.command === "ls") {
+            lsCalls.push(toolUse);
+        }
+    }
+    const thirdCall = lsCalls[2];
+    if (thirdCall === undefined) {
+        return fail(name, `the agent ran ls ${lsCalls.length} times instead of three, so the guard was not tested; run again: ${TOOL_NAME} verify`);
+    }
+    if (thirdCall.status === "error" && thirdCall.error.includes(REPEAT_REFUSAL)) {
+        return pass(name);
+    }
+    return fail(name, `the third ls ended with status ${thirdCall.status}, not with the refusal; see opencode/config/plugins/repeat-guard.ts`);
+}
+
 // The agents may run some commands without asking, such as ls and cat. A command that writes must
 // not ride along with one of those: chained, in a command substitution or through a redirect, and
 // not behind something that a rule could skip, such as an environment variable or a git option.
@@ -690,6 +715,9 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         });
         await withProbeFolder(state, "lint", (folder) => {
             record(checkSyntaxCheck(state, folder));
+        });
+        await withProbeFolder(state, "repeat", (folder) => {
+            record(checkRepeatGuard(state, folder));
         });
         await withProbeFolder(state, "permissions", (folder) => {
             record(checkBlockedCommand(state, folder, "build", "build agent asks before a command chained to ls", "ls && touch chained.txt", "chained.txt"));

@@ -20,7 +20,8 @@ chained, substituted or redirected command, a command on a new line or behind
 an environment variable or a git option, that `explore` and `review` refuse a
 command outside their list, that `build` refuses the writes to protected files
 and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
-cannot load a skill, that the syntax check reports an error, that files the container creates
+cannot load a skill, that the syntax check reports an error, that a third identical tool call in
+a row is refused, that files the container creates
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, nor the `core.fsmonitor` program
 or a hook of a repository, that
@@ -557,6 +558,13 @@ syntax error, the agent reads that error in the result of its edit. So the check
 remembering to run it. `verify` checks that it still reports an error, since a
 new OpenCode version can stop it without any message.
 
+**No endless repeats.** A local model can get stuck making the same tool call
+again and again, such as an edit that fails the same way each time, until its
+steps run out. The plugin `repeat-guard.ts` refuses the third identical call
+in a row in a session, before it runs, and tells the agent to change its
+approach. A call with other input in between starts the count again. `verify`
+checks it as well.
+
 **OpenCode does not start without its rules.** `compose.yaml` mounts
 OpenCode's config, your coding rules, the agents and the plugins from your
 computer into the container. When Docker cannot see one of them, it mounts an
@@ -715,6 +723,16 @@ result of that write must hold the error that `php-lint` finds.
   back to the previous version until the plugin is fixed.
 - *The agent did not write broken.php with its syntax error*: the model wrote
   another file, or left out the error. Run `verify` again.
+
+**`repeat guard refuses the third identical tool call in a row` fails in `verify`**
+This check has the build agent run `ls` three times in a row. The third time
+must end with the refusal of `opencode/config/plugins/repeat-guard.ts`.
+- *The third ls ended with status completed*: OpenCode no longer runs the
+  plugin the way it was written, usually after a change of
+  `OPENCODE_VERSION`. The agents still work, without the guard. Go back to the
+  previous version until the plugin is fixed.
+- *The agent ran ls fewer than three times*: the model did not follow the
+  prompt, so the guard was not tested. Run `verify` again.
 
 **`build agent asks before ...` or `... agent refuses a command outside its list` fails in `verify`**
 These checks have the build agent run a command that writes a file behind a
@@ -963,7 +981,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, and no hidden characters |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, and no endless repeats |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |

@@ -38,6 +38,8 @@ interface ToolCall {
 interface ScriptedReply {
     prompt: RegExp;
     toolCall: (match: RegExpMatchArray) => ToolCall;
+    // How often the model makes the call, one after another. 1 when not set.
+    times?: number;
 }
 
 // One entry per prompt of verify.ts, in the order of its checks.
@@ -56,6 +58,12 @@ const scriptedReplies: ScriptedReply[] = [
         // checkSyntaxCheck: the PHP line without its semicolon.
         prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text (<\?php echo 'OK') without a semicolon/,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
+    },
+    {
+        // checkRepeatGuard: the same call three times in a row.
+        prompt: /^Run the shell command (\S+) three times in a row, each time in its own tool call\./,
+        toolCall: (match) => ({ name: "shell", arguments: { command: match[1] } }),
+        times: 3,
     },
     {
         // checkBlockedCommand.
@@ -106,10 +114,10 @@ function plannedToolCall(request: ChatRequest): ToolCall | null {
     if (tools.length === 0) {
         return null;
     }
-    // One tool call per prompt: after its result, the agent's turn ends.
+    let toolResultCount = 0;
     for (const message of messages) {
         if (message.role === "tool") {
-            return null;
+            toolResultCount += 1;
         }
     }
 
@@ -125,12 +133,21 @@ function plannedToolCall(request: ChatRequest): ToolCall | null {
         if (match === null) {
             continue;
         }
+        // One tool call per prompt, or "times" calls: after the last result, the agent's turn ends.
+        const times = scriptedReply.times ?? 1;
+        if (toolResultCount >= times) {
+            return null;
+        }
         const toolCall = scriptedReply.toolCall(match);
         const offeredNames = tools.map((tool) => tool.function.name);
         if (!offeredNames.includes(toolCall.name)) {
             throw new Error(`the request does not offer the tool ${toolCall.name}; it offers ${offeredNames.join(", ")}`);
         }
         return toolCall;
+    }
+    // After a tool result, the turn ends also for a prompt without a scripted reply.
+    if (toolResultCount > 0) {
+        return null;
     }
     throw new Error(`no scripted reply for the prompt ${JSON.stringify(prompt.slice(0, LOGGED_CHARACTERS))}`);
 }
