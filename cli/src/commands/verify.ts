@@ -342,10 +342,12 @@ function checkGitIgnoresUserConfig(state: VerifyState, workdir: string): CheckRe
 // temporary folders, and starting processes without end. The check reads what the container got,
 // since another runtime may ignore a setting. cgroup v1 keeps pids.max in a folder of its own.
 function checkContainerLockedDown(state: VerifyState, workdir: string): CheckResult {
-    const name = "the opencode container has no capabilities, no new privileges, a read-only root and a process limit";
+    const name =
+        "the opencode container has no capabilities, no new privileges, a read-only root and limits for processes, memory and its tmpfs folders";
     const script =
         "cat /proc/self/status; echo ---; cat /proc/self/mounts; echo ---; " +
-        "cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max";
+        "cat /sys/fs/cgroup/pids.max 2>/dev/null || cat /sys/fs/cgroup/pids/pids.max; echo ---; " +
+        "cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes";
     const result = runInContainer(state, workdir, ["sh", "-c", script]);
     if (result.status !== 0) {
         return fail(name, `could not read the limits of the container: exit ${result.status}: ${head(result.stderr)}`);

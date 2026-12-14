@@ -171,11 +171,18 @@ export function refusedCallResult(name: string, outcome: string | null): CheckRe
     return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
+// The writable folders in memory of the opencode container. Each has a size in compose.yaml.
+const SIZED_TMPFS_FOLDERS = ["/tmp", "/home/opencode", "/home/opencode/.config/opencode"];
+
+// cgroup v1 shows no memory limit as a number near 2^63, cgroup v2 as "max".
+const NO_MEMORY_LIMIT_BYTES = 2 ** 62;
+
 // What the opencode container may still do that compose.yaml takes away. The output holds
-// /proc/self/status, /proc/self/mounts and the process limit (pids.max) from inside the container,
-// split by lines of "---". An empty list means the container is locked down.
+// /proc/self/status, /proc/self/mounts, the process limit (pids.max) and the memory limit
+// (memory.max) from inside the container, split by lines of "---". An empty list means the
+// container is locked down.
 export function lockdownProblems(output: string): string[] {
-    const [status = "", mounts = "", pidsMax = ""] = output.split("\n---\n");
+    const [status = "", mounts = "", pidsMax = "", memoryMax = ""] = output.split("\n---\n");
     const problems: string[] = [];
 
     // The bounding set limits each capability a process can ever hold. 0 means none.
@@ -192,10 +199,16 @@ export function lockdownProblems(output: string): string[] {
 
     // Each line of /proc/self/mounts: device, mount point, type, options.
     let rootOptions: string[] | null = null;
+    const tmpfsOptions = new Map<string, string[]>();
     for (const line of mounts.split("\n")) {
         const fields = line.split(" ");
-        if (fields[1] === "/") {
-            rootOptions = (fields[3] ?? "").split(",");
+        const mountPoint = fields[1] ?? "";
+        const options = (fields[3] ?? "").split(",");
+        if (mountPoint === "/") {
+            rootOptions = options;
+        }
+        if (fields[2] === "tmpfs") {
+            tmpfsOptions.set(mountPoint, options);
         }
     }
     if (rootOptions === null) {
@@ -204,9 +217,24 @@ export function lockdownProblems(output: string): string[] {
         problems.push("the root file system is writable");
     }
 
+    // A tmpfs without a size shows no size option.
+    for (const folder of SIZED_TMPFS_FOLDERS) {
+        const options = tmpfsOptions.get(folder);
+        if (options === undefined) {
+            problems.push(`found no tmpfs at ${folder} in /proc/self/mounts`);
+        } else if (!options.some((option) => option.startsWith("size="))) {
+            problems.push(`the tmpfs at ${folder} has no size`);
+        }
+    }
+
     const processLimit = pidsMax.trim();
     if (!/^[0-9]+$/.test(processLimit)) {
         problems.push(`there is no process limit: pids.max is "${processLimit}"`);
+    }
+
+    const memoryLimit = memoryMax.trim();
+    if (!/^[0-9]+$/.test(memoryLimit) || Number(memoryLimit) >= NO_MEMORY_LIMIT_BYTES) {
+        problems.push(`there is no memory limit: memory.max is "${memoryLimit}"`);
     }
     return problems;
 }

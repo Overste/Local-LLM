@@ -12,6 +12,15 @@ services:
       args:
         ALPINE_IMAGE_TAG: ${ALPINE_IMAGE_TAG}
     restart: unless-stopped
+    # ssh needs no capability, except to read the mounted key: on Linux with rootful Docker that
+    # file belongs to the user and has mode 600, and root reads it only with DAC_READ_SEARCH,
+    # which allows reading any file but writing none. The entrypoint copies the key into /root.
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /root:size=1m
     environment:
       SSH_HOST: ${SSH_HOST}
       REMOTE_PORT: ${MODEL_PORT}
@@ -32,6 +41,11 @@ services:
       args:
         ALPINE_IMAGE_TAG: ${ALPINE_IMAGE_TAG}
     restart: unless-stopped
+    # socat writes only its socket, in the volume. On Linux with rootful Docker the relay uses the
+    # host's network, where a capability such as NET_RAW would reach more.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
     network_mode: ${RELAY_NETWORK_MODE}
     environment:
       RELAY_TARGET: ${RELAY_TARGET}
@@ -62,8 +76,10 @@ services:
     user: ${CONTAINER_USER}
     # The agent runs its commands in this container. None of them needs a capability, a setuid
     # program or a write outside the mounts and the folders below, so the container gets none of
-    # these. The process limit stops a command that starts processes without end. verify checks
-    # each one.
+    # these. The process limit stops a command that starts processes without end, the memory
+    # limit one that fills the memory, which would also take it from the model server and the
+    # host. verify checks each one. There is no CPU limit: rootless Docker passes only the memory
+    # and process controllers to a container by default, and would not start it.
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
@@ -71,12 +87,13 @@ services:
     # loads them from there, so /tmp may hold programs. OpenCode keeps caches in the home folder,
     # in ~/.bun and ~/.cache, and its state in ~/.config/opencode. That folder needs its own
     # tmpfs: Docker makes the folders for the files mounted below as root, so the user could not
-    # write in it.
+    # write in it. Without a size, each tmpfs may grow to half the memory of the machine.
     tmpfs:
-      - /tmp:exec
-      - /home/opencode
-      - /home/opencode/.config/opencode
+      - /tmp:exec,size=1g
+      - /home/opencode:size=1g
+      - /home/opencode/.config/opencode:size=128m
     pids_limit: 1024
+    mem_limit: 8g
     # On Linux and macOS, PROJECTS_DIR has the same path inside the container as
     # on the host, so the project paths Zed sends over ACP also exist in here.
     # On Windows the folder is mounted at /projects.

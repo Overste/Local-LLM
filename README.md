@@ -22,7 +22,8 @@ cannot load a skill, that the syntax check reports an error, that files the cont
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, that
 the OpenCode container has no capabilities, cannot gain rights, has a
-read-only root and a process limit, that it has OpenCode's config, your
+read-only root and limits for processes, memory and its folders in memory,
+that it has OpenCode's config, your
 rules, the agents and the plugins, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It does not check the other guarantees:
@@ -748,8 +749,8 @@ setting.
 **`the opencode container has no capabilities, ...` fails in `verify`**
 The detail names what the container still has. The `opencode` service in
 `compose.yaml` takes it away, but the container runtime did not apply it. With
-rootless Docker, the process limit works only on cgroup v2 with systemd: see
-Docker's documentation on rootless mode.
+rootless Docker, the process and memory limits work only on cgroup v2 with
+systemd: see Docker's documentation on rootless mode.
 
 **`require-harness: OpenCode does not start`, or `the opencode container has OpenCode's config, ...` fails in `verify`**
 Docker cannot see the files that the CLI wrote to its data folder, and
@@ -804,7 +805,12 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   setuid program such as `su` cannot give them more rights. Outside the
   projects folder they can only write to folders in memory, such as `/tmp`
   and the home folder, which are empty at each start. A limit of 1024
-  processes stops a command that starts processes without end.
+  processes stops a command that starts processes without end. A limit of
+  8 GB of memory, and of 1 GB for `/tmp` and for the home folder, stops one
+  that fills the memory, which the model server and your computer also need:
+  the kernel stops the command, which then ends with exit code 137, or the
+  write fails because the folder is full. There is no CPU limit: rootless Docker
+  gives a container no CPU controller by default, and would not start it.
 - git in the container reads only the system config of the image, not
   `~/.gitconfig` or `~/.config/git/config`. `build` runs `git status` and
   `git diff` without asking, and a `~/.gitconfig` written by a command you
@@ -823,7 +829,9 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   passes a unix socket on to the model's port. On Linux with rootful Docker
   the relay uses the host's network, to reach a model on `127.0.0.1`. The tool
   does not know how your model server is bound. It can stay on `127.0.0.1`:
-  do not bind it to another interface. The host has no address on the
+  do not bind it to another interface. The relay has no Linux capability, the
+  tunnel only the one to read its key, and both have a read-only root and
+  cannot gain rights. The host has no address on the
   network of the OpenCode container (gateway mode `isolated`), so no server
   on the host answers the container there, also not one bound to `0.0.0.0`;
   `verify` checks that the network has no gateway.
