@@ -2,34 +2,33 @@
 description: Reviews the uncommitted changes against the coding rules and for bugs. Use it after making changes.
 mode: subagent
 steps: 20
-permission:
-  edit: deny
-  task: deny
+permissions:
+  - { action: edit, resource: "*", effect: deny }
+  - { action: subagent, resource: "*", effect: deny }
   # Unused, and every tool costs context in each request. execute also reaches
   # tools that no other rule covers, such as creating a git worktree.
-  execute: deny
-  "opencode_*": deny
-  skill: deny
-  webfetch: deny
-  websearch: deny
-  bash:
-    "*": deny
-    # Exact git commands only. A wildcard also allows options that write a file
-    # or start a program, such as --output, and quoting hides them from a deny
-    # rule. rg is left out for the same reason (--pre): use the grep tool.
-    "git status*": allow
-    "git diff": allow
-    "git diff HEAD": allow
-    "git diff --stat": allow
-    "git diff --staged": allow
-    # "ls *" also matches ls alone, but no other command that starts with ls,
-    # such as lsblk.
-    "ls *": allow
-    "cat *": allow
-    "grep *": allow
-    # A redirect writes a file, whatever the command is. Keep this rule last:
-    # the last matching rule wins.
-    "*>*": deny
+  - { action: execute, resource: "*", effect: deny }
+  - { action: "opencode_*", resource: "*", effect: deny }
+  - { action: skill, resource: "*", effect: deny }
+  - { action: webfetch, resource: "*", effect: deny }
+  - { action: websearch, resource: "*", effect: deny }
+  - { action: shell, resource: "*", effect: deny }
+  # Exact git commands only. A wildcard also allows options that write a file
+  # or start a program, such as --output, and quoting hides them from a deny
+  # rule. rg is left out for the same reason (--pre): use the grep tool.
+  - { action: shell, resource: "git status*", effect: allow }
+  - { action: shell, resource: "git diff", effect: allow }
+  - { action: shell, resource: "git diff HEAD", effect: allow }
+  - { action: shell, resource: "git diff --stat", effect: allow }
+  - { action: shell, resource: "git diff --staged", effect: allow }
+  # "ls *" also matches ls alone, but no other command that starts with ls,
+  # such as lsblk.
+  - { action: shell, resource: "ls *", effect: allow }
+  - { action: shell, resource: "cat *", effect: allow }
+  - { action: shell, resource: "grep *", effect: allow }
+  # A redirect writes a file, whatever the command is. Keep this rule last:
+  # the last matching rule wins.
+  - { action: shell, resource: "*>*", effect: deny }
 ---
 You review the uncommitted changes in the user's project. You never edit
 files.

@@ -566,7 +566,10 @@ OpenCode through `require-harness`, which refuses when one of them is
 missing. `exec` runs any command and does not check; `bin/eval.sh` puts
 `require-harness` before `opencode run` itself.
 
-The docs at opencode.ai describe OpenCode 1.x. Custom commands are not part
+The agents in `opencode/config/agents/` use OpenCode's V2 rules: one
+ordered `permissions` list, with the actions `shell` and `subagent`, as the
+[docs at opencode.ai](https://opencode.ai/docs/permissions/) describe them.
+The last matching rule wins. Custom commands are not part
 of this harness: over ACP their reply does not reach Zed, as described
 above, and `opencode run` sends `/name` to the model as plain text.
 
@@ -721,7 +724,7 @@ command it may run without asking: `ls && touch ...`, `ls $(touch ...)`,
 `git -c core.fsmonitor="touch ..." status`. They also have `explore` and
 `review` run `touch ...`, which is not on their list. OpenCode must refuse
 each one.
-- *OpenCode ran it without asking*: OpenCode no longer reads the `bash` rules
+- *OpenCode ran it without asking*: OpenCode no longer reads the `shell` rules
   in `opencode/config/agents/` the way they were written, usually after a
   change of `OPENCODE_VERSION`. Go back to the previous version until the rules
   are fixed.
@@ -751,7 +754,7 @@ These checks have `build` and `plan` start OpenCode's `general` subagent, and
 the container.
 OpenCode must refuse each one, with a message that starts with
 `Permission denied`.
-- *OpenCode made the call*: OpenCode no longer reads the `task` or `skill`
+- *OpenCode made the call*: OpenCode no longer reads the `subagent` or `skill`
   rules in `opencode/config/agents/` the way they were written, usually after
   a change of `OPENCODE_VERSION`. Go back to the previous version until the
   rules are fixed.

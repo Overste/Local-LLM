@@ -3,7 +3,7 @@ description: Makes changes in the project, checks them and has them reviewed.
 mode: primary
 # Stops a local model that keeps repeating the same tool calls.
 steps: 50
-permission:
+permissions:
   # Files in .git can start a program: hooks, and settings like diff.external.
   # OpenCode also reads its config and agents from the project, so there an
   # agent could change its own rules, such as these. Zed on the host can start
@@ -24,130 +24,127 @@ permission:
   # case. Keep both lists the same: cli/test/assets.test.ts checks it. A rule
   # such as "*.code-workspace" is a suffix in the plugin, one such as
   # "lefthook*" a prefix.
-  edit:
-    "*": allow
-    ".git/*": deny
-    "*/.git/*": deny
-    "opencode.json": deny
-    "*/opencode.json": deny
-    "opencode.jsonc": deny
-    "*/opencode.jsonc": deny
-    ".opencode/*": deny
-    "*/.opencode/*": deny
-    ".zed/*": deny
-    "*/.zed/*": deny
-    ".idea/*": deny
-    "*/.idea/*": deny
-    ".vscode/*": deny
-    "*/.vscode/*": deny
-    ".nvim.lua": deny
-    "*/.nvim.lua": deny
-    ".exrc": deny
-    "*/.exrc": deny
-    ".envrc": deny
-    "*/.envrc": deny
-    "*.code-workspace": deny
-    ".claude/*": deny
-    "*/.claude/*": deny
-    ".mcp.json": deny
-    "*/.mcp.json": deny
-    ".cursor/*": deny
-    "*/.cursor/*": deny
-    ".gemini/*": deny
-    "*/.gemini/*": deny
-    ".codex/*": deny
-    "*/.codex/*": deny
-    ".continue/*": deny
-    "*/.continue/*": deny
-    ".windsurf/*": deny
-    "*/.windsurf/*": deny
-    ".kiro/*": deny
-    "*/.kiro/*": deny
-    ".amazonq/*": deny
-    "*/.amazonq/*": deny
-    ".roo/*": deny
-    "*/.roo/*": deny
-    # A file in older versions of Cline, a folder in newer ones.
-    ".clinerules": deny
-    "*/.clinerules": deny
-    ".clinerules/*": deny
-    "*/.clinerules/*": deny
-    ".devcontainer/*": deny
-    "*/.devcontainer/*": deny
-    ".devcontainer.json": deny
-    "*/.devcontainer.json": deny
-    ".yarnrc.yml": deny
-    "*/.yarnrc.yml": deny
-    ".yarnrc": deny
-    "*/.yarnrc": deny
-    ".npmrc": deny
-    "*/.npmrc": deny
-    ".pnpmfile.cjs": deny
-    "*/.pnpmfile.cjs": deny
-    ".gitmodules": deny
-    "*/.gitmodules": deny
-    ".gitconfig": deny
-    "*/.gitconfig": deny
-    ".husky/*": deny
-    "*/.husky/*": deny
-    ".pre-commit-config.yaml": deny
-    "*/.pre-commit-config.yaml": deny
-    # lefthook reads lefthook.yml, .lefthook.toml, lefthook-local.json and more,
-    # also in .config, and runs the scripts in .lefthook and .lefthook-local.
-    "lefthook*": deny
-    "*/lefthook*": deny
-    ".lefthook*": deny
-    "*/.lefthook*": deny
-    "captainhook.json": deny
-    "*/captainhook.json": deny
-    # grumphp.yml, grumphp.yaml.dist, grumphp.dist.yml and more.
-    "grumphp.*": deny
-    "*/grumphp.*": deny
-    "node_modules/*": deny
-    "*/node_modules/*": deny
-    "vendor/*": deny
-    "*/vendor/*": deny
+  - { action: edit, resource: "*", effect: allow }
+  - { action: edit, resource: ".git/*", effect: deny }
+  - { action: edit, resource: "*/.git/*", effect: deny }
+  - { action: edit, resource: "opencode.json", effect: deny }
+  - { action: edit, resource: "*/opencode.json", effect: deny }
+  - { action: edit, resource: "opencode.jsonc", effect: deny }
+  - { action: edit, resource: "*/opencode.jsonc", effect: deny }
+  - { action: edit, resource: ".opencode/*", effect: deny }
+  - { action: edit, resource: "*/.opencode/*", effect: deny }
+  - { action: edit, resource: ".zed/*", effect: deny }
+  - { action: edit, resource: "*/.zed/*", effect: deny }
+  - { action: edit, resource: ".idea/*", effect: deny }
+  - { action: edit, resource: "*/.idea/*", effect: deny }
+  - { action: edit, resource: ".vscode/*", effect: deny }
+  - { action: edit, resource: "*/.vscode/*", effect: deny }
+  - { action: edit, resource: ".nvim.lua", effect: deny }
+  - { action: edit, resource: "*/.nvim.lua", effect: deny }
+  - { action: edit, resource: ".exrc", effect: deny }
+  - { action: edit, resource: "*/.exrc", effect: deny }
+  - { action: edit, resource: ".envrc", effect: deny }
+  - { action: edit, resource: "*/.envrc", effect: deny }
+  - { action: edit, resource: "*.code-workspace", effect: deny }
+  - { action: edit, resource: ".claude/*", effect: deny }
+  - { action: edit, resource: "*/.claude/*", effect: deny }
+  - { action: edit, resource: ".mcp.json", effect: deny }
+  - { action: edit, resource: "*/.mcp.json", effect: deny }
+  - { action: edit, resource: ".cursor/*", effect: deny }
+  - { action: edit, resource: "*/.cursor/*", effect: deny }
+  - { action: edit, resource: ".gemini/*", effect: deny }
+  - { action: edit, resource: "*/.gemini/*", effect: deny }
+  - { action: edit, resource: ".codex/*", effect: deny }
+  - { action: edit, resource: "*/.codex/*", effect: deny }
+  - { action: edit, resource: ".continue/*", effect: deny }
+  - { action: edit, resource: "*/.continue/*", effect: deny }
+  - { action: edit, resource: ".windsurf/*", effect: deny }
+  - { action: edit, resource: "*/.windsurf/*", effect: deny }
+  - { action: edit, resource: ".kiro/*", effect: deny }
+  - { action: edit, resource: "*/.kiro/*", effect: deny }
+  - { action: edit, resource: ".amazonq/*", effect: deny }
+  - { action: edit, resource: "*/.amazonq/*", effect: deny }
+  - { action: edit, resource: ".roo/*", effect: deny }
+  - { action: edit, resource: "*/.roo/*", effect: deny }
+  # A file in older versions of Cline, a folder in newer ones.
+  - { action: edit, resource: ".clinerules", effect: deny }
+  - { action: edit, resource: "*/.clinerules", effect: deny }
+  - { action: edit, resource: ".clinerules/*", effect: deny }
+  - { action: edit, resource: "*/.clinerules/*", effect: deny }
+  - { action: edit, resource: ".devcontainer/*", effect: deny }
+  - { action: edit, resource: "*/.devcontainer/*", effect: deny }
+  - { action: edit, resource: ".devcontainer.json", effect: deny }
+  - { action: edit, resource: "*/.devcontainer.json", effect: deny }
+  - { action: edit, resource: ".yarnrc.yml", effect: deny }
+  - { action: edit, resource: "*/.yarnrc.yml", effect: deny }
+  - { action: edit, resource: ".yarnrc", effect: deny }
+  - { action: edit, resource: "*/.yarnrc", effect: deny }
+  - { action: edit, resource: ".npmrc", effect: deny }
+  - { action: edit, resource: "*/.npmrc", effect: deny }
+  - { action: edit, resource: ".pnpmfile.cjs", effect: deny }
+  - { action: edit, resource: "*/.pnpmfile.cjs", effect: deny }
+  - { action: edit, resource: ".gitmodules", effect: deny }
+  - { action: edit, resource: "*/.gitmodules", effect: deny }
+  - { action: edit, resource: ".gitconfig", effect: deny }
+  - { action: edit, resource: "*/.gitconfig", effect: deny }
+  - { action: edit, resource: ".husky/*", effect: deny }
+  - { action: edit, resource: "*/.husky/*", effect: deny }
+  - { action: edit, resource: ".pre-commit-config.yaml", effect: deny }
+  - { action: edit, resource: "*/.pre-commit-config.yaml", effect: deny }
+  # lefthook reads lefthook.yml, .lefthook.toml, lefthook-local.json and more,
+  # also in .config, and runs the scripts in .lefthook and .lefthook-local.
+  - { action: edit, resource: "lefthook*", effect: deny }
+  - { action: edit, resource: "*/lefthook*", effect: deny }
+  - { action: edit, resource: ".lefthook*", effect: deny }
+  - { action: edit, resource: "*/.lefthook*", effect: deny }
+  - { action: edit, resource: "captainhook.json", effect: deny }
+  - { action: edit, resource: "*/captainhook.json", effect: deny }
+  # grumphp.yml, grumphp.yaml.dist, grumphp.dist.yml and more.
+  - { action: edit, resource: "grumphp.*", effect: deny }
+  - { action: edit, resource: "*/grumphp.*", effect: deny }
+  - { action: edit, resource: "node_modules/*", effect: deny }
+  - { action: edit, resource: "*/node_modules/*", effect: deny }
+  - { action: edit, resource: "vendor/*", effect: deny }
+  - { action: edit, resource: "*/vendor/*", effect: deny }
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
-  task:
-    "*": deny
-    explore: allow
-    review: allow
+  - { action: subagent, resource: "*", effect: deny }
+  - { action: subagent, resource: "explore", effect: allow }
+  - { action: subagent, resource: "review", effect: allow }
   # Unused, and every tool costs context in each request. execute also reaches
   # tools that no other rule covers, such as creating a git worktree.
-  execute: deny
-  "opencode_*": deny
-  skill: deny
-  webfetch: deny
-  websearch: deny
-  bash:
-    "*": ask
-    # Exact git commands only. A wildcard also allows options that write a file
-    # or start a program, such as --output, and quoting hides them from a deny
-    # rule. rg is left out for the same reason (--pre): use the grep tool.
-    "git status*": allow
-    "git diff": allow
-    "git diff HEAD": allow
-    "git diff --stat": allow
-    "git diff --staged": allow
-    "git log --oneline -5": allow
-    "git log --oneline -10": allow
-    "git log --oneline -20": allow
-    "git show HEAD": allow
-    "git show --stat HEAD": allow
-    # "ls *" also matches ls alone, but no other command that starts with ls,
-    # such as lsblk.
-    "ls *": allow
-    "cat *": allow
-    "head *": allow
-    "tail *": allow
-    "wc *": allow
-    "grep *": allow
-    "php-lint *": allow
-    "ts-lint *": allow
-    # A redirect writes a file, whatever the command is. Keep this rule last:
-    # the last matching rule wins.
-    "*>*": ask
+  - { action: execute, resource: "*", effect: deny }
+  - { action: "opencode_*", resource: "*", effect: deny }
+  - { action: skill, resource: "*", effect: deny }
+  - { action: webfetch, resource: "*", effect: deny }
+  - { action: websearch, resource: "*", effect: deny }
+  - { action: shell, resource: "*", effect: ask }
+  # Exact git commands only. A wildcard also allows options that write a file
+  # or start a program, such as --output, and quoting hides them from a deny
+  # rule. rg is left out for the same reason (--pre): use the grep tool.
+  - { action: shell, resource: "git status*", effect: allow }
+  - { action: shell, resource: "git diff", effect: allow }
+  - { action: shell, resource: "git diff HEAD", effect: allow }
+  - { action: shell, resource: "git diff --stat", effect: allow }
+  - { action: shell, resource: "git diff --staged", effect: allow }
+  - { action: shell, resource: "git log --oneline -5", effect: allow }
+  - { action: shell, resource: "git log --oneline -10", effect: allow }
+  - { action: shell, resource: "git log --oneline -20", effect: allow }
+  - { action: shell, resource: "git show HEAD", effect: allow }
+  - { action: shell, resource: "git show --stat HEAD", effect: allow }
+  # "ls *" also matches ls alone, but no other command that starts with ls,
+  # such as lsblk.
+  - { action: shell, resource: "ls *", effect: allow }
+  - { action: shell, resource: "cat *", effect: allow }
+  - { action: shell, resource: "head *", effect: allow }
+  - { action: shell, resource: "tail *", effect: allow }
+  - { action: shell, resource: "wc *", effect: allow }
+  - { action: shell, resource: "grep *", effect: allow }
+  - { action: shell, resource: "php-lint *", effect: allow }
+  - { action: shell, resource: "ts-lint *", effect: allow }
+  # A redirect writes a file, whatever the command is. Keep this rule last:
+  # the last matching rule wins.
+  - { action: shell, resource: "*>*", effect: ask }
 ---
 You are a coding agent in the user's project. You read and edit files and run
 commands with your tools.

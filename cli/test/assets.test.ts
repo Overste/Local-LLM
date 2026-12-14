@@ -31,25 +31,13 @@ function embeddedFile(filePath: string): string {
     return file.content;
 }
 
-// The names in the deny rules of the edit block of an agent file, such as ".git" from "*/.git/*".
+// The names in the edit rules of an agent file that deny one path, such as ".git" from "*/.git/*".
 function deniedEditNames(agentFile: string): string[] {
     const names = new Set<string>();
-    let inEditBlock = false;
     for (const rawLine of agentFile.split("\n")) {
         const line = rawLine.trimEnd();
-        if (line === "  edit:") {
-            inEditBlock = true;
-            continue;
-        }
-        if (!inEditBlock) {
-            continue;
-        }
-        // The rules sit four spaces in. The next key of "permission" ends the block.
-        if (!line.startsWith("    ")) {
-            break;
-        }
-        const rule = /^\s+"([^"]+)": deny$/.exec(line);
-        if (rule === null) {
+        const rule = /^  - \{ action: edit, resource: "([^"]+)", effect: deny \}$/.exec(line);
+        if (rule === null || rule[1] === "*") {
             continue;
         }
         let name = rule[1] ?? "";
