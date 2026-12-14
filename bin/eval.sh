@@ -138,7 +138,7 @@ count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
-results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds')"
+results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -195,6 +195,15 @@ for task in "${task_names[@]}"; do
 
     steps="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish")] | length' "$events")"
     peak_tokens="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish") | .part.tokens | .input + .cache.read] | max // 0' "$events")"
+    # Each token the model wrote. OpenCode counts the reasoning apart from the
+    # output.
+    output_tokens="$(jq -Rn '[inputs | fromjson? | select(.type == "step_finish") | .part.tokens | .output + .reasoning] | add // 0' "$events")"
+    # A call fails when the tool reports an error, when the model names no such
+    # tool or gives arguments that do not fit it, or when a rule refuses it.
+    # Many failed calls point to a model that writes broken tool calls, rather
+    # than one that writes wrong code.
+    tool_calls="$(jq -Rn '[inputs | fromjson? | select(.type == "tool_use")] | length' "$events")"
+    failed_tool_calls="$(jq -Rn '[inputs | fromjson? | select(.type == "tool_use" and .part.state.status == "error")] | length' "$events")"
     truncations="n/a"
     if [ -n "$ollama_log" ]; then
       truncations_after="$(count_truncation_lines)"
@@ -226,9 +235,10 @@ for task in "${task_names[@]}"; do
     printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
     # New columns go at the end, so the rows of an older results file keep their
     # columns. The attempts of a task share its run and task columns.
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$task_timeout" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$task_timeout" \
+      "$output_tokens" "$tool_calls" "$failed_tool_calls" >>"$results_file"
   done
 done
 

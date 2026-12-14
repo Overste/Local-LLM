@@ -688,6 +688,13 @@ executable in `LOCAL_LLM_BIN`, the agents and plugins come from that
 executable, not from `harness_commit`. An older results file gets the names of
 the new columns in its first line; its rows keep their columns.
 
+Three more columns show how the agent worked: `output_tokens` (each token the
+model wrote, its reasoning included), `tool_calls` and `failed_tool_calls`. A
+call fails when the tool reports an error, when the model names a tool that does
+not exist or gives arguments that do not fit, or when a rule refuses it. Many
+failed calls point to a model that writes broken tool calls, rather than one
+that writes wrong code.
+
 ## Troubleshooting
 
 **`nothing answers at http://127.0.0.1:<port>`**
