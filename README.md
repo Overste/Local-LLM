@@ -641,6 +641,13 @@ check that a correct solution cannot pass, or that passes without any work,
 makes each model look worse or better than it is. It shows only that one
 solution passes: a check can still refuse another correct way to write it.
 
+Before the tasks, the eval runs `local-llm verify --no-agent` and stops if a
+check fails: a broken model server, proxy, network or container would otherwise
+show as a row of FAIL results. It leaves out the agent checks of `verify`. Those
+depend on what the model chooses to do, and a model that fails one is still
+worth an eval. Run the full `verify` yourself after you change the agents or
+plugins.
+
 It calls the executable named by `LOCAL_LLM_BIN`, by default `local-llm`. The
 variable may hold a command with arguments, split on spaces, such as
 `bun cli/src/main.ts`.

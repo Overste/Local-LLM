@@ -121,6 +121,17 @@ opencode_version_output="$("${local_llm[@]}" exec require-harness opencode --ver
   die "could not start OpenCode in its container" "run: ${local_llm[*]} verify --no-agent"
 opencode_version="${opencode_version_output##* v}"
 
+# A short test of the whole setup before the tasks, so a broken model server,
+# proxy, network or container stops the eval instead of filling the results
+# with FAIL rows. --no-agent leaves out the checks that depend on what the model
+# chooses to do: a model that fails one of them is still worth an eval, and they
+# take dozens of agent turns.
+if [ "$oracle_mode" != 1 ]; then
+  info "Checking the setup first: ${local_llm[*]} verify --no-agent"
+  "${local_llm[@]}" verify --no-agent </dev/null ||
+    die "verify found a problem in the setup, see the failed checks above" "fix it, then run: ${local_llm[*]} verify --no-agent"
+fi
+
 prepare_project() {
   local task="$1" project_dir="$2"
   mkdir -p "$project_dir"
