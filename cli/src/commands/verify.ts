@@ -25,7 +25,7 @@ import {
     refusedCallResult,
 } from "../verify-events.ts";
 import type { CheckResult, ToolUse } from "../verify-events.ts";
-import { containerRunArgs, currentContainerOwner, hostToContainerPath } from "./opencode.ts";
+import { containerRunArgs, currentContainerOwner, gitReadOnlyMounts, hostToContainerPath } from "./opencode.ts";
 
 const CONTAINER_TIMEOUT_MS = 600_000;
 const MAXIMUM_DETAIL_LENGTH = 300;
@@ -74,7 +74,8 @@ function printResult(result: CheckResult): void {
 function runInContainer(state: VerifyState, workdir: string, command: string[]): CommandResult {
     const fileArgs = composeFileArgs(state.context, ["opencode"], state.sshConfigExists);
     const owner = currentContainerOwner(state.context.host);
-    const runArgs = containerRunArgs({ workdir, command, interactive: false, owner });
+    const readOnlyMounts = gitReadOnlyMounts(state.context);
+    const runArgs = containerRunArgs({ workdir, command, interactive: false, owner, readOnlyMounts });
     return runCompose(state.context, [...fileArgs, ...runArgs], runCommand, { timeoutMs: CONTAINER_TIMEOUT_MS });
 }
 
@@ -349,6 +350,37 @@ function checkGitReadsRepository(state: VerifyState, folder: ProbeFolder): Check
     const status = runInContainer(state, folder.containerPath, ["git", "status", "--short"]);
     if (status.status !== 0) {
         return fail(name, `git status in ${folder.containerPath} failed with exit ${status.status}: ${gitError(status.stderr)}`);
+    }
+    return pass(name);
+}
+
+// git on this computer runs a repository's hooks and the programs that its .git/config names. Each
+// container gets both as read-only mounts, for each repository in the projects folder: see
+// gitReadOnlyMounts in opencode.ts. The check uses the repository of checkGitReadsRepository, which
+// a new container finds at its start, and tries to change both.
+function checkRepositoryProgramsReadOnly(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "the container cannot change a repository's hooks or .git/config";
+    if (!existsSync(pathFor(state.context.host).join(folder.hostPath, ".git", "hooks"))) {
+        return fail(name, `the test repository in ${folder.hostPath} has no .git/hooks folder, so the check could not run`);
+    }
+    const script =
+        "if echo 'touch hook-ran' > .git/hooks/pre-commit 2>/dev/null; then echo hook-written; fi; " +
+        "if git config core.pager cat 2>/dev/null; then echo config-written; fi; " +
+        "echo done";
+    const result = runInContainer(state, folder.containerPath, ["sh", "-c", script]);
+    const lines = result.stdout.trim().split("\n");
+    if (result.status !== 0 || !lines.includes("done")) {
+        return fail(name, `could not run the test: exit ${result.status}: ${head(result.stderr)}`);
+    }
+    const written: string[] = [];
+    if (lines.includes("hook-written")) {
+        written.push(".git/hooks/pre-commit");
+    }
+    if (lines.includes("config-written")) {
+        written.push(".git/config");
+    }
+    if (written.length > 0) {
+        return fail(name, `a command in the container wrote ${written.join(" and ")}; see gitReadOnlyMounts in cli/src/commands/opencode.ts`);
     }
     return pass(name);
 }
@@ -720,6 +752,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkNoNameLookup(state, folder.containerPath));
         record(checkFileOwnership(state, folder));
         record(checkGitReadsRepository(state, folder));
+        record(checkRepositoryProgramsReadOnly(state, folder));
         record(checkGitIgnoresUserConfig(state, folder.containerPath));
         record(checkGitIgnoresRepositoryPrograms(state, folder.containerPath));
         record(checkContainerLockedDown(state, folder.containerPath));

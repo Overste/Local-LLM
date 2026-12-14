@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import os from "node:os";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, containerProjectsDir, runComposeFiltered, runComposeInteractive } from "../docker.ts";
@@ -23,11 +24,18 @@ export interface ContainerOwner {
     pid: number;
 }
 
+// A file or folder of this computer that the container sees, but may not change.
+export interface ReadOnlyMount {
+    hostPath: string;
+    containerPath: string;
+}
+
 export interface ContainerRunOptions {
     workdir: string;
     command: string[];
     interactive: boolean;
     owner: ContainerOwner;
+    readOnlyMounts: ReadOnlyMount[];
 }
 
 // Windows and its WSL distros share one Docker daemon and one host name, but not their
@@ -120,6 +128,65 @@ export function hostToContainerPath(hostFolder: string, context: ComposeContext)
     return `${containerRoot}/${relativePath.replaceAll("\\", "/")}`;
 }
 
+// Folders that hold packages, not projects. They can be large, and a .git folder in them belongs to
+// a package.
+const SKIPPED_FOLDER_NAMES = ["node_modules", "vendor"];
+
+// The .git folders in this folder and the folders below it. The search does not look inside a
+// repository, so a repository in another one is not found, and it does not follow symbolic links.
+export function findGitFolders(folder: string, host: HostInfo): string[] {
+    const hostPath = pathFor(host);
+    let entries: Dirent[];
+    try {
+        entries = readdirSync(folder, { withFileTypes: true });
+    } catch (error) {
+        // The container cannot read such a folder either. It must not stop the start of OpenCode.
+        if (error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM")) {
+            process.stderr.write(`${TOOL_NAME}: could not look for git repositories in ${folder}: ${error.message}\n`);
+            return [];
+        }
+        throw error;
+    }
+
+    for (const entry of entries) {
+        if (entry.name === ".git" && entry.isDirectory()) {
+            return [hostPath.join(folder, entry.name)];
+        }
+    }
+    const gitFolders: string[] = [];
+    for (const entry of entries) {
+        if (!entry.isDirectory() || SKIPPED_FOLDER_NAMES.includes(entry.name)) {
+            continue;
+        }
+        gitFolders.push(...findGitFolders(hostPath.join(folder, entry.name), host));
+    }
+    return gitFolders;
+}
+
+// git on this computer runs the hooks in .git/hooks and the programs that .git/config names, such
+// as core.fsmonitor. The agents cannot write them with their tools (see protect-files.ts), but a
+// command the user allows could. So the container gets both as read-only mounts, for each
+// repository in the projects folder at the start. A repository made later is not covered, and a
+// command that renames the .git folder gets around it.
+export function gitReadOnlyMounts(context: ComposeContext): ReadOnlyMount[] {
+    const hostPath = pathFor(context.host);
+    const mounts: ReadOnlyMount[] = [];
+    for (const gitFolder of findGitFolders(context.projectsDir, context.host)) {
+        const hooks = hostPath.join(gitFolder, "hooks");
+        // lstat does not follow a symbolic link: a link could point outside the projects folder.
+        const hooksStats = lstatSync(hooks, { throwIfNoEntry: false });
+        if (hooksStats !== undefined && hooksStats.isDirectory()) {
+            mounts.push({ hostPath: hooks, containerPath: hostToContainerPath(hooks, context) });
+        }
+        const config = hostPath.join(gitFolder, "config");
+        const configStats = lstatSync(config, { throwIfNoEntry: false });
+        if (configStats !== undefined && configStats.isFile()) {
+            mounts.push({ hostPath: config, containerPath: hostToContainerPath(config, context) });
+        }
+    }
+    return mounts;
+}
+
 export function containerRunArgs(options: ContainerRunOptions): string[] {
     const args = ["run", "--build", "--quiet-build", "--rm", "--no-deps"];
     if (!options.interactive) {
@@ -127,6 +194,9 @@ export function containerRunArgs(options: ContainerRunOptions): string[] {
     }
     args.push("--label", `${OWNER_MACHINE_LABEL}=${options.owner.machine}`);
     args.push("--label", `${OWNER_PID_LABEL}=${options.owner.pid}`);
+    for (const mount of options.readOnlyMounts) {
+        args.push("-v", `${mount.hostPath}:${mount.containerPath}:ro`);
+    }
     args.push("-w", options.workdir, "opencode", ...options.command);
     return args;
 }
@@ -162,7 +232,8 @@ async function runInContainer(
 
     const fileArgs = composeFileArgs(context, ["opencode"], sshConfigExists);
     const owner = currentContainerOwner(host);
-    const runArgs = containerRunArgs({ workdir, command, interactive, owner });
+    const readOnlyMounts = gitReadOnlyMounts(context);
+    const runArgs = containerRunArgs({ workdir, command, interactive, owner, readOnlyMounts });
     return composeRunner(context, [...fileArgs, ...runArgs]);
 }
 

@@ -24,7 +24,8 @@ cannot load a skill, that the syntax check reports an error, that a third identi
 a row is refused, that write cannot replace a file that is not empty, that files the container creates
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, nor the `core.fsmonitor` program
-or a hook of a repository, that
+or a hook of a repository, that a command in the container cannot change a
+repository's hooks or `.git/config`, that
 the OpenCode container has no capabilities, cannot gain rights, has a
 read-only root and limits for processes, memory and its folders in memory,
 that it has OpenCode's config, your
@@ -35,7 +36,8 @@ replies and returns a tool call. It does not check the other guarantees:
 those come from the tool's code and config.
 
 1. **One folder.** The OpenCode container sees only your projects folder,
-   read-write. Nothing else from your computer.
+   read-write. Nothing else from your computer. The hooks and `.git/config` of
+   each repository in it are read-only.
 2. **A safe folder.** The projects folder may not be your home folder or a
    folder above it, a hidden folder in it such as `~/.ssh`, an app-data
    folder, a system folder, a network drive, or a folder that holds this
@@ -341,6 +343,8 @@ be free.
 ## Projects folder
 
 The container sees one folder, the projects folder, mounted read-write.
+Only the hooks and `.git/config` of each repository in it are mounted
+read-only: see [Security](#security).
 
 It is refused when it **is** one of these, or **holds** one:
 
@@ -890,9 +894,18 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   `core.fsmonitor` and `core.hooksPath` in a project's `.git/config`, which
   such a command can change as well: `git status` starts no fsmonitor program,
   and `git commit` in the container runs no hook, also not the project's own.
-  A `.git/config` can still name a program that `git diff` starts, such as in
-  `diff.external`. Git on your computer still reads all of `.git/config`:
-  look at it after a command you approved.
+- A command in the container cannot change the hooks in `.git/hooks` or the
+  `.git/config` of a repository, which git on your computer runs and reads.
+  At each start the CLI looks for the repositories in the projects folder and
+  mounts both read-only over it. Git on your computer can still change them,
+  also while the agent runs; `git config` in the container fails with
+  "Device or resource busy". Not covered: a repository made during the
+  session, a repository inside another repository or in `node_modules` or
+  `vendor`, the hooks of a submodule under `.git/modules`, and a command that
+  renames the `.git` folder and makes a new one. There a `.git/config` can
+  still name a program that git starts, in the container and on your
+  computer, such as in `diff.external`: look at it after a command you
+  approved.
 - The container has no route to the internet. It is on an internal network
   and reaches the model only through the proxy, an nginx container that passes
   on `/v1/chat/completions` and `/v1/models` and answers 403 to the rest.

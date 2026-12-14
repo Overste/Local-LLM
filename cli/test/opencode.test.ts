@@ -36,7 +36,7 @@ const windowsComposeContext: ComposeContext = {
 const testOwner: ContainerOwner = { machine: "win32/DESKTOP-1/", pid: 4242 };
 
 test("ACP runs without a TTY and through the bridge", () => {
-    expect(containerRunArgs({ workdir: "/projects", command: acpCommand(), interactive: false, owner: testOwner })).toEqual([
+    expect(containerRunArgs({ workdir: "/projects", command: acpCommand(), interactive: false, owner: testOwner, readOnlyMounts: [] })).toEqual([
         "run", "--build", "--quiet-build", "--rm", "--no-deps", "-T",
         "--label", "local-llm.owner-machine=win32/DESKTOP-1/", "--label", "local-llm.owner-pid=4242",
         "-w", "/projects", "opencode", "require-harness", "acp-path-bridge.ts", "opencode", "acp",
@@ -49,7 +49,7 @@ test("ACP goes through the bridge on Linux and macOS as well", () => {
 });
 
 test("a terminal run keeps its TTY", () => {
-    expect(containerRunArgs({ workdir: "/projects", command: ["opencode"], interactive: true, owner: testOwner })).toEqual([
+    expect(containerRunArgs({ workdir: "/projects", command: ["opencode"], interactive: true, owner: testOwner, readOnlyMounts: [] })).toEqual([
         "run", "--build", "--quiet-build", "--rm", "--no-deps",
         "--label", "local-llm.owner-machine=win32/DESKTOP-1/", "--label", "local-llm.owner-pid=4242",
         "-w", "/projects", "opencode", "opencode",
