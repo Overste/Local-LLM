@@ -838,7 +838,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
 - Editors reach OpenCode through `opencode/acp-path-bridge.ts`, on every OS.
   It removes the editor's file and terminal capabilities from the ACP
   handshake. With them, OpenCode would have the editor read and write files
-  and run commands on your computer, outside the container.
+  and run commands on your computer, outside the container. It also empties
+  the list of MCP servers that an editor such as Zed passes on from its own
+  settings: OpenCode would start such a server in the container without
+  asking, and each one adds its tools to every request to the model.
 - `local-llm acp` filters the ACP messages on your computer as well, because
   any process in the container can write to the container's output, past the
   bridge. From the agent to the editor it passes only `session/update`,

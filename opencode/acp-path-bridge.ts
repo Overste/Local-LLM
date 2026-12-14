@@ -3,10 +3,12 @@
 //   acp-path-bridge.ts opencode acp
 //
 // The editor and OpenCode talk ACP: one JSON-RPC message per line on stdin and
-// stdout. The bridge does two things:
+// stdout. The bridge does three things:
 // - It removes the fs and terminal capabilities from the editor's initialize
 //   request. With them, OpenCode would have the editor read and write files and
 //   run commands on the host, outside the container.
+// - It empties the list of the editor's own MCP servers in each session request,
+//   which OpenCode would start or reach without asking.
 // - On Windows the editor names files by their Windows path (E:\projects\app),
 //   while the container has the same folder at PROJECTS_DIR (/projects/app). The
 //   bridge rewrites the ACP fields that hold a path or a file URI under the
@@ -16,7 +18,14 @@
 
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
-import { rewriteLine, rewritePaths, toContainerPath, toWindowsPath, withoutHostCapabilities } from "./acp-path-rewrite.ts";
+import {
+    rewriteLine,
+    rewritePaths,
+    toContainerPath,
+    toWindowsPath,
+    withoutEditorMcpServers,
+    withoutHostCapabilities,
+} from "./acp-path-rewrite.ts";
 import type { ProjectDirs } from "./acp-path-rewrite.ts";
 
 function withoutTrailingSlash(path: string): string {
@@ -86,7 +95,8 @@ readLines(
     process.stdin,
     (line) => {
         const rewrittenLine = rewriteLine(line, (message) => {
-            const messageForContainer = withoutHostCapabilities(message);
+            const withoutCapabilities = withoutHostCapabilities(message);
+            const messageForContainer = withoutEditorMcpServers(withoutCapabilities);
             return rewritePaths(messageForContainer, (text) => toContainerPath(text, dirs));
         });
         child.stdin.write(rewrittenLine + "\n");

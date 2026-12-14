@@ -96,6 +96,23 @@ export function withoutHostCapabilities(message: unknown): unknown {
     return { ...message, params: { ...params, clientCapabilities: capabilities } };
 }
 
+// The editor may give the agent MCP servers of its own in session/new, session/load,
+// session/resume and session/fork, as Zed does with the servers in its settings. OpenCode would
+// start a server with a command in this container without asking, and try to reach one with a
+// URL, which fails without internet. Each server that works adds its tools to every request to
+// the model. The list is emptied in every request that has one, so the agent keeps only its own
+// tools. session/new and session/load require the field, so it stays, empty. Returns a copy.
+export function withoutEditorMcpServers(message: unknown): unknown {
+    if (!isRecord(message)) {
+        return message;
+    }
+    const params = message.params;
+    if (!isRecord(params) || !Array.isArray(params.mcpServers)) {
+        return message;
+    }
+    return { ...message, params: { ...params, mcpServers: [] } };
+}
+
 // Rewrites the strings in the path fields of a message. fieldName is the name
 // of the field that holds value. The items of a list belong to the field that
 // holds the list, as in additionalDirectories.
