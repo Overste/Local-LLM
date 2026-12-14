@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+# Each checkout sets persist-credentials: false. actions/checkout otherwise leaves the job's token
+# in .git/config, where each later step, and an uploaded artifact of the folder, can read it.
+
 jobs:
   test:
     strategy:
@@ -15,6 +18,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: cli/.bun-version
@@ -32,6 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: cli/.bun-version
@@ -50,8 +57,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Run shellcheck
         run: shellcheck bin/eval.sh eval/check-lib.sh eval/tasks/*/check.sh tunnel/entrypoint.sh relay/entrypoint.sh opencode/php-lint opencode/ts-lint opencode/require-harness
+
+  # actionlint finds mistakes in the workflows, zizmor security problems in them, such as an
+  # expression that puts outside text into a script, or rights a job does not need. Both run from
+  # an image pinned by its digest and without network, so zizmor runs only its offline audits and
+  # neither gets a token. Dependabot does not see these images: update them by hand.
+  workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        run: docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - name: Run zizmor
+        run: docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 --offline .
 
   # GitHub's macOS runners have no Docker and its Windows runners run only
   # Windows containers, so the end-to-end run on those two is manual.
@@ -61,6 +85,8 @@ jobs:
     steps:
       # For the fake model in cli/test/fake-model.ts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: cli/.bun-version

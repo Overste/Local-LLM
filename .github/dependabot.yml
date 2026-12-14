@@ -8,3 +8,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Proposes a version only when it is a week old. A hijacked release is usually found and
+    # taken down within days.
+    cooldown:
+      default-days: 7

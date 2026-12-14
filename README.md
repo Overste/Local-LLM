@@ -1036,6 +1036,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project and a check, and settings to compare |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `docs/superpowers/` | Design notes and plans |
+| `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 
 The executable carries the files the containers need, and writes them to a
 folder per version in your data folder on every run.
@@ -1054,3 +1055,9 @@ bun run build       # build the executable
 Before each release, check for newer versions of OpenCode, nginx, the Alpine
 point release and the Node `-trixie-slim` image, and raise the constants in
 `cli/src/constants.ts`.
+
+CI also checks the workflows: actionlint for mistakes, zizmor for security
+problems, both without network. The job `workflows` in `.github/workflows/ci.yml`
+holds the `docker run` commands, which also work on your computer from the
+root of the repo. Dependabot does not update their images, nor the Ollama
+version of the end-to-end job: raise those by hand.

@@ -10,6 +10,9 @@ on:
 # create the release and sign the executables.
 permissions: {}
 
+# Each checkout sets persist-credentials: false. actions/checkout otherwise leaves the job's token
+# in .git/config, where each later step can read it.
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,9 +20,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: cli/.bun-version
+          # A cached Bun would come from the cache of main, which each workflow run on main can
+          # write, also one that runs a bad package. The release downloads Bun instead.
+          no-cache: true
       - name: Install packages
         working-directory: cli
         run: bun install --frozen-lockfile
