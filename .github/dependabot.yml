@@ -1,0 +1,10 @@
+# The workflows pin each action to a commit, since the owner of an action, or
+# someone who took over the account, can move a tag such as v7 to other code.
+# Dependabot opens a pull request when an action has a new version, with the
+# new commit and the version in the comment behind it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
