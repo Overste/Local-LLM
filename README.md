@@ -580,6 +580,17 @@ as in an emoji. The flags of England, Scotland and Wales use tag characters,
 and a file in Arabic or Hebrew may hold bidi controls: write those yourself. A
 shell command that writes them still asks first.
 
+**No new JSON schema.** An editor may download the schema that a JSON file
+names in `"$schema"` when you open the file. That request runs on your
+computer, outside the container, and its URL could carry your code to
+someone else. VS Code asks first for a domain outside its trusted list; other
+editors may not. The plugin refuses an edit or write of a `.json` or `.jsonc`
+file that would add a new `http` or `https` URL there. A schema the file
+already names may stay, and a relative path is fine. To check this, the
+plugin needs the edit's old text exactly as it is in the file; for a patch,
+which OpenCode applies with loose matching, it refuses each new URL in a JSON
+file. Add a schema yourself.
+
 **Installing dependencies runs scripts.** The agent may edit `composer.json`
 and `package.json`, including their `scripts`. When you install dependencies
 on your computer, those scripts run there, outside the container. Read the

@@ -18,12 +18,15 @@
 // bidi controls and a run of variation selectors. Through them a file can carry instructions for
 // the next agent, or code that runs, which the user does not see in the diff.
 //
+// And it refuses a new http(s) URL in the "$schema" of a JSON file: an editor on the user's
+// computer fetches that URL from the internet, and the URL could carry the user's code.
+//
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
 // refuse. Keep protectedNames, protectedPrefixes and protectedSuffixes the same as the files
 // denied there: cli/test/assets.test.ts checks it.
 
 import { Plugin } from "@opencode/plugin";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
 // A path is refused when one of its names is one of these, in any letter case.
@@ -86,6 +89,15 @@ const hiddenCharacterPattern = /[\u{E0000}-\u{E007F}\u202A-\u202E\u2066-\u2069]/
 // form of the character before it, as in an emoji, but two or more in a row can only hide data.
 const variationSelectorRunPattern = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{2,}/u;
 
+// An editor may fetch the JSON schema that a file names in "$schema" when it opens the file: on the
+// user's computer, outside the container, with internet. The URL of a new schema could carry the
+// user's code out. VS Code asks first for a domain outside its trusted list; other editors may not.
+// A schema the file already names may stay. JSONC allows a comment before and after the colon.
+const schemaUrlPattern =
+    /"\$schema"(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*:(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*"(https?:\/\/[^"]*)"/gi;
+const urlPattern = /https?:\/\/[^\s"'<>]+/gi;
+const jsonFileSuffixes = [".json", ".jsonc"];
+
 // The tools that change files, as OpenCode names them.
 const toolsThatChangeFiles = ["edit", "write", "patch"];
 
@@ -141,6 +153,121 @@ function newText(tool: string, input: unknown): string | null {
     if (tool === "patch" && "patchText" in input && typeof input.patchText === "string") {
         const addedLines = input.patchText.split("\n").filter((line) => line.startsWith("+"));
         return addedLines.join("\n");
+    }
+    return null;
+}
+
+function isJsonFile(filePath: string): boolean {
+    const lowerCasePath = filePath.toLowerCase();
+    for (const suffix of jsonFileSuffixes) {
+        if (lowerCasePath.endsWith(suffix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// JSON may write $ as \u0024 and a slash as \/. The editor reads the decoded text.
+function decodedJson(text: string): string {
+    let decoded = text.replace(/\\u([0-9a-fA-F]{4})/g, (_escape, hexCode: string) => {
+        return String.fromCharCode(parseInt(hexCode, 16));
+    });
+    decoded = decoded.replaceAll("\\/", "/");
+    return decoded;
+}
+
+function matchedUrls(text: string, pattern: RegExp, group: number): string[] {
+    const urls: string[] = [];
+    for (const match of decodedJson(text).matchAll(pattern)) {
+        urls.push(match[group]);
+    }
+    return urls;
+}
+
+// The text of a file in the project, or "" when it does not exist yet.
+function currentFileText(filePath: string, projectDirectory: string): string {
+    try {
+        return readFileSync(resolve(projectDirectory, filePath), "utf8");
+    } catch (error) {
+        let code: unknown = undefined;
+        if (error instanceof Error && "code" in error) {
+            code = error.code;
+        }
+        if (code === "ENOENT" || code === "ENOTDIR") {
+            return "";
+        }
+        throw error;
+    }
+}
+
+// The text of the file after this write or edit, or null when the old text of the edit is not in
+// the file as written. The edit tool compares with \n as line break, as this does, and then also
+// tries a match that ignores some quote, dash and space variants, which this does not.
+function textAfterChange(tool: string, input: unknown, textBefore: string): string | null {
+    if (typeof input !== "object" || input === null) {
+        return null;
+    }
+    if (tool === "write" && "content" in input && typeof input.content === "string") {
+        return input.content;
+    }
+    if (tool !== "edit" || !("oldString" in input) || !("newString" in input)) {
+        return null;
+    }
+    if (typeof input.oldString !== "string" || typeof input.newString !== "string") {
+        return null;
+    }
+    // An edit that only changes line endings leaves the text as it is.
+    if (input.oldString.replaceAll("\r", "") === input.newString.replaceAll("\r", "")) {
+        return textBefore;
+    }
+    const view = textBefore.replaceAll("\r\n", "\n");
+    const oldText = input.oldString.replaceAll("\r\n", "\n");
+    const newText = input.newString.replaceAll("\r\n", "\n");
+    if (!view.includes(oldText)) {
+        return null;
+    }
+    // A function as replacement, so a "$&" in the new text stays as it is.
+    if ("replaceAll" in input && input.replaceAll === true) {
+        return view.replaceAll(oldText, () => newText);
+    }
+    return view.replace(oldText, () => newText);
+}
+
+// Returns why the agent may not make this change, or null when it may.
+function newSchemaRefusalReason(tool: string, input: unknown, paths: string[], addedText: string, projectDirectory: string): string | null {
+    const jsonPaths = paths.filter((filePath) => isJsonFile(filePath));
+    if (jsonPaths.length === 0) {
+        return null;
+    }
+
+    // OpenCode applies a patch with loose matching, so this plugin cannot know the text after it.
+    // A patch line is a whole line, so a new URL shows in full in the added lines.
+    if (tool === "patch") {
+        let patchText = "";
+        if (typeof input === "object" && input !== null && "patchText" in input && typeof input.patchText === "string") {
+            patchText = input.patchText;
+        }
+        const removedLines = patchText.split("\n").filter((line) => line.startsWith("-"));
+        const removedUrls = matchedUrls(removedLines.join("\n"), urlPattern, 0);
+        for (const url of matchedUrls(addedText, urlPattern, 0)) {
+            if (!removedUrls.includes(url)) {
+                return `this patch adds the URL ${url} while it changes a JSON file, and could make it a "$schema", which an editor on the user's computer may fetch from the internet. Change the JSON file with the edit tool`;
+            }
+        }
+        return null;
+    }
+
+    // A write or an edit changes one file.
+    const textBefore = currentFileText(jsonPaths[0], projectDirectory);
+    const textAfter = textAfterChange(tool, input, textBefore);
+    if (textAfter === null) {
+        return `this ${tool} call is refused, because its oldString is not in the file exactly as written, so it cannot be checked for a new JSON schema. Copy oldString exactly from the file`;
+    }
+    const knownUrls = matchedUrls(textBefore, schemaUrlPattern, 1);
+    for (const url of matchedUrls(textAfter, schemaUrlPattern, 1)) {
+        if (!knownUrls.includes(url)) {
+            return `this ${tool} call would add the JSON schema ${url}, which an editor on the user's computer may fetch from the internet when it opens the file. Leave out "$schema": only the user may add it`;
+        }
     }
     return null;
 }
@@ -313,6 +440,11 @@ export default Plugin.define({
             const hiddenTextReason = hiddenTextRefusalReason(text);
             if (hiddenTextReason !== null) {
                 throw new Error(`Permission denied: ${paths.join(", ")}: the text this ${event.tool} call adds is refused, because ${hiddenTextReason}. Only the user may write it.`);
+            }
+
+            const schemaReason = newSchemaRefusalReason(event.tool, event.input, paths, text, projectDirectory);
+            if (schemaReason !== null) {
+                throw new Error(`Permission denied: ${paths.join(", ")}: ${schemaReason}.`);
             }
         });
     },
