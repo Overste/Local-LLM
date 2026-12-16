@@ -477,6 +477,14 @@ check is the file `last-update-check` in the data folder.
 
 After a change of the model, `contextTokens` or `ollamaBase`, run `up`.
 
+OpenCode summarizes the older part of a conversation (compaction) when it
+fills 85% of its share of the context: about 20,900 tokens of the default
+24,576. The output of one tool call is cut at 400 lines or 16 KiB, about 4,000
+tokens, so one long output cannot fill the context. A command keeps its last
+lines, where a test run shows its result; other tools keep their first. The
+full output stays in a file in the container. `read` is not cut this way: it
+reads a long file in parts.
+
 ## The harness
 
 The agents in `opencode/config/agents/` shape how OpenCode works, the same on

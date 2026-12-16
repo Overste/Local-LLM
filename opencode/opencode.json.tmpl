@@ -2,6 +2,10 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "ollama/${MODEL_NAME}",
   "enabled_providers": ["ollama"],
+  "tool_output": {
+    "max_lines": 400,
+    "max_bytes": 16384
+  },
   "provider": {
     "ollama": {
       "npm": "@ai-sdk/openai-compatible",
