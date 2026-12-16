@@ -674,6 +674,13 @@ per task instead, on the same tasks and tries. More tries make the score of
 each task surer, but say nothing about work that is not in the tasks: only more
 tasks do.
 
+`EVAL_REPORT=1 bin/eval.sh` prints a table of all runs in the results file,
+without a model: a row per task, a column per model, context and KV cache,
+with the runs solved of the runs in each cell. Below it come the total with
+its interval, the tasks solved in each run, and the median seconds of the
+solved runs. Runs of another harness commit or rules file count in the same
+column: to keep them apart, give each comparison its own `EVAL_RESULTS` file.
+
 Each attempt keeps three files in `out/eval-runs/<run>/<task>.<try>/`, to see
 why it passed or failed: `events.jsonl` with what the agent did, `agent.diff`
 with its changes to the project, and `check.txt` with the output of the check.

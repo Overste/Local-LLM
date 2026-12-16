@@ -6,6 +6,7 @@
 #   EVAL_REPEAT=3 bin/eval.sh    each task three times
 #   LOCAL_LLM_CONFIG_OVERRIDE=eval/qwen3.8.json bin/eval.sh   another model
 #   EVAL_ORACLE=1 bin/eval.sh    test the checks, without a model
+#   EVAL_REPORT=1 bin/eval.sh    a table of the results so far, without a model
 # Settings, all optional:
 #   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
 #                      arguments, for example "bun cli/src/main.ts". It is split
@@ -46,6 +47,146 @@ need git "sudo apt-get install git"
 need jq "sudo apt-get install jq"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+results_file="${EVAL_RESULTS:-$repo_root/out/eval-results.tsv}"
+
+# An awk function that gives the 95% Wilson interval of <passed> of <total> runs,
+# such as "50-86%": the range the real pass rate lies in. Unlike
+# p +/- 1.96 * sqrt(p(1-p)/n), it also holds for a few runs and for a score of
+# none or all.
+wilson_awk='
+function wilson(passed, total,    z, rate, denominator, center, margin) {
+  z = 1.96
+  rate = passed / total
+  denominator = 1 + z * z / total
+  center = (rate + z * z / (2 * total)) / denominator
+  margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
+  return sprintf("%.0f-%.0f%%", 100 * (center - margin), 100 * (center + margin))
+}'
+
+# The report needs no model and no local-llm, only the results file. A column
+# holds the runs with the same model, context and KV cache, also from another
+# harness commit or rules file.
+if [ "${EVAL_REPORT:-0}" = 1 ]; then
+  [ -s "$results_file" ] || die "no results in $results_file" "run bin/eval.sh first, or set EVAL_RESULTS to your results file"
+  awk -F '\t' "$wilson_awk"'
+    # The median of values[1..count], after an insertion sort: the awk on macOS
+    # has no sort function.
+    function median(values, count,    i, j, value) {
+      for (i = 2; i <= count; i++) {
+        value = values[i]
+        j = i - 1
+        while (j >= 1 && values[j] > value) {
+          values[j + 1] = values[j]
+          j--
+        }
+        values[j + 1] = value
+      }
+      if (count % 2 == 1) {
+        return values[(count + 1) / 2]
+      }
+      return (values[count / 2] + values[count / 2 + 1]) / 2
+    }
+
+    NR == 1 { next }
+    {
+      task = $4
+      column = $2 " " $3 " " $11
+      if (!(column in column_number)) {
+        column_count++
+        column_number[column] = column_count
+        column_name[column_count] = column
+      }
+      if (!(task in task_number)) {
+        task_count++
+        task_number[task] = task_count
+        task_name[task_count] = task
+      }
+      runs[task, column]++
+      column_runs[column]++
+      if ($5 == "PASS") {
+        passed[task, column]++
+        column_passed[column]++
+        solved_count[column]++
+        solved_seconds[column, solved_count[column]] = $6
+      }
+    }
+
+    END {
+      label_width = length("always solved")
+      for (t = 1; t <= task_count; t++) {
+        if (length(task_name[t]) > label_width) {
+          label_width = length(task_name[t])
+        }
+      }
+      printf "%-" label_width "s", "task"
+      for (c = 1; c <= column_count; c++) {
+        width[c] = length(column_name[c])
+        if (width[c] < 12) {
+          width[c] = 12
+        }
+        printf "  %-" width[c] "s", column_name[c]
+      }
+      printf "\n"
+
+      for (t = 1; t <= task_count; t++) {
+        printf "%-" label_width "s", task_name[t]
+        for (c = 1; c <= column_count; c++) {
+          key = task_name[t] SUBSEP column_name[c]
+          cell = "-"
+          if (runs[key] > 0) {
+            cell = (passed[key] + 0) "/" runs[key]
+          }
+          printf "  %-" width[c] "s", cell
+        }
+        printf "\n"
+      }
+
+      printf "%-" label_width "s", "total"
+      for (c = 1; c <= column_count; c++) {
+        column = column_name[c]
+        cell = (column_passed[column] + 0) "/" column_runs[column] " " wilson(column_passed[column] + 0, column_runs[column])
+        printf "  %-" width[c] "s", cell
+      }
+      printf "\n"
+
+      # A task counts as always solved when each of its runs in the column passed.
+      printf "%-" label_width "s", "always solved"
+      for (c = 1; c <= column_count; c++) {
+        always = 0
+        tasks_run = 0
+        for (t = 1; t <= task_count; t++) {
+          key = task_name[t] SUBSEP column_name[c]
+          if (runs[key] > 0) {
+            tasks_run++
+            if (passed[key] == runs[key]) {
+              always++
+            }
+          }
+        }
+        printf "  %-" width[c] "s", always " of " tasks_run
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "median seconds"
+      for (c = 1; c <= column_count; c++) {
+        column = column_name[c]
+        cell = "-"
+        if (solved_count[column] > 0) {
+          delete values
+          for (i = 1; i <= solved_count[column]; i++) {
+            values[i] = solved_seconds[column, i]
+          }
+          cell = sprintf("%.0f", median(values, solved_count[column]))
+        }
+        printf "  %-" width[c] "s", cell
+      }
+      printf "\n"
+    }' "$results_file"
+  echo
+  echo "Columns: model, context, KV cache. Cells: runs solved of runs. Median seconds: of the solved runs."
+  exit 0
+fi
+
 read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
 need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
 
@@ -56,7 +197,6 @@ task_timeout="${EVAL_TIMEOUT:-900}"
 repeat_count="${EVAL_REPEAT:-1}"
 [[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
   die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval.sh"
-results_file="${EVAL_RESULTS:-$repo_root/out/eval-results.tsv}"
 kv_cache="${EVAL_KV_CACHE:-n/a}"
 ollama_log="${EVAL_OLLAMA_LOG:-}"
 oracle_mode="${EVAL_ORACLE:-0}"
@@ -158,18 +298,9 @@ count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
-# Prints the 95% Wilson interval of <passed> of <total> runs, such as "50-86%":
-# the range the real pass rate lies in. Unlike p +/- 1.96 * sqrt(p(1-p)/n), it
-# also holds for a few runs and for a score of none or all.
+# Prints the 95% Wilson interval of <passed> of <total> runs, such as "50-86%".
 wilson_interval() {
-  awk -v passed="$1" -v total="$2" 'BEGIN {
-    z = 1.96
-    rate = passed / total
-    denominator = 1 + z * z / total
-    center = (rate + z * z / (2 * total)) / denominator
-    margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
-    printf "%.0f-%.0f%%\n", 100 * (center - margin), 100 * (center + margin)
-  }'
+  awk -v passed="$1" -v total="$2" "$wilson_awk"' BEGIN { print wilson(passed, total) }'
 }
 
 # Sends one fixed request to the model server and prints, separated by tabs,
