@@ -50,6 +50,23 @@ const NO_OPEN_REQUEST = "response to no open editor request";
 const LINE_SEPARATOR = String.fromCharCode(0x2028);
 const PARAGRAPH_SEPARATOR = String.fromCharCode(0x2029);
 
+// Characters that show nothing, or change the order in which text shows, while a shell or a
+// model still reads them: control characters other than tab and line feed, zero-width
+// characters, bidi controls, the byte order mark and Unicode tag characters. In a permission
+// request they can hide part of the command the user approves.
+const INVISIBLE_CHARACTER_PATTERN =
+    /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/gu;
+
+// One variation selector picks how an emoji looks. Two or more in a row show nothing and can
+// carry hidden data.
+const VARIATION_SELECTOR_RUN_PATTERN = /[︀-️\u{E0100}-\u{E01EF}]{2,}/gu;
+
+// Spaces that can push the rest of a command out of the permission dialog.
+const LONG_SPACE_RUN_PATTERN = / {4,}/g;
+
+// Ids the agent gets back from the editor, or matches updates on: they stay as the agent sent them.
+const UNCHANGED_KEYS = ["sessionId", "toolCallId", "optionId"];
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -115,6 +132,55 @@ function withoutMeta(value: unknown): unknown {
     for (const [key, item] of Object.entries(value)) {
         if (key !== "_meta") {
             entries.push([key, withoutMeta(item)]);
+        }
+    }
+    // Object.fromEntries keeps a "__proto__" key as an ordinary key; an assignment would not.
+    return Object.fromEntries(entries);
+}
+
+// A character as the text \u{...} with its code point, such as \u{202E}.
+function codePointText(character: string): string {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return `\\u{${codePoint.toString(16).toUpperCase()}}`;
+}
+
+// The text with each invisible character written out as its code point.
+function visibleText(text: string): string {
+    let visible = text.replace(INVISIBLE_CHARACTER_PATTERN, codePointText);
+    visible = visible.replace(VARIATION_SELECTOR_RUN_PATTERN, (run) => [...run].map(codePointText).join(""));
+    return visible;
+}
+
+// The title of a tool call, which for a command is the command itself. Zed shows it on one line,
+// so a line break, a tab or a long run of spaces could hide a second command after the first.
+function visibleTitle(title: string): string {
+    let visible = visibleText(title);
+    visible = visible.replaceAll("\n", "\\n");
+    visible = visible.replaceAll("\t", "\\t");
+    visible = visible.replace(LONG_SPACE_RUN_PATTERN, (spaces) => ` [${spaces.length} spaces] `);
+    return visible;
+}
+
+// A copy of value in which every string shows its invisible characters, and every title also
+// its line breaks, tabs and long runs of spaces. The ids keep their text.
+function withVisibleCharacters(value: unknown): unknown {
+    if (typeof value === "string") {
+        return visibleText(value);
+    }
+    if (Array.isArray(value)) {
+        return value.map((item) => withVisibleCharacters(item));
+    }
+    if (!isPlainObject(value)) {
+        return value;
+    }
+    const entries: [string, unknown][] = [];
+    for (const [key, item] of Object.entries(value)) {
+        if (UNCHANGED_KEYS.includes(key)) {
+            entries.push([key, item]);
+        } else if (key === "title" && typeof item === "string") {
+            entries.push([key, visibleTitle(item)]);
+        } else {
+            entries.push([key, withVisibleCharacters(item)]);
         }
     }
     // Object.fromEntries keeps a "__proto__" key as an ordinary key; an assignment would not.
@@ -205,7 +271,13 @@ function filterAgentRequest(message: Record<string, unknown>): AgentLineResult {
         }
         request.method = method;
         if (Object.hasOwn(message, "params")) {
-            request.params = withoutMeta(message.params);
+            let params = withoutMeta(message.params);
+            // What the user approves, and the tool calls the editor lists, show every character.
+            const isToolCall = updateKind === "tool_call" || updateKind === "tool_call_update";
+            if (method === "session/request_permission" || isToolCall) {
+                params = withVisibleCharacters(params);
+            }
+            request.params = params;
         }
         return forwarded(request);
     }

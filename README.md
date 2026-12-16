@@ -1032,7 +1032,12 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   clipboard. It also removes the file and terminal capabilities and the
   extensions (`_meta`) from the editor's handshake, and the login methods from
   the agent's answer to it: a login method can have the editor run a command
-  on your computer.
+  on your computer. In a permission request and a tool call, it writes out
+  each character that shows nothing or turns text around, such as a
+  zero-width space as `\u{200B}`. In the title, which for a command is the
+  command itself, it also writes out line breaks and tabs and shortens a
+  long run of spaces to `[40 spaces]`: otherwise a second command could hide
+  after the first, out of view in the dialog.
 - The tunnel container reads one SSH key, with `~/.ssh/known_hosts` and
   `~/.ssh/config`, each read-only. The rest of `~/.ssh` stays out of it. The
   key that `setup` creates may only open a connection to the model's port on
