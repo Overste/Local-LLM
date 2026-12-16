@@ -1,11 +1,17 @@
 import net from "node:net";
-import type { HarnessConfig } from "./config.ts";
+import type { HarnessConfig, SamplingSettings } from "./config.ts";
 import { HarnessError } from "./output.ts";
+
+// The sampling values become part of the model. OpenCode sends none of them, and Ollama's
+// OpenAI-compatible endpoint then uses the model's own.
+interface OllamaParameters extends SamplingSettings {
+    num_ctx: number;
+}
 
 export interface OllamaCreateRequest {
     model: string;
     from: string;
-    parameters: { num_ctx: number };
+    parameters: OllamaParameters;
     stream: false;
 }
 
@@ -56,11 +62,16 @@ export async function waitForEndpoint(config: HarnessConfig, seconds: number): P
     return endpointAnswers(config);
 }
 
-export function ollamaCreateRequest(name: string, base: string, contextTokens: number): OllamaCreateRequest {
+export function ollamaCreateRequest(
+    name: string,
+    base: string,
+    contextTokens: number,
+    sampling: SamplingSettings,
+): OllamaCreateRequest {
     return {
         model: name,
         from: base,
-        parameters: { num_ctx: contextTokens },
+        parameters: { num_ctx: contextTokens, ...sampling },
         stream: false,
     };
 }
@@ -72,7 +83,7 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
     }
 
     const url = modelServerUrl(config) + "/api/create";
-    const request = ollamaCreateRequest(config.model.name, base, config.model.contextTokens);
+    const request = ollamaCreateRequest(config.model.name, base, config.model.contextTokens, config.model.sampling);
     let response: Response;
     try {
         response = await fetch(url, {

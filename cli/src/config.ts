@@ -5,12 +5,24 @@ import { HarnessError } from "./output.ts";
 
 export type ModelServerKind = "ollama" | "openai-compatible";
 
+// How the model picks each next token, with Ollama's names, so they pass to Ollama unchanged.
+// A value that is not set stays as the base model has it.
+export interface SamplingSettings {
+    temperature?: number;
+    top_p?: number;
+    top_k?: number;
+    min_p?: number;
+}
+
+const SAMPLING_NAMES = ["temperature", "top_p", "top_k", "min_p"];
+
 export interface ModelSettings {
     serverKind: ModelServerKind;
     port: number;
     name: string;
     contextTokens: number;
     ollamaBase: string | null;
+    sampling: SamplingSettings;
 }
 
 export interface TunnelSettings {
@@ -77,6 +89,44 @@ function requireInteger(value: unknown, source: string, field: string, minimum: 
     return value;
 }
 
+function requireNumber(value: unknown, source: string, field: string, minimum: number, maximum: number): number {
+    const isNumber = typeof value === "number" && Number.isFinite(value);
+    if (!isNumber || value < minimum || value > maximum) {
+        throw configError(source, field, `must be a number from ${minimum} to ${maximum}, not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+function parseSampling(value: unknown, source: string): SamplingSettings {
+    // A config from before this field has none: the base model keeps its own values.
+    if (value === undefined) {
+        return {};
+    }
+    const sampling = requireRecord(value, source, "model.sampling");
+
+    // A misspelled name would otherwise change nothing, without a word.
+    for (const name of Object.keys(sampling)) {
+        if (!SAMPLING_NAMES.includes(name)) {
+            throw configError(source, `model.sampling.${name}`, `is not a sampling setting; use ${SAMPLING_NAMES.join(", ")}`);
+        }
+    }
+
+    const result: SamplingSettings = {};
+    if (sampling.temperature !== undefined) {
+        result.temperature = requireNumber(sampling.temperature, source, "model.sampling.temperature", 0, 2);
+    }
+    if (sampling.top_p !== undefined) {
+        result.top_p = requireNumber(sampling.top_p, source, "model.sampling.top_p", 0, 1);
+    }
+    if (sampling.top_k !== undefined) {
+        result.top_k = requireInteger(sampling.top_k, source, "model.sampling.top_k", 0, null);
+    }
+    if (sampling.min_p !== undefined) {
+        result.min_p = requireNumber(sampling.min_p, source, "model.sampling.min_p", 0, 1);
+    }
+    return result;
+}
+
 function parseModel(value: unknown, source: string): ModelSettings {
     const model = requireRecord(value, source, "model");
 
@@ -95,6 +145,7 @@ function parseModel(value: unknown, source: string): ModelSettings {
         name: requireNonEmptyString(model.name, source, "model.name"),
         contextTokens: requireInteger(model.contextTokens, source, "model.contextTokens", MINIMUM_CONTEXT_TOKENS, null),
         ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
+        sampling: parseSampling(model.sampling, source),
     };
 }
 

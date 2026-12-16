@@ -4,7 +4,7 @@ import { ollamaCreateRequest, unreachableEndpointError } from "../src/model-serv
 
 const localOllamaConfig: HarnessConfig = {
     projectsDir: "/home/ann/Projects",
-    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b" },
+    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b", sampling: {} },
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
@@ -16,12 +16,17 @@ const tunnelConfig: HarnessConfig = {
 };
 
 test("the create request sets the context size", () => {
-    expect(ollamaCreateRequest("agent", "qwen3.6:27b", 65536)).toEqual({
+    expect(ollamaCreateRequest("agent", "qwen3.6:27b", 65536, {})).toEqual({
         model: "agent",
         from: "qwen3.6:27b",
         parameters: { num_ctx: 65536 },
         stream: false,
     });
+});
+
+test("the create request sets the sampling values that the config holds", () => {
+    const request = ollamaCreateRequest("agent", "qwen3.6:27b", 65536, { temperature: 0.6, top_k: 20 });
+    expect(request.parameters).toEqual({ num_ctx: 65536, temperature: 0.6, top_k: 20 });
 });
 
 test("an unreachable local Ollama names the URL and the fix", () => {

@@ -467,6 +467,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `model.name` | The model name OpenCode asks for. `agent` for Ollama |
 | `model.contextTokens` | The context size, at least 2048. Default 32768. OpenCode gets three quarters of it |
 | `model.ollamaBase` | Ollama only: the model that `up` builds `agent` from, with this context size. `null` for another server |
+| `model.sampling` | Ollama only: `temperature`, `top_p`, `top_k` and `min_p` that `up` builds into `agent`. `{}` keeps the values of `ollamaBase` |
 | `tunnel` | `null` for a model on this machine, otherwise the three fields below |
 | `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
@@ -484,7 +485,18 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens` or `ollamaBase`, run `up`.
+After a change of the model, `contextTokens`, `ollamaBase` or `sampling`, run
+`up`.
+
+The sampling settings decide how the model picks each next word: the
+temperature how much chance plays a part, `top_p`, `top_k` and `min_p` how
+many candidate words it picks from. For a Qwen3.6 model, `setup` fills in
+Qwen's values for precise coding: `temperature` 0.6, `top_p` 0.95, `top_k`
+20 and `min_p` 0. Ollama's `qwen3.6` has temperature 1, Qwen's value for
+general use. For another model `setup` leaves `{}`; look up the values on its
+model card. OpenCode sends none of these values, so the model's own apply.
+Another server, such as `llama-server`, takes them as flags:
+`--temp 0.6 --top-p 0.95 --top-k 20 --min-p 0`.
 
 OpenCode summarizes the older part of a conversation (compaction) when it
 fills 85% of its share of the context: about 20,900 tokens of the default
@@ -689,7 +701,9 @@ variable may hold a command with arguments, split on spaces, such as
 `bun cli/src/main.ts`.
 
 To compare another model without changing your config, name its settings in an
-override file. `eval/qwen3.8.json` holds `{"model": {"ollamaBase": "qwen3.8:27b"}}`.
+override file. `eval/qwen3.8.json` holds
+`{"model": {"ollamaBase": "qwen3.8:27b", "sampling": {}}}`: Qwen3.8 has no
+separate values for coding, so it keeps its own.
 The model server must already have the override's model. Run `up` with the
 same override first, so that an `ollamaBase` model is built:
 

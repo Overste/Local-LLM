@@ -11,6 +11,7 @@ import {
     isValidSshHost,
     parseContextTokens,
     parsePort,
+    recommendedSampling,
     tunnelKeyPath,
 } from "../src/commands/setup.ts";
 import { isValidProjectName } from "../src/commands/new-project.ts";
@@ -71,4 +72,12 @@ test("the authorized_keys line limits the tunnel key to the model's port", () =>
     expect(authorizedKeysLine("ssh-ed25519 AAAAC3Nz local-llm-tunnel@laptop\n", 11434)).toBe(
         'restrict,port-forwarding,permitopen="127.0.0.1:11434",command="/bin/false" ssh-ed25519 AAAAC3Nz local-llm-tunnel@laptop',
     );
+});
+
+test("Qwen3.6 gets Qwen's sampling for coding, and another model keeps its own", () => {
+    const qwenCoding = { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 };
+    expect(recommendedSampling("qwen3.6:27b")).toEqual(qwenCoding);
+    expect(recommendedSampling("Qwen3.6:35b-a3b")).toEqual(qwenCoding);
+    expect(recommendedSampling("qwen3.8:27b")).toEqual({});
+    expect(recommendedSampling("gpt-oss:20b")).toEqual({});
 });

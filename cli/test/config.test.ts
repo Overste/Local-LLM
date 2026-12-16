@@ -7,7 +7,14 @@ import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
 
 const validConfig = {
     projectsDir: "/home/ann/Projects",
-    model: { serverKind: "ollama" as const, port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b" },
+    model: {
+        serverKind: "ollama" as const,
+        port: 11434,
+        name: "agent",
+        contextTokens: 65536,
+        ollamaBase: "qwen3.6:27b",
+        sampling: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 },
+    },
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
@@ -54,6 +61,27 @@ test("an override changes only the fields it names", () => {
     const result = applyOverride(base, { model: { ollamaBase: "qwen3.8:27b" } }, "eval.json", linuxHost);
     expect(result.model.ollamaBase).toBe("qwen3.8:27b");
     expect(result.model.contextTokens).toBe(65536);
+});
+
+test("a config without sampling keeps the values of the base model", () => {
+    const { sampling: _sampling, ...modelWithoutSampling } = validConfig.model;
+    const config = parseConfig({ ...validConfig, model: modelWithoutSampling }, "config.json", linuxHost);
+    expect(config.model.sampling).toEqual({});
+});
+
+test("a misspelled or out-of-range sampling value is refused", () => {
+    const misspelled = { ...validConfig, model: { ...validConfig.model, sampling: { topP: 0.95 } } };
+    expect(() => parseConfig(misspelled, "config.json", linuxHost)).toThrow(/model\.sampling\.topP is not a sampling setting/);
+    const tooHot = { ...validConfig, model: { ...validConfig.model, sampling: { temperature: 6 } } };
+    expect(() => parseConfig(tooHot, "config.json", linuxHost)).toThrow(/model\.sampling\.temperature must be a number from 0 to 2/);
+    const fractionalTopK = { ...validConfig, model: { ...validConfig.model, sampling: { top_k: 2.5 } } };
+    expect(() => parseConfig(fractionalTopK, "config.json", linuxHost)).toThrow(/model\.sampling\.top_k must be an integer/);
+});
+
+test("an override with an empty sampling gives the new base model its own values", () => {
+    const base = parseConfig(validConfig, "config.json", linuxHost);
+    const result = applyOverride(base, { model: { ollamaBase: "qwen3.8:27b", sampling: {} } }, "eval.json", linuxHost);
+    expect(result.model.sampling).toEqual({});
 });
 
 test("an override result is validated again", () => {

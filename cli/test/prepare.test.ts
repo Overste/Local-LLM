@@ -11,7 +11,7 @@ import { linuxHost } from "./hosts.ts";
 
 const config: HarnessConfig = {
     projectsDir: "/home/ann/Projects",
-    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b" },
+    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b", sampling: {} },
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",

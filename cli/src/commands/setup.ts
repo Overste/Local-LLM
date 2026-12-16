@@ -9,6 +9,7 @@ import {
     type HarnessConfig,
     type ModelServerKind,
     type ModelSettings,
+    type SamplingSettings,
     type TunnelSettings,
 } from "../config.ts";
 import {
@@ -68,6 +69,15 @@ export function parseContextTokens(value: string): number | null {
         return null;
     }
     return tokens;
+}
+
+// Qwen's values for precise coding with Qwen3.6, from its model card. Ollama's qwen3.6 has
+// temperature 1, Qwen's value for general use. Other models keep their own values.
+export function recommendedSampling(baseModel: string): SamplingSettings {
+    if (baseModel.toLowerCase().startsWith("qwen3.6")) {
+        return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 };
+    }
+    return {};
 }
 
 export function tunnelKeyPath(host: HostInfo): string {
@@ -173,6 +183,7 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
         name: "agent",
         contextTokens: DEFAULT_CONTEXT_TOKENS,
         ollamaBase: null,
+        sampling: {},
     };
 
     // With a tunnel the port is only open after "up", so the models cannot be listed yet.
@@ -200,6 +211,10 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
     }
     if (serverKind === "ollama") {
         model.ollamaBase = await ask("Model to build the agent from", defaultModelName);
+        model.sampling = recommendedSampling(model.ollamaBase);
+        if (Object.keys(model.sampling).length > 0) {
+            info(`sampling for ${model.ollamaBase}: ${JSON.stringify(model.sampling)}, as its maker advises for coding`);
+        }
     } else {
         model.name = await ask("Model name", defaultModelName);
     }
