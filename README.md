@@ -771,6 +771,14 @@ not exist or gives arguments that do not fit, or when a rule refuses it. Many
 failed calls point to a model that writes broken tool calls, rather than one
 that writes wrong code.
 
+Before the tasks, the eval sends the model one fixed request: a list of 400
+short lines. Ollama loads the model for it, so the load time does not count in
+the first task. The answer fills three columns: `load_seconds`,
+`prompt_tokens_per_second` (how fast the model reads) and
+`output_tokens_per_second` (how fast it writes). Ollama reports all three,
+`llama-server` the two speeds; another server gets `n/a`. Speed is half of a
+choice between KV cache types or context sizes.
+
 ## Troubleshooting
 
 **`nothing answers at http://127.0.0.1:<port>`**

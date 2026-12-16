@@ -20,6 +20,7 @@
 #   EVAL_ORACLE        1 to run each check on the untouched project, where it
 #                      must fail, and with the task's solution.patch, where it
 #                      must pass. No model is asked and no results are added.
+# Before the tasks, one request loads the model and measures its speed.
 # Every run is added to the results file. Each attempt keeps the agent's events,
 # its changes and the output of the check in out/eval-runs/<run>/<task>.<try>/.
 # It runs on Linux, macOS or WSL, where the host path of a folder equals its
@@ -70,6 +71,7 @@ projects_dir="$(jq -r '.projectsDir' <<<"$config_json")"
 model_port="$(jq -r '.model.port' <<<"$config_json")"
 context_tokens="$(jq -r '.model.contextTokens' <<<"$config_json")"
 model_label="$(jq -r '.model.ollamaBase // .model.name' <<<"$config_json")"
+model_name="$(jq -r '.model.name' <<<"$config_json")"
 server_kind="$(jq -r '.model.serverKind' <<<"$config_json")"
 rules_file="$(jq -r '.rulesFile // ""' <<<"$config_json")"
 override="${LOCAL_LLM_CONFIG_OVERRIDE:-none}"
@@ -170,6 +172,47 @@ wilson_interval() {
   }'
 }
 
+# Sends one fixed request to the model server and prints, separated by tabs,
+# the seconds it took to load the model and the tokens per second it reads and
+# writes, each "n/a" when the server does not report it. Ollama reports all
+# three, llama-server the speeds. The prompt starts with the run id, so the
+# server cannot reuse a prompt it cached in an earlier run.
+measure_speed() {
+  local prompt request response
+  prompt="$(printf 'Run %s. Reply with the last line of this list only.\n' "$run_id"; seq -f 'line %g' 1 400)"
+  # Rounds to one decimal. per_second gives n/a for a missing count or time, or
+  # a time of zero. Its time is in units, units_per_second of them in a second.
+  local jq_functions='
+    def rounded: (. * 10 | round) / 10;
+    def per_second(count; time; units_per_second):
+      if (count | type) == "number" and (time | type) == "number" and time > 0
+      then (count / (time / units_per_second) | rounded)
+      else "n/a" end;'
+  if [ "$server_kind" = ollama ]; then
+    request="$(jq -n --arg model "$model_name" --arg prompt "$prompt" \
+      '{model: $model, stream: false, messages: [{role: "user", content: $prompt}], options: {num_predict: 128}}')"
+    response="$(curl -fsS --max-time "$task_timeout" -H 'Content-Type: application/json' \
+      --data-binary "$request" "$endpoint_url/api/chat")" || return 1
+    # Ollama gives each time in nanoseconds.
+    jq -r "$jq_functions"' [
+        (if (.load_duration | type) == "number" then (.load_duration / 1e9 | rounded) else "n/a" end),
+        per_second(.prompt_eval_count; .prompt_eval_duration; 1e9),
+        per_second(.eval_count; .eval_duration; 1e9)
+      ] | @tsv' <<<"$response"
+    return
+  fi
+  request="$(jq -n --arg model "$model_name" --arg prompt "$prompt" \
+    '{model: $model, stream: false, messages: [{role: "user", content: $prompt}], max_tokens: 128}')"
+  response="$(curl -fsS --max-time "$task_timeout" -H 'Content-Type: application/json' \
+    --data-binary "$request" "$endpoint_url/v1/chat/completions")" || return 1
+  # llama-server loads its model when it starts, so there is no load time.
+  jq -r "$jq_functions"' [
+      "n/a",
+      per_second(.timings.prompt_n; .timings.prompt_ms; 1000),
+      per_second(.timings.predicted_n; .timings.predicted_ms; 1000)
+    ] | @tsv' <<<"$response"
+}
+
 # Runs a task's check in the container, in the project folder. check.sh and
 # check-lib.sh must be in the folder above it.
 run_check() {
@@ -223,7 +266,16 @@ if [ "$oracle_mode" = 1 ]; then
   exit 0
 fi
 
-results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls')"
+# Before the timers start: Ollama loads the model on this request, so the load
+# time does not count in the first task. The speed is half of a choice between
+# KV cache types or context sizes.
+info "Loading the model and measuring its speed"
+speed="$(measure_speed)" ||
+  die "the model did not answer a test request at $endpoint_url" "check that the model loads: ${local_llm[*]} verify"
+IFS=$'\t' read -r load_seconds prompt_speed output_speed <<<"$speed"
+info "Load time in seconds: $load_seconds; tokens per second read: $prompt_speed, written: $output_speed"
+
+results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls\tload_seconds\tprompt_tokens_per_second\toutput_tokens_per_second')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -320,10 +372,10 @@ for task in "${task_names[@]}"; do
     printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
     # New columns go at the end, so the rows of an older results file keep their
     # columns. The attempts of a task share its run and task columns.
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
       "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$task_timeout" \
-      "$output_tokens" "$tool_calls" "$failed_tool_calls" >>"$results_file"
+      "$output_tokens" "$tool_calls" "$failed_tool_calls" "$load_seconds" "$prompt_speed" "$output_speed" >>"$results_file"
   done
 done
 
