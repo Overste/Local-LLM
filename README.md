@@ -675,10 +675,11 @@ of each task surer, but say nothing about work that is not in the tasks: only
 more tasks do.
 
 `EVAL_REPORT=1 bin/eval.sh` prints a table of all runs in the results file,
-without a model: a row per task, a column per model, context and KV cache,
-with the runs solved of the runs in each cell. Below it come the total with
-its interval, the tasks solved in each run, and the median seconds of the
-solved runs. Runs of another harness commit or rules file count in the same
+without a model: a row per task, a column per model, context, KV cache and
+sampling, with the runs solved of the runs in each cell. Below it come the
+total with its interval, the tasks solved in each run, and the median seconds
+of the solved runs. Runs from before the `sampling` column get a column of
+their own. Runs of another harness commit or rules file count in the same
 column: to keep them apart, give each comparison its own `EVAL_RESULTS` file.
 
 Each attempt keeps three files in `out/eval-runs/<run>/<task>.<try>/`, to see

@@ -64,8 +64,8 @@ function wilson(passed, total,    z, rate, denominator, center, margin) {
 }'
 
 # The report needs no model and no local-llm, only the results file. A column
-# holds the runs with the same model, context and KV cache, also from another
-# harness commit or rules file.
+# holds the runs with the same model, context, KV cache and sampling, also from
+# another harness commit or rules file.
 if [ "${EVAL_REPORT:-0}" = 1 ]; then
   [ -s "$results_file" ] || die "no results in $results_file" "run bin/eval.sh first, or set EVAL_RESULTS to your results file"
   awk -F '\t' "$wilson_awk"'
@@ -91,6 +91,10 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
     {
       task = $4
       column = $2 " " $3 " " $11
+      # A row from before the sampling column keeps the column name it had.
+      if ($25 != "") {
+        column = column " " $25
+      }
       if (!(column in column_number)) {
         column_count++
         column_number[column] = column_count
@@ -112,7 +116,7 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
     }
 
     END {
-      label_width = length("always solved")
+      label_width = length("median seconds")
       for (t = 1; t <= task_count; t++) {
         if (length(task_name[t]) > label_width) {
           label_width = length(task_name[t])
@@ -183,7 +187,7 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       printf "\n"
     }' "$results_file"
   echo
-  echo "Columns: model, context, KV cache. Cells: runs solved of runs. Median seconds: of the solved runs."
+  echo "Columns: model, context, KV cache, sampling. Cells: runs solved of runs. Median seconds: of the solved runs."
   exit 0
 fi
 
