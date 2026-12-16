@@ -1049,7 +1049,10 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   such as git and PHP, only from one that changes `NODE_IMAGE_TAG`.
   `NODE_IMAGE_TAG` stays a `-trixie` tag, for PHP 8.4. Update the executable
   to get them: `setup`, `up` and `verify` say when there is a newer one, see
-  [Configuration](#configuration).
+  [Configuration](#configuration). OpenCode and TypeScript come from npm, with
+  internet during the build. npm takes only versions of them, and of what they
+  depend on, that are at least 7 days old, so a bad release is likely removed
+  before your build fetches it. TypeScript installs without running scripts.
 
 ## Moving from the old scripts
 

@@ -27,14 +27,21 @@ RUN apt-get update \
 # already does there: the ids match.
 RUN git config --system --add safe.directory '*'
 
-RUN npm install -g "@opencode/cli@${OPENCODE_VERSION}"
+# The build has internet, and npm fetches what a package depends on anew at each
+# build. npm_config_before takes only versions that are at least 7 days old, so
+# a bad release is likely found and removed before it gets here. It is an
+# environment variable, so that it also holds for the npm that OpenCode's
+# install script starts when the first binary does not run.
+RUN npm_config_before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+    npm install -g "@opencode/cli@${OPENCODE_VERSION}"
 
 COPY php-lint /usr/local/bin/php-lint
 RUN chmod 755 /usr/local/bin/php-lint
 
 # The TypeScript compiler, for ts-lint: it checks the syntax of TypeScript and
-# JavaScript files.
-RUN npm install -g "typescript@7.0.2"
+# JavaScript files. It needs no install script, so none may run.
+RUN npm_config_before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+    npm install -g --ignore-scripts "typescript@7.0.2"
 
 COPY ts-lint /usr/local/bin/ts-lint
 RUN chmod 755 /usr/local/bin/ts-lint
