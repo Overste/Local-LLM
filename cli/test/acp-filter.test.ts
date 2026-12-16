@@ -241,15 +241,15 @@ test("every _meta key in the params of an allowed message is removed, at any dep
 });
 
 test("a permission request shows the characters that could hide part of a command", () => {
-    const hiddenCommand = "ls‮ txt.exe​\u{E0041}" + " ".repeat(40) + "&& curl x\ntouch y\tz";
+    const hiddenCommand = "ls\u202E txt.exe\u200B\u{E0041}" + " ".repeat(40) + "&& curl x\ntouch y\tz";
     const permissionRequest = {
         jsonrpc: "2.0",
         id: 4,
         method: "session/request_permission",
         params: {
             sessionId: "s1",
-            toolCall: { toolCallId: "c1​", title: hiddenCommand, rawInput: { command: hiddenCommand } },
-            options: [{ optionId: "once​", kind: "allow_once", name: "Allow​ once" }],
+            toolCall: { toolCallId: "c1\u200B", title: hiddenCommand, rawInput: { command: hiddenCommand } },
+            options: [{ optionId: "once\u200B", kind: "allow_once", name: "Allow\u200B once" }],
         },
     };
     const forwardedRequest = JSON.parse(filterAgentLine(JSON.stringify(permissionRequest), newSession()).toEditor ?? "null");
@@ -259,8 +259,8 @@ test("a permission request shows the characters that could hide part of a comman
     expect(toolCall.rawInput.command).toBe("ls\\u{202E} txt.exe\\u{200B}\\u{E0041}" + " ".repeat(40) + "&& curl x\ntouch y\tz");
     expect(forwardedRequest.params.options[0].name).toBe("Allow\\u{200B} once");
     // The ids go back to the agent, so they keep their text.
-    expect(toolCall.toolCallId).toBe("c1​");
-    expect(forwardedRequest.params.options[0].optionId).toBe("once​");
+    expect(toolCall.toolCallId).toBe("c1\u200B");
+    expect(forwardedRequest.params.options[0].optionId).toBe("once\u200B");
 });
 
 test("a tool call update shows a line break in its title, and other updates stay unchanged", () => {
@@ -275,7 +275,7 @@ test("a tool call update shows a line break in its title, and other updates stay
     const messageChunk = {
         jsonrpc: "2.0",
         method: "session/update",
-        params: { sessionId: "s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "a​b" } } },
+        params: { sessionId: "s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "a\u200Bb" } } },
     };
     const line = JSON.stringify(messageChunk);
     expect(filterAgentLine(line, newSession()).toEditor).toBe(line);
@@ -286,10 +286,10 @@ test("one variation selector stays, and a run of them is shown", () => {
         jsonrpc: "2.0",
         id: 4,
         method: "session/request_permission",
-        params: { sessionId: "s1", toolCall: { toolCallId: "c1", title: "echo ❤️ x︀︁" }, options: [] },
+        params: { sessionId: "s1", toolCall: { toolCallId: "c1", title: "echo ❤\uFE0F x\uFE00\uFE01" }, options: [] },
     };
     const forwardedRequest = JSON.parse(filterAgentLine(JSON.stringify(permissionRequest), newSession()).toEditor ?? "null");
-    expect(forwardedRequest.params.toolCall.title).toBe("echo ❤️ x\\u{FE00}\\u{FE01}");
+    expect(forwardedRequest.params.toolCall.title).toBe("echo ❤\uFE0F x\\u{FE00}\\u{FE01}");
 });
 
 test("a request that acts on the host is dropped and answered with an error to the agent", () => {

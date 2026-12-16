@@ -80,11 +80,11 @@ const shortNamePattern = /~[0-9]/;
 // England, Scotland and Wales use them too, so those flags are refused as well. The bidi controls
 // (U+202A to U+202E and U+2066 to U+2069) make text show in another order than it is read by a
 // compiler or a model. Text in Arabic or Hebrew rarely needs them; the user can write such a file.
-const hiddenCharacterPattern = /[\u{E0000}-\u{E007F}‪-‮⁦-⁩]/u;
+const hiddenCharacterPattern = /[\u{E0000}-\u{E007F}\u202A-\u202E\u2066-\u2069]/u;
 
 // Variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) show nothing. One of them picks the
 // form of the character before it, as in an emoji, but two or more in a row can only hide data.
-const variationSelectorRunPattern = /[︀-️\u{E0100}-\u{E01EF}]{2,}/u;
+const variationSelectorRunPattern = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{2,}/u;
 
 // The tools that change files, as OpenCode names them.
 const toolsThatChangeFiles = ["edit", "write", "patch"];

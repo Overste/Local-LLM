@@ -55,11 +55,11 @@ const PARAGRAPH_SEPARATOR = String.fromCharCode(0x2029);
 // characters, bidi controls, the byte order mark and Unicode tag characters. In a permission
 // request they can hide part of the command the user approves.
 const INVISIBLE_CHARACTER_PATTERN =
-    /[\u0000-\u0008\u000B-\u001F\u007F-\u009F​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/gu;
+    /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
 
 // One variation selector picks how an emoji looks. Two or more in a row show nothing and can
 // carry hidden data.
-const VARIATION_SELECTOR_RUN_PATTERN = /[︀-️\u{E0100}-\u{E01EF}]{2,}/gu;
+const VARIATION_SELECTOR_RUN_PATTERN = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{2,}/gu;
 
 // Spaces that can push the rest of a command out of the permission dialog.
 const LONG_SPACE_RUN_PATTERN = / {4,}/g;
