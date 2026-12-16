@@ -298,6 +298,34 @@ count_truncation_lines() {
   grep -c 'truncating input prompt' "$ollama_log" || true
 }
 
+# Counts the rule breaks in the lines that a diff adds, by file type. The count
+# does not decide whether a task passes: it shows in every task how well the
+# model keeps to the coding rules, not only in a task that tests one rule.
+# \047 is a single quote.
+count_rule_hits() {
+  awk '
+    /^\+\+\+ / { file = $2; next }
+    !/^\+/ { next }
+    {
+      line = substr($0, 2)
+      if (file ~ /\.(scss|sass|css)$/) {
+        if (line ~ /!important/) hits++
+        # A class name built with &, such as &-item or &__item. &:hover is fine.
+        if (line ~ /&[-_]/) hits++
+        if (line ~ /@media[^{]*[0-9]px/) hits++
+      }
+      if (file ~ /\.(ts|tsx|js|jsx|mjs|cjs)$/) {
+        if (line ~ /:[ \t]*any([^A-Za-z0-9_]|$)/) hits++
+        if (line ~ /jQuery|\$\(|["\047]jquery["\047]/) hits++
+      }
+      if (file ~ /\.php$/) {
+        if (line ~ /select\([ \t]*["\047]\*["\047]/) hits++
+        if (line ~ /#\[(Cache|MapQueryParameter)[](]/) hits++
+      }
+    }
+    END { print hits + 0 }' "$1"
+}
+
 # Prints the 95% Wilson interval of <passed> of <total> runs, such as "50-86%".
 wilson_interval() {
   awk -v passed="$1" -v total="$2" "$wilson_awk"' BEGIN { print wilson(passed, total) }'
@@ -406,7 +434,7 @@ speed="$(measure_speed)" ||
 IFS=$'\t' read -r load_seconds prompt_speed output_speed <<<"$speed"
 info "Load time in seconds: $load_seconds; tokens per second read: $prompt_speed, written: $output_speed"
 
-results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls\tload_seconds\tprompt_tokens_per_second\toutput_tokens_per_second')"
+results_header="$(printf 'run\tmodel\tcontext\ttask\tresult\tseconds\tsteps\tpeak_tokens\ttruncations\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\ttimeout_seconds\toutput_tokens\ttool_calls\tfailed_tool_calls\tload_seconds\tprompt_tokens_per_second\toutput_tokens_per_second\trule_hits')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -483,6 +511,7 @@ for task in "${task_names[@]}"; do
     if ! agent_diff "$project_dir" "$start_commit" "$task_dir/diff-index" >"$attempt_dir/agent.diff"; then
       info "could not save the changes of $task try $attempt: git failed in $project_dir"
     fi
+    rule_hits="$(count_rule_hits "$attempt_dir/agent.diff")"
 
     # The check is copied only now, so the agent cannot read it during the task.
     cp "$tasks_dir/$task/check.sh" "$repo_root/eval/check-lib.sh" "$task_dir/"
@@ -503,10 +532,11 @@ for task in "${task_names[@]}"; do
     printf '%-22s %3s %-6s %7ss %6s %12s %11s  %s\n' "$task" "$attempt" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason"
     # New columns go at the end, so the rows of an older results file keep their
     # columns. The attempts of a task share its run and task columns.
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$task" "$result" "$seconds" "$steps" "$peak_tokens" "$truncations" "$reason" \
       "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$task_timeout" \
-      "$output_tokens" "$tool_calls" "$failed_tool_calls" "$load_seconds" "$prompt_speed" "$output_speed" >>"$results_file"
+      "$output_tokens" "$tool_calls" "$failed_tool_calls" "$load_seconds" "$prompt_speed" "$output_speed" \
+      "$rule_hits" >>"$results_file"
   done
 done
 

@@ -786,6 +786,13 @@ the first task. The answer fills three columns: `load_seconds`,
 `llama-server` the two speeds; another server gets `n/a`. Speed is half of a
 choice between KV cache types or context sizes.
 
+`rule_hits` counts the lines the agent added that break a coding rule, by file
+type: in SCSS and CSS `!important`, a class name built with `&-` or `&__`, and
+a fixed `px` value in `@media`; in TypeScript and JavaScript `: any` and
+jQuery; in PHP `select('*')`, `#[Cache]` and `#[MapQueryParameter]`. It does
+not decide whether a task passes, but shows in every task how well the model
+keeps to the rules. The lines are in the attempt's `agent.diff`.
+
 ## Troubleshooting
 
 **`nothing answers at http://127.0.0.1:<port>`**
