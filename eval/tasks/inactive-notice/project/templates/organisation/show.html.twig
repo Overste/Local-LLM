@@ -1,0 +1,11 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ organisation.name }}{% endblock %}
+
+{% block body %}
+    <h1>{{ organisation.name }}</h1>
+    <p class="organisation-country">{{ organisation.country_name }}</p>
+
+    <h2>Contact</h2>
+    {{ include('organisation/contact-form.html.twig', {email: organisation.email}) }}
+{% endblock %}

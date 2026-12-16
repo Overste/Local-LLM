@@ -1,0 +1,13 @@
+diff --git a/templates/organisation/list.html.twig b/templates/organisation/list.html.twig
+index 1848e3f..2ad7577 100644
+--- a/templates/organisation/list.html.twig
++++ b/templates/organisation/list.html.twig
+@@ -7,7 +7,7 @@
+     <ul class="organisation-list">
+         {% for organisation in organisations %}
+             <li class="organisation-list-item">
+-                <a href="/organisations/{{ organisation.uuid }}/report">{{ organisation.name }}</a>
++                <a href="{{ path('organisation-report', {uuid: organisation.uuid}) }}">{{ organisation.name }}</a>
+                 <span class="organisation-country">{{ organisation.country_name }}</span>
+             </li>
+         {% else %}

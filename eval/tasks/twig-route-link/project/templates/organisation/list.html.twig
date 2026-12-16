@@ -1,0 +1,18 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Organisations{% endblock %}
+
+{% block body %}
+    <h1>Organisations</h1>
+    <ul class="organisation-list">
+        {% for organisation in organisations %}
+            <li class="organisation-list-item">
+                <a href="/organisations/{{ organisation.uuid }}/report">{{ organisation.name }}</a>
+                <span class="organisation-country">{{ organisation.country_name }}</span>
+            </li>
+        {% else %}
+            <li>No organisations found.</li>
+        {% endfor %}
+    </ul>
+    <a href="{{ path('organisation-search') }}">Search organisations</a>
+{% endblock %}

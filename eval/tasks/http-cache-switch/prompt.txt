@@ -1,0 +1,1 @@
+Browsers and proxies may keep the news list for an hour. Make that HTTP cache switchable with a variable HTTP_CACHE_ENABLED in the env file, so it is easy to turn off. It is off by default.

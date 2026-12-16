@@ -667,12 +667,12 @@ task how often it was solved.
 The end of a run shows how far to trust the score. `Solved in each of the 3
 tries` counts the tasks the model solved every time: a model you leave alone
 with a task must solve it each time, not now and then. The total gets a 95%
-interval (a Wilson interval), the range the real pass rate lies in. With 7 tasks
-and 3 tries, 15 of 21 runs gives 50-86% and 18 of 21 gives 65-95%: the ranges
-overlap, so count a difference of 3 runs or less as a tie. Compare two models
-per task instead, on the same tasks and tries. More tries make the score of
-each task surer, but say nothing about work that is not in the tasks: only more
-tasks do.
+interval (a Wilson interval), the range the real pass rate lies in. With 10
+tasks and 3 tries, 21 of 30 runs gives 52-83% and 25 of 30 gives 66-93%: the
+ranges overlap, so count a difference of 4 runs or less as a tie. Compare two
+models per task instead, on the same tasks and tries. More tries make the score
+of each task surer, but say nothing about work that is not in the tasks: only
+more tasks do.
 
 `EVAL_REPORT=1 bin/eval.sh` prints a table of all runs in the results file,
 without a model: a row per task, a column per model, context and KV cache,
@@ -695,6 +695,11 @@ model: each check must fail on the untouched project and pass once
 check that a correct solution cannot pass, or that passes without any work,
 makes each model look worse or better than it is. It shows only that one
 solution passes: a check can still refuse another correct way to write it.
+
+The prompts of `twig-route-link`, `inactive-notice` and `http-cache-switch`
+name no file, so the agent has to find the code first, and the last two need
+changes in more than one file. Their checks also test that what worked before
+still works, such as the other links on a page.
 
 Before the tasks, the eval runs `local-llm verify --no-agent` and stops if a
 check fails: a broken model server, proxy, network or container would otherwise

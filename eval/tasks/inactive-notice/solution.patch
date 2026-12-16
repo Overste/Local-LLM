@@ -1,0 +1,27 @@
+diff --git a/src/Repository/OrganisationRepository.php b/src/Repository/OrganisationRepository.php
+index 9940433..4150827 100644
+--- a/src/Repository/OrganisationRepository.php
++++ b/src/Repository/OrganisationRepository.php
+@@ -21,6 +21,7 @@ class OrganisationRepository
+                 'org.uuid',
+                 'org.name',
+                 'org.email',
++                'org.is_active',
+                 'c.name AS country_name'
+             )
+             ->from(self::ORGANISATIONS_TABLE, 'org')
+diff --git a/templates/organisation/show.html.twig b/templates/organisation/show.html.twig
+index 477c215..ed04331 100644
+--- a/templates/organisation/show.html.twig
++++ b/templates/organisation/show.html.twig
+@@ -7,5 +7,9 @@
+     <p class="organisation-country">{{ organisation.country_name }}</p>
+ 
+     <h2>Contact</h2>
+-    {{ include('organisation/contact-form.html.twig', {email: organisation.email}) }}
++    {% if organisation.is_active %}
++        {{ include('organisation/contact-form.html.twig', {email: organisation.email}) }}
++    {% else %}
++        <p class="organisation-inactive">This organisation is no longer active.</p>
++    {% endif %}
+ {% endblock %}

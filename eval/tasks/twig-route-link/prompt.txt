@@ -1,0 +1,1 @@
+On the organisation list, the link to each organisation's report is written as a fixed path. Generate it from its route instead, so it still works when the path of the route changes.

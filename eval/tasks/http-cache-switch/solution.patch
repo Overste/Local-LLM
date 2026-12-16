@@ -1,0 +1,27 @@
+diff --git a/.env b/.env
+index 0a367c1..0afe551 100644
+--- a/.env
++++ b/.env
+@@ -2,3 +2,4 @@ APP_ENV=dev
+ APP_SECRET=change-me
+ DATABASE_URL="mysql://app:app@127.0.0.1:3306/app"
+ QUERY_CACHE_ENABLED=0
++HTTP_CACHE_ENABLED=0
+diff --git a/src/Controller/NewsController.php b/src/Controller/NewsController.php
+index a19b2c8..c29ba20 100644
+--- a/src/Controller/NewsController.php
++++ b/src/Controller/NewsController.php
+@@ -23,8 +23,11 @@ class NewsController extends AbstractController
+         $news = $this->newsRepository->getNewsPage($page);
+ 
+         $response = $this->render('news/list.html.twig', ['news' => $news, 'page' => $page]);
+-        $response->setPublic();
+-        $response->setMaxAge(3600);
++        // Each cache has one switch in the env file, so it is easy to turn off.
++        if (($_ENV['HTTP_CACHE_ENABLED'] ?? '0') === '1') {
++            $response->setPublic();
++            $response->setMaxAge(3600);
++        }
+ 
+         return $response;
+     }

@@ -1,0 +1,1 @@
+The page of an organisation that is no longer active still shows its contact form. For such an organisation, show the text "This organisation is no longer active." in place of the form. The organisations table has a column is_active, which is 1 or 0.
