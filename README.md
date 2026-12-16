@@ -88,6 +88,15 @@ those come from the tool's code and config.
   Ollama. Its log then shows `Ollama cloud disabled: true`, and `verify`
   checks it. For a model on another machine, do this on that machine.
 
+  To fit more context in the same memory, set `OLLAMA_KV_CACHE_TYPE=q8_0` the
+  same way. The KV cache is where the server keeps the tokens it has read;
+  `q8_0` halves it, with a very small loss, as [Ollama's
+  FAQ](https://docs.ollama.com/faq) says. It works only with flash attention,
+  which Ollama turns on when the GPU supports it; `OLLAMA_FLASH_ATTENTION=1`
+  forces it. Do not use `q4_0`: it saves more, but according to
+  [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md)
+  it can make tool calls much worse.
+
   With llama.cpp's `llama-server`, start it without a multimodal projector,
   the part of a model that reads images: leave out `--mmproj`, and add
   `--no-mmproj` with `-hf`, which downloads a projector when the model has
