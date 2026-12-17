@@ -106,6 +106,27 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
     throw new HarnessError(`POST ${url} answered ${response.status}: ${body.trim()}`);
 }
 
+// A request without a prompt loads the model, or unloads it with a keep_alive of 0. Ollama
+// unloads a model when its keep_alive runs out: 5 minutes after the last request by default, never
+// with -1. Each request sets it again, also OpenCode's, which send none and so get the default.
+export async function setOllamaKeepAlive(config: HarnessConfig, keepAlive: number): Promise<void> {
+    const url = modelServerUrl(config) + "/api/generate";
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: config.model.name, keep_alive: keepAlive, stream: false }),
+        });
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new HarnessError(`POST ${url} failed: ${reason}`, "start Ollama, or set model.port to the port it listens on");
+    }
+    if (!response.ok) {
+        throw new HarnessError(`POST ${url} answered ${response.status}: ${(await response.text()).trim()}`);
+    }
+}
+
 function readStringField(entry: unknown, field: string): string | null {
     if (typeof entry !== "object" || entry === null) {
         return null;

@@ -8,7 +8,9 @@ JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
 
 The model is your own. This tool does not install, size or tune a model
 server: you run Ollama, LM Studio or another server on your machine, or on one
-you reach by SSH. Nothing leaves your machines.
+you reach by SSH. Nothing leaves your machines, unless you start
+[`local-llm mcp`](#online-llms-over-mcp): then an online LLM gets the answers
+to the questions it asks.
 
 ## What it guarantees
 
@@ -305,6 +307,48 @@ so the agent may write in every project there.
 Arguments go to OpenCode, for example `local-llm opencode run "..."` for a
 one-off prompt.
 
+## Online LLMs over MCP
+
+An online LLM, such as Claude Code, can hand a question about a project to
+the local model. The local model reads the files, and the online LLM gets
+only the answer, which saves its tokens. `local-llm mcp` starts an MCP server
+at `http://127.0.0.1:8765/mcp` that runs until Ctrl-C. Start it in your own
+terminal: the Claude desktop app gives the programs it starts their own copy
+of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
+
+The server has one tool, `explore_code`, with a project folder and a
+question. It runs `opencode run` with the `explore` agent in a new container,
+for at most 4 minutes, and returns the agent's last text. When the agent gives
+no answer, the tool returns an error with the reason, and the online LLM looks
+it up itself. The tool's description asks for one thing per question: a
+question that asks several things can take longer than 4 minutes.
+
+- **The answer leaves your machine.** It goes to the online LLM, and so does
+  anything the agent quotes from your files. The container itself still has
+  no internet.
+- **Only this computer.** The server listens on `127.0.0.1`, and refuses a
+  request with an `Origin` header or another `Host`, so a web page in your
+  browser cannot call it.
+- **One question at a time.** The next question waits until the GPU is free.
+- **The model stays loaded.** With Ollama, the server loads the model at the
+  start and keeps it in memory until Ctrl-C, when it unloads it. Ollama
+  otherwise unloads it 5 minutes after the last request, and loading a 20B
+  model takes about a minute of the question's 4. The model holds its GPU
+  memory all that time.
+- **Only projects in the projects folder.**
+- **A model that can do it.** Test the model with your own questions first.
+  `gpt-oss:20b` with 32768 context tokens answered 14 of 15 questions about a
+  Symfony project, in 1 to 3 minutes each. `qwen3:8b` made answers up.
+
+At the start the server prints the line for Claude Code:
+
+```
+claude mcp add-json --scope user local-llm '{"type":"http","url":"http://127.0.0.1:8765/mcp","timeout":300000}'
+```
+
+The `timeout` lets a question take 5 minutes: Claude Code stops an HTTP
+request after one minute by default.
+
 ## A model on another machine
 
 When the model runs on another machine, such as a PC with a GPU, `setup` asks
@@ -446,6 +490,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
+| `mcp` | Starts an MCP server on `127.0.0.1:8765` that lets an online LLM ask the local model about a project. See [Online LLMs over MCP](#online-llms-over-mcp) |
 | `config` | Prints the loaded config as JSON |
 | `version` | Prints the version |
 

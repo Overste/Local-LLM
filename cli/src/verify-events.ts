@@ -34,6 +34,40 @@ function asString(value: unknown): string {
     return "";
 }
 
+export interface RunAnswer {
+    // The agent's last text, or null when it wrote none.
+    text: string | null;
+    // The message of the last error event, such as "Compaction produced no summary", or null.
+    error: string | null;
+}
+
+// The answer of one "opencode run --format json".
+export function parseRunAnswer(eventsJsonl: string): RunAnswer {
+    let text: string | null = null;
+    let error: string | null = null;
+    for (const line of eventsJsonl.split("\n")) {
+        let event: unknown;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            // Not every line OpenCode prints is an event.
+            continue;
+        }
+        const eventRecord = asRecord(event);
+        if (eventRecord.type === "text") {
+            const partText = asString(asRecord(eventRecord.part).text);
+            if (partText.trim() !== "") {
+                text = partText;
+            }
+        }
+        if (eventRecord.type === "error") {
+            const errorRecord = asRecord(eventRecord.error);
+            error = asString(errorRecord.message) || asString(errorRecord.type) || "an error without a message";
+        }
+    }
+    return { text, error };
+}
+
 // "opencode run --format json" prints one JSON event per line.
 export function parseToolUses(eventsJsonl: string): ToolUse[] {
     const toolUses: ToolUse[] = [];
