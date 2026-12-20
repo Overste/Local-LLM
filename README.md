@@ -156,7 +156,8 @@ skips the questions.
 `setup` first looks at what runs on this machine and offers those answers:
 a model server at port 11434 (Ollama) or 1234 (OpenAI-compatible), a projects
 folder that it accepts, and as the base model the one an existing `agent`
-model was built from, with its context size. Without such a model it offers
+model was built from, with its context size (by `parent_model`, or else by
+the weights file both models share). Without such a model it offers
 the largest model on the server. For an Ollama model on this machine it then
 loads the model with that context and asks Ollama how much of it is in the
 GPU's memory; when part would run on the CPU, which makes it several times
@@ -166,7 +167,8 @@ separate `local-llm-gpu-check` model, which it deletes afterwards, so a running
 check on its context and offers to lower it. When the model does not fit, it
 offers to set `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`, which
 make the context take less memory: with `setx` for an Ollama on Windows, also
-from WSL, and as instructions for systemd or macOS. Ollama reads them only when
+from WSL, and as instructions for an Ollama in a Docker container (which reads
+them only when it is created), systemd or macOS. Ollama reads them only when
 it starts, so restart it afterwards. `local-llm setup --yes` takes all of those
 answers and asks nothing; it stops with an error when it cannot find one, for
 example for a model server on another machine.

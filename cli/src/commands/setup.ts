@@ -33,8 +33,10 @@ import { runtimeOtherNote, runUp } from "./up.ts";
 import { runVerify } from "./verify.ts";
 import { cpuPercent, largestContextOnGpu, SMALLEST_CHECKED_CONTEXT_TOKENS } from "../gpu-fit.ts";
 import {
+    containerInstructions,
     MEMORY_SAVING_SETTINGS,
     missingSettings,
+    readContainerSettings,
     ollamaSettingsPlace,
     readWindowsUserSetting,
     writeWindowsUserSetting,
@@ -286,7 +288,7 @@ async function askModel(
             const gpuCheck = await contextThatFitsOnGpu(model, defaultContextTokens);
             defaultContextTokens = gpuCheck.contextTokens;
             if (gpuCheck.partOnCpu) {
-                await offerOllamaMemorySettings(host, options);
+                await offerOllamaMemorySettings(host, port, options);
             }
         }
     } else {
@@ -360,10 +362,19 @@ async function confirmUnlessAccepted(question: string, options: SetupOptions): P
 }
 
 // Ollama only reads these settings when it starts, so the user restarts it afterwards.
-async function offerOllamaMemorySettings(host: HostInfo, options: SetupOptions): Promise<void> {
-    const place = ollamaSettingsPlace(host, runCommand);
+async function offerOllamaMemorySettings(host: HostInfo, port: number, options: SetupOptions): Promise<void> {
+    const place = ollamaSettingsPlace(host, port, runCommand);
     if (place.kind === "manual") {
         info(`to make the context take less memory, set Ollama's memory settings: ${place.instructions}`);
+        return;
+    }
+    if (place.kind === "container") {
+        const missingInContainer = missingSettings(readContainerSettings(place.containerName, runCommand));
+        if (missingInContainer.length === 0) {
+            info(`Ollama's memory settings are already set in the container ${place.containerName}`);
+            return;
+        }
+        info(`to make the context take less memory: ${containerInstructions(place.containerName, missingInContainer)}`);
         return;
     }
 
@@ -414,7 +425,7 @@ async function checkContextOfConfig(host: HostInfo, config: HarnessConfig, optio
         }
     }
     if (gpuCheck.partOnCpu) {
-        await offerOllamaMemorySettings(host, options);
+        await offerOllamaMemorySettings(host, config.model.port, options);
     }
     return config;
 }

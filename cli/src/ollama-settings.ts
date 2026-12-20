@@ -19,7 +19,62 @@ export const MEMORY_SAVING_SETTINGS: OllamaSetting[] = [
 // from here; on Linux and macOS the user gets the commands.
 export type OllamaSettingsPlace =
     | { kind: "windows"; regCommand: string; setxCommand: string }
+    | { kind: "container"; containerName: string }
     | { kind: "manual"; instructions: string };
+
+// The Docker container that publishes the model server's port, or null when none does.
+export function ollamaContainerName(port: number, runner: CommandRunner): string | null {
+    const result = runner("docker", ["ps", "--filter", `publish=${port}`, "--format", "{{.Names}}"]);
+    if (result.status !== 0) {
+        return null;
+    }
+    const names = result.stdout.split("\n").map((name) => name.trim()).filter((name) => name !== "");
+    if (names.length !== 1) {
+        return null;
+    }
+    return names[0] ?? null;
+}
+
+// `docker inspect --format '{{json .Config.Env}}'` prints a list such as ["A=1","B=two"].
+export function parseContainerEnv(output: string): Map<string, string | null> {
+    const values = new Map<string, string | null>();
+    let entries: unknown;
+    try {
+        entries = JSON.parse(output);
+    } catch {
+        return values;
+    }
+    if (!Array.isArray(entries)) {
+        return values;
+    }
+    for (const entry of entries as unknown[]) {
+        if (typeof entry !== "string" || !entry.includes("=")) {
+            continue;
+        }
+        const separator = entry.indexOf("=");
+        values.set(entry.slice(0, separator), entry.slice(separator + 1));
+    }
+    return values;
+}
+
+export function readContainerSettings(containerName: string, runner: CommandRunner): Map<string, string | null> {
+    const result = runner("docker", ["inspect", containerName, "--format", "{{json .Config.Env}}"]);
+    if (result.status !== 0) {
+        return new Map();
+    }
+    return parseContainerEnv(result.stdout);
+}
+
+// A container reads its environment only when it is created, and setup does not know the rest
+// of the command that created it, so the user recreates it.
+export function containerInstructions(containerName: string, missing: OllamaSetting[]): string {
+    const options = missing.map((setting) => `-e ${setting.name}=${setting.value}`).join(" ");
+    return (
+        `Ollama runs in the Docker container ${containerName}, which reads these settings only when it is created. ` +
+        `Recreate it with the options ${options}: docker stop ${containerName} && docker rm ${containerName}, ` +
+        "then your docker run command with those options added. The models stay in its volume"
+    );
+}
 
 function linuxInstructions(): string {
     const lines = MEMORY_SAVING_SETTINGS.map((setting) => `Environment="${setting.name}=${setting.value}"`);
@@ -35,8 +90,14 @@ function macInstructions(): string {
     return `run ${commands.join(" and ")}, then quit Ollama and start it again`;
 }
 
-// Under WSL, Ollama runs on Windows unless an Ollama process runs in WSL itself.
-export function ollamaSettingsPlace(host: HostInfo, runner: CommandRunner): OllamaSettingsPlace {
+// A Docker container that publishes the port comes first: Docker Desktop runs it in a machine of
+// its own, where pgrep does not see it. Under WSL, Ollama runs on Windows unless an Ollama process
+// runs in WSL itself.
+export function ollamaSettingsPlace(host: HostInfo, port: number, runner: CommandRunner): OllamaSettingsPlace {
+    const containerName = ollamaContainerName(port, runner);
+    if (containerName !== null) {
+        return { kind: "container", containerName };
+    }
     if (host.os === "win32") {
         return { kind: "windows", regCommand: "reg", setxCommand: "setx" };
     }
