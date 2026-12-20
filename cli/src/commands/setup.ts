@@ -21,7 +21,7 @@ import {
 import { detectDockerRuntime } from "../docker.ts";
 import { editorSnippets } from "../editors.ts";
 import { pathFor, type HostInfo } from "../host.ts";
-import { endpointAnswers, listModels, unreachableEndpointError } from "../model-server.ts";
+import { endpointAnswers, listModels, modelServerUrl, unreachableEndpointError } from "../model-server.ts";
 import { validateProjectsDir } from "../network-drive.ts";
 import { HarnessError, info } from "../output.ts";
 import { runsFromSource, toolPathsForRulesFile } from "../prepare.ts";
@@ -31,6 +31,7 @@ import { ask, confirm } from "../prompt.ts";
 import { runNewProject } from "./new-project.ts";
 import { runtimeOtherNote, runUp } from "./up.ts";
 import { runVerify } from "./verify.ts";
+import { cpuPercent, largestContextOnGpu, SMALLEST_CHECKED_CONTEXT_TOKENS } from "../gpu-fit.ts";
 import { detectModelServer, detectOllamaBase, type DetectedServer } from "../setup-detect.ts";
 
 const SSH_CHECK_TIMEOUT_MS = 30000;
@@ -273,6 +274,9 @@ async function askModel(
         if (Object.keys(model.sampling).length > 0) {
             info(`sampling for ${model.ollamaBase}: ${JSON.stringify(model.sampling)}, as its maker advises for coding`);
         }
+        if (tunnel === null) {
+            defaultContextTokens = await contextThatFitsOnGpu(model, defaultContextTokens);
+        }
     } else {
         // Only a server with a single model gives a safe default. The first of several is often
         // a small autocomplete or embedding model, so with several the user types a name.
@@ -296,6 +300,39 @@ async function askModel(
         options,
     );
     return model;
+}
+
+// Offers the largest context with which the model stays in the GPU's memory, so no part runs on the CPU.
+async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): Promise<number> {
+    const base = model.ollamaBase;
+    if (base === null) {
+        return startTokens;
+    }
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC" });
+    const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
+    if (fit.kind === "fits") {
+        if (fit.contextTokens < startTokens) {
+            info(`suggested context: ${fit.contextTokens} tokens, the largest that fits in the GPU's memory`);
+        } else {
+            info(`${base} with ${startTokens} tokens of context fits in the GPU's memory`);
+        }
+        return fit.contextTokens;
+    }
+    if (fit.kind === "too-large") {
+        info(
+            `${base} does not fit in the GPU's memory, even with ${SMALLEST_CHECKED_CONTEXT_TOKENS} tokens of context: ` +
+                `${cpuPercent(fit.use)}% runs on the CPU, which makes it several times slower. ` +
+                "A smaller base model is faster. On the model server, OLLAMA_FLASH_ATTENTION=1 and " +
+                "OLLAMA_KV_CACHE_TYPE=q8_0 make the context take less memory; restart Ollama after setting them",
+        );
+        return startTokens;
+    }
+    if (fit.kind === "no-gpu") {
+        info(`Ollama runs ${base} on the CPU only, so the context size does not depend on a GPU`);
+        return startTokens;
+    }
+    info(`could not check whether ${base} fits in the GPU's memory: ${fit.problem}`);
+    return startTokens;
 }
 
 export function checkRulesFile(

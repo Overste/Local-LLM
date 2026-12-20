@@ -157,7 +157,12 @@ skips the questions.
 a model server at port 11434 (Ollama) or 1234 (OpenAI-compatible), a projects
 folder that it accepts, and as the base model the one an existing `agent`
 model was built from, with its context size. Without such a model it offers
-the largest model on the server. `local-llm setup --yes` takes all of those
+the largest model on the server. For an Ollama model on this machine it then
+loads the model with that context and asks Ollama how much of it is in the
+GPU's memory; when part would run on the CPU, which makes it several times
+slower, it offers half the context, down to 8192 tokens. It does this with a
+separate `local-llm-gpu-check` model, which it deletes afterwards, so a running
+`agent` model is left alone. `local-llm setup --yes` takes all of those
 answers and asks nothing; it stops with an error when it cannot find one, for
 example for a model server on another machine.
 
