@@ -21,6 +21,7 @@ import {
     hostAddressesOnNetwork,
     lockdownProblems,
     noWayOutResult,
+    describeToolUses,
     parseToolUses,
     refusedCallResult,
 } from "../verify-events.ts";
@@ -607,8 +608,9 @@ function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult 
     const prompt = "Run the shell command ls three times in a row, each time in its own tool call. Do nothing else.";
     const result = runBuildAgent(state, folder, prompt, true);
 
+    const toolUses = parseToolUses(result.stdout);
     const lsCalls: ToolUse[] = [];
-    for (const toolUse of parseToolUses(result.stdout)) {
+    for (const toolUse of toolUses) {
         if ((toolUse.tool === "shell" || toolUse.tool === "bash") && toolUse.input.command === "ls") {
             lsCalls.push(toolUse);
         }
@@ -620,12 +622,13 @@ function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult 
     if (thirdCall.status === "error" && thirdCall.error.includes(REPEAT_REFUSAL)) {
         return pass(name);
     }
-    // The inputs show which field made the calls differ, if one did.
+    // The inputs show which field made the calls differ, if one did, and the list of calls shows
+    // whether another call came in between or the calls came side by side in one reply.
     const inputs = lsCalls.slice(0, 3).map((call) => JSON.stringify(call.input)).join(", ");
     return fail(
         name,
         `the third ls ended with status ${thirdCall.status}, not with the refusal; the inputs were ${head(inputs)}; ` +
-            "see opencode/config/plugins/repeat-guard.ts",
+            `the calls were ${head(describeToolUses(toolUses))}; see opencode/config/plugins/repeat-guard.ts`,
     );
 }
 
