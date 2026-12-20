@@ -366,3 +366,27 @@ export function checkProjectsDir(projectsDir: string, context: ProjectsDirContex
     }
     return reasons;
 }
+
+// Folders in the home folder that setup offers as the projects folder, in this order. ~/Projects
+// can hold the tool itself, such as a clone of its repository that it runs from.
+const SUGGESTED_PROJECTS_FOLDER_NAMES = ["Projects", "llm-projects", "local-llm-projects"];
+const LAST_SUGGESTED_PROJECTS_FOLDER_NAME = "local-llm-projects";
+
+function sameFolder(first: string, second: string, host: HostInfo): boolean {
+    return comparable(normalizePath(first, host), host) === comparable(normalizePath(second, host), host);
+}
+
+// The first suggested folder that may be the projects folder and is not the refused one.
+export function suggestedProjectsDir(context: ProjectsDirContext, refusedFolder: string | null): string {
+    const hostPath = pathFor(context.host);
+    for (const name of SUGGESTED_PROJECTS_FOLDER_NAMES) {
+        const candidate = hostPath.join(context.host.homeDir, name);
+        if (refusedFolder !== null && sameFolder(candidate, refusedFolder, context.host)) {
+            continue;
+        }
+        if (checkProjectsDir(candidate, context).length === 0) {
+            return candidate;
+        }
+    }
+    return hostPath.join(context.host.homeDir, LAST_SUGGESTED_PROJECTS_FOLDER_NAME);
+}

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { pathFor } from "./host.ts";
 import type { HostInfo } from "./host.ts";
 import { HarnessError } from "./output.ts";
-import { checkProjectsDir, resolveRealPath } from "./projects-dir.ts";
+import { checkProjectsDir, resolveRealPath, suggestedProjectsDir } from "./projects-dir.ts";
 import type { ProjectsDirContext } from "./projects-dir.ts";
 import type { CommandRunner } from "./process-runner.ts";
 
@@ -131,7 +131,7 @@ export function validateProjectsDir(
         return resolvedPath;
     }
 
-    const suggestedFolder = pathFor(context.host).join(context.host.homeDir, "Projects");
+    const suggestedFolder = suggestedProjectsDir(context, resolvedPath);
     throw new HarnessError(
         `${resolvedPath} cannot be the projects folder: ${reasons.join("; ")}`,
         `choose a plain folder on this computer, such as ${suggestedFolder}; for a project on a network drive, use a local copy`,

@@ -25,6 +25,7 @@ import { endpointAnswers, listModels, unreachableEndpointError } from "../model-
 import { validateProjectsDir } from "../network-drive.ts";
 import { HarnessError, info } from "../output.ts";
 import { runsFromSource, toolPathsForRulesFile } from "../prepare.ts";
+import { suggestedProjectsDir } from "../projects-dir.ts";
 import { runCommand, type CommandRunner } from "../process-runner.ts";
 import { ask, confirm } from "../prompt.ts";
 import { runNewProject } from "./new-project.ts";
@@ -114,15 +115,15 @@ async function askUntilValid<T>(
 
 async function askProjectsDir(host: HostInfo): Promise<string> {
     const hostPath = pathFor(host);
-    const defaultDir = hostPath.join(host.homeDir, "Projects");
     // The rules file is not known yet; askRulesFile checks it against the projects folder later.
+    const context = { host, toolPaths: toolPathsForRulesFile(host, null) };
+    const defaultDir = suggestedProjectsDir(context, null);
     return askUntilValid("Projects folder (the only folder OpenCode can change)", defaultDir, (answer) => {
         const projectsDir = expandHome(answer, host);
         if (!hostPath.isAbsolute(projectsDir)) {
             return { ok: false, problem: `${projectsDir} is not an absolute path` };
         }
         try {
-            const context = { host, toolPaths: toolPathsForRulesFile(host, null) };
             return { ok: true, value: validateProjectsDir(projectsDir, context, runCommand) };
         } catch (error) {
             if (error instanceof HarnessError) {

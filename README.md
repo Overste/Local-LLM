@@ -869,6 +869,13 @@ EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
 EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
 ```
 
+To measure the server of your own checkout, as after a change to it, run it
+from source: `cd cli && bun install && bun run generate`, then set
+`LOCAL_LLM_BIN="bun cli/src/main.ts"` and run the eval from the root of the
+repo. Run `bun run generate` again after each `git pull`: it builds the
+agents, plugins and other container files into the CLI. In WSL, the CLI has
+its own config: run `bun cli/src/main.ts setup` there once.
+
 The eval starts its own `local-llm mcp` and stops it with Ctrl-C at the end,
 so stop your own one first: both use port 8765. With Ollama it waits until the
 server has loaded the model, so the load time does not count in the first
