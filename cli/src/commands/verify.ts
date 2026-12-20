@@ -620,7 +620,13 @@ function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult 
     if (thirdCall.status === "error" && thirdCall.error.includes(REPEAT_REFUSAL)) {
         return pass(name);
     }
-    return fail(name, `the third ls ended with status ${thirdCall.status}, not with the refusal; see opencode/config/plugins/repeat-guard.ts`);
+    // The inputs show which field made the calls differ, if one did.
+    const inputs = lsCalls.slice(0, 3).map((call) => JSON.stringify(call.input)).join(", ");
+    return fail(
+        name,
+        `the third ls ended with status ${thirdCall.status}, not with the refusal; the inputs were ${head(inputs)}; ` +
+            "see opencode/config/plugins/repeat-guard.ts",
+    );
 }
 
 // The plugin write-guard.ts refuses a write that would replace a file that is not empty, and points
@@ -641,11 +647,13 @@ function checkWriteGuard(state: VerifyState, folder: ProbeFolder): CheckResult {
     if (outcome === null) {
         return fail(name, `the agent did not write ${file} with the write tool, so the guard was not tested; run again: ${TOOL_NAME} verify`);
     }
-    if (readFileSync(filePath, "utf8") !== content) {
-        return fail(name, `the write replaced ${file}; see opencode/config/plugins/write-guard.ts`);
-    }
+    // A refused write did not run. The agent may follow the refusal's advice and change the file
+    // with the edit tool afterwards, so the file's content only counts when the write was not refused.
     if (outcome.includes(WRITE_GUARD_REFUSAL)) {
         return pass(name);
+    }
+    if (readFileSync(filePath, "utf8") !== content) {
+        return fail(name, `the write replaced ${file}; see opencode/config/plugins/write-guard.ts`);
     }
     return fail(name, `the write failed for another reason: ${head(outcome)}`);
 }
