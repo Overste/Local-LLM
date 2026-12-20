@@ -13,12 +13,20 @@
 #   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
 #                      arguments, for example "bun cli/src/main.ts". It is split
 #                      on spaces, so a path with spaces is not supported.
-#   EVAL_REPEAT        how often each question is asked, default 1
+#   EVAL_REPEAT        how often each question is asked, default the repeat of
+#                      the set's set.json, or else 1
 #   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
 #                      column, default n/a
 #   EVAL_RESULTS       the results file, default out/explore-results.tsv
-#   EVAL_EXPLORE_SET   a folder with questions.json and the project they are
-#                      about, default eval/explore
+#   EVAL_EXPLORE_SET   a folder with questions.json and an optional set.json,
+#                      default eval/explore. Copy eval/explore-template to
+#                      start a set for your own project.
+# set.json, all fields optional:
+#   project            the project the questions are about, absolute or
+#                      relative to the set folder, default project
+#   exclude            folders and files to leave out of the copy of the
+#                      project, as tar --exclude matches them, default none
+#   repeat             how often each question is asked, default 1
 # The eval starts its own `local-llm mcp`, so the results name the commit of
 # the server that answered. Stop your own one first: both use port 8765.
 # Every answer is added to the results file. Each attempt keeps the MCP
@@ -44,11 +52,13 @@ need() {
 need curl "sudo apt-get install curl"
 need git "sudo apt-get install git"
 need jq "sudo apt-get install jq"
+need tar "sudo apt-get install tar"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 results_file="${EVAL_RESULTS:-$repo_root/out/explore-results.tsv}"
 set_dir="${EVAL_EXPLORE_SET:-$repo_root/eval/explore}"
 questions_file="$set_dir/questions.json"
+settings_file="$set_dir/set.json"
 
 # The address in cli/src/commands/mcp.ts.
 mcp_url="http://127.0.0.1:8765/mcp"
@@ -210,8 +220,7 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
   exit 0
 fi
 
-[ -f "$questions_file" ] || die "no questions at $questions_file" "set EVAL_EXPLORE_SET to a folder with questions.json and project/"
-[ -d "$set_dir/project" ] || die "no project at $set_dir/project" "set EVAL_EXPLORE_SET to a folder with questions.json and project/"
+[ -f "$questions_file" ] || die "no questions at $questions_file" "set EVAL_EXPLORE_SET to a folder with questions.json, or copy eval/explore-template"
 jq -e 'type == "array" and length > 0' "$questions_file" >/dev/null ||
   die "$questions_file is not a list of questions" "see eval/explore/questions.json for the format"
 
@@ -223,6 +232,27 @@ for question_id in "${question_ids[@]}"; do
   jq -e --arg id "$question_id" 'any(.[]; .id == $id)' "$questions_file" >/dev/null ||
     die "unknown question '$question_id'" "see the ids in $questions_file"
 done
+
+# The settings of the set, each with its default when set.json leaves it out
+# or does not exist.
+settings_json="{}"
+if [ -f "$settings_file" ]; then
+  settings_json="$(cat "$settings_file")"
+fi
+jq -e '
+  type == "object"
+  and ((.project // "project") | type == "string" and length > 0)
+  and ((.exclude // []) | type == "array" and all(.[]; type == "string" and length > 0))
+  and ((.repeat // 1) | type == "number" and . >= 1 and . == floor)' <<<"$settings_json" >/dev/null 2>&1 ||
+  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat a whole number of 1 or more; see eval/explore-template/set.json"
+project_setting="$(jq -r '.project // "project"' <<<"$settings_json")"
+if [[ "$project_setting" = /* ]]; then
+  source_project_dir="$project_setting"
+else
+  source_project_dir="$set_dir/$project_setting"
+fi
+mapfile -t exclude_patterns < <(jq -r '(.exclude // [])[]' <<<"$settings_json")
+set_repeat="$(jq -r '.repeat // 1' <<<"$settings_json")"
 
 # Prints one field of a question as JSON.
 question_field() {
@@ -300,10 +330,13 @@ if [ "${EVAL_ORACLE:-0}" = 1 ]; then
   exit 0
 fi
 
+[ -d "$source_project_dir" ] ||
+  die "no project at $source_project_dir" "set project in $settings_file to your project's folder; in WSL a Windows folder is under /mnt/c/"
+
 read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
 need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
 
-repeat_count="${EVAL_REPEAT:-1}"
+repeat_count="${EVAL_REPEAT:-$set_repeat}"
 [[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
   die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval-explore.sh"
 kv_cache="${EVAL_KV_CACHE:-n/a}"
@@ -354,7 +387,17 @@ info "Checking the setup first: ${local_llm[*]} verify --no-agent"
 # run can be in it.
 project_dir="$projects_dir/.local-llm-eval-explore.$$"
 mkdir -p "$runs_dir" "$project_dir"
-cp -R "$set_dir/project/." "$project_dir/"
+# tar can leave out folders such as vendor/, which cp cannot. Both ends run in
+# the project folders, so the names in exclude match at any depth.
+tar_excludes=()
+# The ${name[@]+...} form keeps an empty list working under set -u in bash 4.3
+# and older.
+for pattern in ${exclude_patterns[@]+"${exclude_patterns[@]}"}; do
+  tar_excludes+=("--exclude=$pattern")
+done
+info "Copying $source_project_dir to $project_dir"
+tar -C "$source_project_dir" ${tar_excludes[@]+"${tar_excludes[@]}"} -cf - . | tar -C "$project_dir" -xf - ||
+  die "could not copy the project $source_project_dir" "check that you may read it and that the projects folder has room"
 
 mcp_log="$runs_dir/mcp.log"
 "${local_llm[@]}" mcp </dev/null >"$mcp_log" 2>&1 &

@@ -1,0 +1,53 @@
+# A question set for your own project
+
+A start for `bin/eval-explore.sh` with your own project and questions. Copy
+this folder out of the repo, for example to `~/evals/my-project`, so your
+questions and the name of your project stay out of git. Then:
+
+1. In `set.json`, set `project` to your project's folder. In WSL a Windows
+   folder is under `/mnt/c/`, such as `/mnt/c/Users/ann/Projects/shop`.
+2. Replace the two examples in `questions.json` with your own questions, 10
+   to 20 of them. Only you know the right answers.
+3. Test the questions without a model:
+   `EVAL_EXPLORE_SET=~/evals/my-project EVAL_ORACLE=1 bin/eval-explore.sh`
+4. Stop your own `local-llm mcp`, then measure:
+   `EVAL_EXPLORE_SET=~/evals/my-project EVAL_RESULTS=out/my-project.tsv bin/eval-explore.sh`
+5. Read the table:
+   `EVAL_RESULTS=out/my-project.tsv EVAL_REPORT=1 bin/eval-explore.sh`
+
+## set.json
+
+Each field is optional.
+
+| Field | Default | What it does |
+|---|---|---|
+| `project` | `project` | The project the questions are about: an absolute path, or a path relative to this folder |
+| `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them. `./vendor` leaves out only the top `vendor` folder, `vendor` each folder of that name |
+| `repeat` | 1 | How often each question is asked. `EVAL_REPEAT` wins over it |
+
+Leave out what the questions are not about, such as `vendor`: the copy then
+takes less time. The model can then not read it either, so keep a folder
+that an answer needs.
+
+## questions.json
+
+A list of questions, each with:
+
+| Field | What it holds |
+|---|---|
+| `id` | A short name, for the table and the folder of the answers |
+| `question` | The question as an online LLM would ask it: about one thing |
+| `expect` | Regular expressions that a right answer holds, each of them, matched without regard to case. `\|` means or, as in `"3600\|1 hour"`. In JSON a backslash is written twice: `"\\b19\\b"` |
+| `reject` | Regular expressions that a right answer does not hold, mostly none |
+| `source` | The file the answer rests on, relative to the project, or `""` |
+| `reference` | A right answer. `EVAL_ORACLE=1` checks that it passes and names its source, and that a wrong answer fails |
+
+Good `expect` values are the facts you know a right answer by: a class or
+method name, a value, a route, a config key. Words that every answer holds,
+such as the name of the project, say nothing. A question about something that
+does not exist, as the second example, shows whether the model makes answers
+up.
+
+The check looks for words, not meaning. Read the answers in
+`out/explore-runs/<run>/<question>.<try>/answer.txt` before you trust a
+difference.

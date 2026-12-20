@@ -1,0 +1,18 @@
+[
+    {
+        "id": "page-cache-lifetime",
+        "question": "Where is the cache lifetime of a page set, and how long is it?",
+        "expect": ["PageController", "3600|1 hour|one hour"],
+        "reject": [],
+        "source": "src/Controller/PageController.php",
+        "reference": "PageController in src/Controller/PageController.php caches a page for 3600 seconds."
+    },
+    {
+        "id": "no-pdf-export",
+        "question": "Which class makes PDF exports of pages?",
+        "expect": ["\\b(no|not|none|nothing)\\b|n't"],
+        "reject": ["src/\\S*Pdf\\S*\\.php"],
+        "source": "",
+        "reference": "No class does: the project has no PDF export."
+    }
+]

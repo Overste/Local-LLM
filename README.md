@@ -859,7 +859,7 @@ keeps to the rules. The lines are in the attempt's `agent.diff`.
 Symfony shop in `eval/explore/project`, the way an online LLM does with
 `explore_code`, and checks each answer. It measures the server as a whole, so
 a change to it, such as a container that keeps running, shows in the same
-numbers. It needs the same tools as `bin/eval.sh`, and runs
+numbers. It needs the same tools as `bin/eval.sh` and `tar`, and runs
 `verify --no-agent` first.
 
 ```sh
@@ -904,10 +904,22 @@ KV cache, sampling and harness commit, so a change to the server gets a
 column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
 
-To ask your own questions about your own project, make a folder with a
-`questions.json` and a copy of the project in `project/`, and name it in
-`EVAL_EXPLORE_SET`. The folder may be anywhere; the eval copies the project
-into your projects folder.
+To ask your own questions about your own project, copy
+`eval/explore-template` out of the repo, fill in its `set.json` and
+`questions.json`, and name the folder in `EVAL_EXPLORE_SET`. Its README
+explains each field. `set.json` holds the settings of a set, each optional:
+
+| Field | Default | What it does |
+|---|---|---|
+| `project` | `project` | The project the questions are about: an absolute path, or a path relative to the set folder. In WSL a Windows folder is under `/mnt/c/` |
+| `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them, such as `./vendor` |
+| `repeat` | 1 | How often each question is asked. `EVAL_REPEAT` wins over it |
+
+```sh
+cp -R eval/explore-template ~/evals/my-project
+EVAL_EXPLORE_SET=~/evals/my-project EVAL_ORACLE=1 bin/eval-explore.sh
+EVAL_EXPLORE_SET=~/evals/my-project EVAL_RESULTS=out/my-project.tsv bin/eval-explore.sh
+```
 
 ## Troubleshooting
 
@@ -1281,6 +1293,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project, a check and a correct solution, and settings to compare |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
+| `eval/explore-template/` | A start for a question set about your own project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
