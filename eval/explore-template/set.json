@@ -1,0 +1,5 @@
+{
+    "project": "/mnt/c/Users/you/Projects/your-project",
+    "exclude": ["./.git", "./vendor", "./node_modules", "./var", "./public/build"],
+    "repeat": 3
+}

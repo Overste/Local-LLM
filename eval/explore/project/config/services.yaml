@@ -1,0 +1,22 @@
+parameters:
+    app.avatar_max_bytes: 2097152
+    app.avatar_dir: '%kernel.project_dir%/var/uploads/avatars'
+    app.invoice_due_days: 14
+    app.token_max_age_days: 30
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            int $avatarMaxBytes: '%app.avatar_max_bytes%'
+            string $avatarDir: '%app.avatar_dir%'
+            int $invoiceDueDays: '%app.invoice_due_days%'
+            int $tokenMaxAgeDays: '%app.token_max_age_days%'
+            string $projectDir: '%kernel.project_dir%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Entity/'
+            - '../src/Kernel.php'

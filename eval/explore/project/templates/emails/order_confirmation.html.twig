@@ -1,0 +1,15 @@
+<h1>Thank you for your order</h1>
+
+<p>We received the payment for order {{ order.id }}.</p>
+
+<table>
+    {% for line in order.lines %}
+        <tr>
+            <td>{{ line.sku }}</td>
+            <td>{{ line.quantity }}</td>
+            <td>{{ (line.priceInCents / 100)|number_format(2, ',', '.') }}</td>
+        </tr>
+    {% endfor %}
+</table>
+
+<p>Your invoice follows in a separate email.</p>

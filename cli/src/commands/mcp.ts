@@ -12,7 +12,7 @@ import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
 import { setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
-import { parseRunAnswer } from "../verify-events.ts";
+import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import { REQUIRE_HARNESS, runInContainer } from "./opencode.ts";
 
 const LISTEN_ADDRESS = "127.0.0.1";
@@ -50,9 +50,14 @@ const INTERNAL_ERROR = -32603;
 const LOGGED_QUESTION_CHARACTERS = 100;
 const STDERR_TAIL_CHARACTERS = 500;
 
+// The key in a tool result's _meta under which bin/eval-explore.sh finds how the question went.
+// A client passes _meta by, so the online LLM does not spend tokens on it.
+const RUN_META_KEY = "local-llm/run";
+
 interface ToolResult {
     content: { type: "text"; text: string }[];
     isError: boolean;
+    _meta?: Record<string, unknown>;
 }
 
 interface JsonRpcError {
@@ -177,6 +182,7 @@ async function askExplore(host: HostInfo, project: string, question: string, pro
     const run = await runInContainer(host, questionCommand(question), false, project, runComposeCaptured);
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     const answer = parseRunAnswer(run.stdout);
+    const runMeta = { [RUN_META_KEY]: { seconds, ...parseRunStats(run.stdout) } };
 
     let problem: string | null = null;
     if (run.status === TIMEOUT_EXIT_STATUS) {
@@ -188,11 +194,11 @@ async function askExplore(host: HostInfo, project: string, question: string, pro
     }
     if (problem !== null || answer.text === null) {
         info(`no answer after ${seconds} s: ${problem}`);
-        return toolText(`No answer: ${problem}. Find the answer yourself.`, true);
+        return { ...toolText(`No answer: ${problem}. Find the answer yourself.`, true), _meta: runMeta };
     }
 
     info(`answered in ${seconds} s`);
-    return toolText(`${answer.text}\n\n${pathNote(project, projectsDir, host)}`, false);
+    return { ...toolText(`${answer.text}\n\n${pathNote(project, projectsDir, host)}`, false), _meta: runMeta };
 }
 
 // Returns what is wrong with the arguments of a tool call, or null.

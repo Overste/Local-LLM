@@ -68,6 +68,55 @@ export function parseRunAnswer(eventsJsonl: string): RunAnswer {
     return { text, error };
 }
 
+// How one "opencode run --format json" went, counted as bin/eval.sh counts it.
+export interface RunStats {
+    // The model's turns.
+    steps: number;
+    toolCalls: number;
+    // Calls that the tool reported as an error, that named no such tool, or that a rule refused.
+    failedToolCalls: number;
+    // Each token the model wrote. OpenCode counts the reasoning apart from the output.
+    outputTokens: number;
+    // The largest prompt of one turn, the part read from the cache included.
+    peakPromptTokens: number;
+}
+
+function asNumber(value: unknown): number {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    }
+    return 0;
+}
+
+export function parseRunStats(eventsJsonl: string): RunStats {
+    const stats: RunStats = { steps: 0, toolCalls: 0, failedToolCalls: 0, outputTokens: 0, peakPromptTokens: 0 };
+    for (const line of eventsJsonl.split("\n")) {
+        let event: unknown;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            // Not every line OpenCode prints is an event.
+            continue;
+        }
+        const eventRecord = asRecord(event);
+        const part = asRecord(eventRecord.part);
+        if (eventRecord.type === "tool_use") {
+            stats.toolCalls += 1;
+            if (asRecord(part.state).status === "error") {
+                stats.failedToolCalls += 1;
+            }
+        }
+        if (eventRecord.type === "step_finish") {
+            stats.steps += 1;
+            const tokens = asRecord(part.tokens);
+            stats.outputTokens += asNumber(tokens.output) + asNumber(tokens.reasoning);
+            const promptTokens = asNumber(tokens.input) + asNumber(asRecord(tokens.cache).read);
+            stats.peakPromptTokens = Math.max(stats.peakPromptTokens, promptTokens);
+        }
+    }
+    return stats;
+}
+
 // "opencode run --format json" prints one JSON event per line.
 export function parseToolUses(eventsJsonl: string): ToolUse[] {
     const toolUses: ToolUse[] = [];

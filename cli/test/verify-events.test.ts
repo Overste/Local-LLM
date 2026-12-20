@@ -7,6 +7,7 @@ import {
     firstWriteOutcome,
     hostAddressesOnNetwork,
     noWayOutResult,
+    parseRunStats,
     parseToolUses,
 } from "../src/verify-events.ts";
 
@@ -81,4 +82,18 @@ test("output that is not the IPAM config as JSON gives null, so the check cannot
     expect(hostAddressesOnNetwork("172.18.0.1\n")).toBeNull();
     expect(hostAddressesOnNetwork("null")).toBeNull();
     expect(hostAddressesOnNetwork("[null]")).toBeNull();
+});
+
+test("the run stats count the turns, the tool calls and the tokens", () => {
+    const runEvents = [
+        "not json",
+        JSON.stringify({ type: "tool_use", part: { tool: "grep", state: { status: "completed" } } }),
+        JSON.stringify({ type: "tool_use", part: { tool: "read", state: { status: "error" } } }),
+        JSON.stringify({ type: "step_finish", part: { tokens: { input: 900, output: 40, reasoning: 10, cache: { read: 100 } } } }),
+        JSON.stringify({ type: "step_finish", part: { tokens: { input: 300, output: 20, reasoning: 0, cache: { read: 1500 } } } }),
+    ].join("\n");
+    expect(parseRunStats(runEvents)).toEqual({ steps: 2, toolCalls: 2, failedToolCalls: 1, outputTokens: 70, peakPromptTokens: 1800 });
+});
+test("the run stats of no events are all zero", () => {
+    expect(parseRunStats("")).toEqual({ steps: 0, toolCalls: 0, failedToolCalls: 0, outputTokens: 0, peakPromptTokens: 0 });
 });
