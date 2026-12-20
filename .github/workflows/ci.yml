@@ -59,23 +59,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # bin/check.sh holds the list of scripts and the shellcheck image, so a run on your own
+      # computer checks the same.
       - name: Run shellcheck
-        run: shellcheck bin/eval.sh bin/eval-explore.sh eval/check-lib.sh eval/tasks/*/check.sh tunnel/entrypoint.sh relay/entrypoint.sh opencode/php-lint opencode/ts-lint opencode/require-harness
+        run: bin/check.sh shellcheck
 
   # actionlint finds mistakes in the workflows, zizmor security problems in them, such as an
   # expression that puts outside text into a script, or rights a job does not need. Both run from
-  # an image pinned by its digest and without network, so zizmor runs only its offline audits and
-  # neither gets a token. Dependabot does not see these images: update them by hand.
+  # an image pinned by its digest in bin/check.sh and without network, so zizmor runs only its
+  # offline audits and neither gets a token. Dependabot does not see these images: update them by
+  # hand.
   workflows:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run actionlint
-        run: docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
-      - name: Run zizmor
-        run: docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 --offline .
+      - name: Run actionlint and zizmor
+        run: bin/check.sh workflows
 
   # GitHub's macOS runners have no Docker and its Windows runners run only
   # Windows containers, so the end-to-end run on those two is manual.
