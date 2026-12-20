@@ -21,7 +21,7 @@ import {
 import { detectDockerRuntime } from "../docker.ts";
 import { editorSnippets } from "../editors.ts";
 import { pathFor, type HostInfo } from "../host.ts";
-import { endpointAnswers, listModels, unreachableEndpointError } from "../model-server.ts";
+import { endpointAnswers, listModels, modelServerUrl, unreachableEndpointError } from "../model-server.ts";
 import { validateProjectsDir } from "../network-drive.ts";
 import { HarnessError, info } from "../output.ts";
 import { runsFromSource, toolPathsForRulesFile } from "../prepare.ts";
@@ -31,6 +31,14 @@ import { ask, confirm } from "../prompt.ts";
 import { runNewProject } from "./new-project.ts";
 import { runtimeOtherNote, runUp } from "./up.ts";
 import { runVerify } from "./verify.ts";
+import { cpuPercent, largestContextOnGpu, SMALLEST_CHECKED_CONTEXT_TOKENS } from "../gpu-fit.ts";
+import {
+    MEMORY_SAVING_SETTINGS,
+    missingSettings,
+    ollamaSettingsPlace,
+    readWindowsUserSetting,
+    writeWindowsUserSetting,
+} from "../ollama-settings.ts";
 import { detectModelServer, detectOllamaBase, type DetectedServer } from "../setup-detect.ts";
 
 const SSH_CHECK_TIMEOUT_MS = 30000;
@@ -185,6 +193,7 @@ async function askTunnel(host: HostInfo, options: SetupOptions): Promise<TunnelS
 }
 
 async function askModel(
+    host: HostInfo,
     tunnel: TunnelSettings | null,
     detectedServer: DetectedServer | null,
     configPath: string,
@@ -273,6 +282,13 @@ async function askModel(
         if (Object.keys(model.sampling).length > 0) {
             info(`sampling for ${model.ollamaBase}: ${JSON.stringify(model.sampling)}, as its maker advises for coding`);
         }
+        if (tunnel === null) {
+            const gpuCheck = await contextThatFitsOnGpu(model, defaultContextTokens);
+            defaultContextTokens = gpuCheck.contextTokens;
+            if (gpuCheck.partOnCpu) {
+                await offerOllamaMemorySettings(host, options);
+            }
+        }
     } else {
         // Only a server with a single model gives a safe default. The first of several is often
         // a small autocomplete or embedding model, so with several the user types a name.
@@ -296,6 +312,111 @@ async function askModel(
         options,
     );
     return model;
+}
+
+interface GpuCheck {
+    contextTokens: number;
+    // True when the model with the start value did not fit, so part of it would run on the CPU.
+    partOnCpu: boolean;
+}
+
+// Offers the largest context with which the model stays in the GPU's memory, so no part runs on the CPU.
+async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): Promise<GpuCheck> {
+    const base = model.ollamaBase;
+    if (base === null) {
+        return { contextTokens: startTokens, partOnCpu: false };
+    }
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC" });
+    const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
+    if (fit.kind === "fits") {
+        if (fit.contextTokens < startTokens) {
+            info(`suggested context: ${fit.contextTokens} tokens, the largest that fits in the GPU's memory`);
+            return { contextTokens: fit.contextTokens, partOnCpu: true };
+        }
+        info(`${base} with ${startTokens} tokens of context fits in the GPU's memory`);
+        return { contextTokens: fit.contextTokens, partOnCpu: false };
+    }
+    if (fit.kind === "too-large") {
+        info(
+            `${base} does not fit in the GPU's memory, even with ${SMALLEST_CHECKED_CONTEXT_TOKENS} tokens of context: ` +
+                `${cpuPercent(fit.use)}% runs on the CPU, which makes it several times slower. A smaller base model is faster`,
+        );
+        return { contextTokens: startTokens, partOnCpu: true };
+    }
+    if (fit.kind === "no-gpu") {
+        info(`Ollama runs ${base} on the CPU only, so the context size does not depend on a GPU`);
+        return { contextTokens: startTokens, partOnCpu: false };
+    }
+    info(`could not check whether ${base} fits in the GPU's memory: ${fit.problem}`);
+    return { contextTokens: startTokens, partOnCpu: false };
+}
+
+async function confirmUnlessAccepted(question: string, options: SetupOptions): Promise<boolean> {
+    if (options.acceptDefaults) {
+        info(`${question} yes`);
+        return true;
+    }
+    return confirm(question);
+}
+
+// Ollama only reads these settings when it starts, so the user restarts it afterwards.
+async function offerOllamaMemorySettings(host: HostInfo, options: SetupOptions): Promise<void> {
+    const place = ollamaSettingsPlace(host, runCommand);
+    if (place.kind === "manual") {
+        info(`to make the context take less memory, set Ollama's memory settings: ${place.instructions}`);
+        return;
+    }
+
+    const currentValues = new Map<string, string | null>();
+    for (const setting of MEMORY_SAVING_SETTINGS) {
+        currentValues.set(setting.name, readWindowsUserSetting(place.regCommand, setting.name, runCommand));
+    }
+    const missing = missingSettings(currentValues);
+    if (missing.length === 0) {
+        info("Ollama's memory settings are already set on Windows; if Ollama started before they were set, restart it");
+        return;
+    }
+
+    const settingsText = missing.map((setting) => `${setting.name}=${setting.value}`).join(" and ");
+    const question = `Set ${settingsText} for Ollama on Windows? They make the context take less of the GPU's memory`;
+    if (!(await confirmUnlessAccepted(question, options))) {
+        return;
+    }
+    for (const setting of missing) {
+        const problem = writeWindowsUserSetting(place.setxCommand, setting, runCommand);
+        if (problem !== null) {
+            info(`could not set ${setting.name}: ${problem}`);
+            return;
+        }
+    }
+    info(
+        "set; quit Ollama in the Windows system tray and start it again, so it reads them. " +
+            `Then run ${TOOL_NAME} setup again: it checks once more whether the model fits`,
+    );
+}
+
+// An existing config is kept, but its context is checked: a model that spills to the CPU is
+// several times slower, and the context is the part setup can change.
+async function checkContextOfConfig(host: HostInfo, config: HarnessConfig, options: SetupOptions): Promise<HarnessConfig> {
+    if (config.model.serverKind !== "ollama" || config.tunnel !== null || config.model.ollamaBase === null) {
+        return config;
+    }
+    if (!(await endpointAnswers(config))) {
+        return config;
+    }
+    const currentTokens = config.model.contextTokens;
+    const gpuCheck = await contextThatFitsOnGpu(config.model, currentTokens);
+    if (gpuCheck.contextTokens < currentTokens) {
+        const question = `Lower the context from ${currentTokens} to ${gpuCheck.contextTokens} tokens, so the model fits in the GPU's memory?`;
+        if (await confirmUnlessAccepted(question, options)) {
+            config.model.contextTokens = gpuCheck.contextTokens;
+            info(`saved the settings in ${saveConfig(host, config)}`);
+        }
+    }
+    if (gpuCheck.partOnCpu) {
+        await offerOllamaMemorySettings(host, options);
+    }
+    return config;
 }
 
 export function checkRulesFile(
@@ -350,7 +471,7 @@ async function createConfig(host: HostInfo, options: SetupOptions): Promise<Harn
 
     const projectsDir = await askProjectsDir(host, options);
     const tunnel = await askTunnel(host, options);
-    const model = await askModel(tunnel, detectedServer, configPath, projectsDir, options);
+    const model = await askModel(host, tunnel, detectedServer, configPath, projectsDir, options);
     const rulesFile = await askRulesFile(host, projectsDir, options);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -441,7 +562,7 @@ export async function runSetup(host: HostInfo, options: SetupOptions): Promise<n
     const configPath = configFilePath(host);
     if (fs.existsSync(configPath)) {
         info(`Using the settings in ${configPath}`);
-        config = loadConfig(host);
+        config = await checkContextOfConfig(host, loadConfig(host), options);
     } else {
         config = await createConfig(host, options);
     }
