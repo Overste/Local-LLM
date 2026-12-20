@@ -153,6 +153,14 @@ and the model, builds the images, starts the services, runs `verify` and shows
 the config for each editor. It is safe to rerun: with a config in place, it
 skips the questions.
 
+`setup` first looks at what runs on this machine and offers those answers:
+a model server at port 11434 (Ollama) or 1234 (OpenAI-compatible), a projects
+folder that it accepts, and as the base model the one an existing `agent`
+model was built from, with its context size. Without such a model it offers
+the largest model on the server. `local-llm setup --yes` takes all of those
+answers and asks nothing; it stops with an error when it cannot find one, for
+example for a model server on another machine.
+
 ## Linux with rootless Docker
 
 The relay container that reaches your model server needs the host's loopback
@@ -490,7 +498,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 
 | Command | Does |
 |---|---|
-| `setup` | Asks the questions, saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
+| `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase` |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode |
