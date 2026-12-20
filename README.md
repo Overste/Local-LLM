@@ -338,7 +338,11 @@ of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
 
 The server has one tool, `explore_code`, with a project folder and a
 question. It runs `opencode run` with the `explore` agent in a new container,
-for at most 4 minutes, and returns the agent's last text. When the agent gives
+for at most 4 minutes, and returns the agent's last text. With the question
+it gives the agent the names of the project's files, at most 400, without
+hidden folders and folders such as `vendor` and `node_modules`: a small model
+then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
+finding nothing. When the agent gives
 no answer, the tool returns an error with the reason, and the online LLM looks
 it up itself. The tool's description asks for one thing per question: a
 question that asks several things can take longer than 4 minutes.

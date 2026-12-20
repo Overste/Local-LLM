@@ -1,0 +1,51 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, test } from "bun:test";
+import { explorePrompt, listProjectFiles } from "../src/explore-prompt.ts";
+
+function makeProject(files: string[]): string {
+    const projectDir = mkdtempSync(path.join(os.tmpdir(), "explore-prompt-"));
+    for (const file of files) {
+        mkdirSync(path.dirname(path.join(projectDir, file)), { recursive: true });
+        writeFileSync(path.join(projectDir, file), "");
+    }
+    return projectDir;
+}
+
+test("listProjectFiles lists files folder by folder and skips hidden and dependency folders", () => {
+    const projectDir = makeProject([
+        "composer.json",
+        "src/Service/VatCalculator.php",
+        "src/Controller/InvoiceController.php",
+        "config/services.yaml",
+        "vendor/symfony/x.php",
+        "var/cache/y.php",
+        ".git/config",
+        ".env",
+    ]);
+    expect(listProjectFiles(projectDir)).toEqual({
+        paths: ["composer.json", "config/services.yaml", "src/Controller/InvoiceController.php", "src/Service/VatCalculator.php"],
+        truncated: false,
+    });
+});
+
+test("listProjectFiles stops at the maximum and says so", () => {
+    const projectDir = makeProject(["a.php", "b.php", "c.php"]);
+    expect(listProjectFiles(projectDir, 2)).toEqual({ paths: ["a.php", "b.php"], truncated: true });
+});
+
+test("explorePrompt holds the question, the rule against general knowledge and the files", () => {
+    const prompt = explorePrompt("Which VAT rate applies in Germany?", {
+        paths: ["src/Service/VatCalculator.php"],
+        truncated: false,
+    });
+    expect(prompt).toContain("Question about the project in the current folder: Which VAT rate applies in Germany?");
+    expect(prompt).toContain("not from what you know in general");
+    expect(prompt).toContain("The project's files (1):\nsrc/Service/VatCalculator.php");
+});
+
+test("explorePrompt says when the list is cut off or empty", () => {
+    expect(explorePrompt("q", { paths: ["a"], truncated: true })).toContain("there are more, find them with glob");
+    expect(explorePrompt("q", { paths: [], truncated: false })).toContain("could not be listed");
+});
