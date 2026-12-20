@@ -21,6 +21,15 @@ export interface ExistingAgent {
     contextTokens: number | null;
 }
 
+// What /api/show tells about one model.
+export interface ShownModel {
+    parentModel: string | null;
+    contextTokens: number | null;
+    // The weights file on the FROM line of the model's Modelfile. A model built from another one
+    // shares its weights file, also when Ollama leaves parent_model empty.
+    weightsFile: string | null;
+}
+
 export interface BaseModelChoice {
     base: string;
     contextTokens: number | null;
@@ -79,12 +88,22 @@ export function parseOllamaTags(body: unknown): OllamaModelInfo[] {
 
 // Ollama's /api/show gives the base in details.parent_model and the parameters as
 // lines such as "num_ctx 32768".
-export function parseOllamaShow(body: unknown): ExistingAgent {
-    const agent: ExistingAgent = { parentModel: null, contextTokens: null };
+export function parseOllamaShow(body: unknown): ShownModel {
+    const agent: ShownModel = { parentModel: null, contextTokens: null, weightsFile: null };
     if (typeof body !== "object" || body === null) {
         return agent;
     }
-    const fields = body as { details?: unknown; parameters?: unknown };
+    const fields = body as { details?: unknown; parameters?: unknown; modelfile?: unknown };
+
+    if (typeof fields.modelfile === "string") {
+        for (const line of fields.modelfile.split("\n")) {
+            const match = /^FROM\s+(\S+)\s*$/.exec(line);
+            if (match !== null && match[1] !== undefined) {
+                agent.weightsFile = match[1];
+                break;
+            }
+        }
+    }
 
     if (typeof fields.details === "object" && fields.details !== null) {
         const parentModel = (fields.details as { parent_model?: unknown }).parent_model;
@@ -167,6 +186,34 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
     }
 }
 
+async function showModel(serverUrl: string, name: string): Promise<ShownModel> {
+    const showBody = await fetchJson(`${serverUrl}/api/show`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: name }),
+    });
+    return parseOllamaShow(showBody);
+}
+
+// The model whose weights file the agent shares, for when Ollama left parent_model empty.
+async function findModelWithWeights(
+    serverUrl: string,
+    models: OllamaModelInfo[],
+    agentName: string,
+    weightsFile: string,
+): Promise<string | null> {
+    for (const model of models) {
+        if (sameModelName(model.name, agentName) || isEmbeddingModel(model.name)) {
+            continue;
+        }
+        const shown = await showModel(serverUrl, model.name);
+        if (shown.weightsFile === weightsFile) {
+            return model.name;
+        }
+    }
+    return null;
+}
+
 export async function detectOllamaBase(port: number, agentName: string): Promise<BaseModelChoice | null> {
     const serverUrl = modelServerUrl(draftConfig("ollama", port));
     const models = parseOllamaTags(await fetchJson(`${serverUrl}/api/tags`));
@@ -174,12 +221,12 @@ export async function detectOllamaBase(port: number, agentName: string): Promise
     let existingAgent: ExistingAgent | null = null;
     const agentIsOnServer = models.some((model) => sameModelName(model.name, agentName));
     if (agentIsOnServer) {
-        const showBody = await fetchJson(`${serverUrl}/api/show`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: agentName }),
-        });
-        existingAgent = parseOllamaShow(showBody);
+        const shownAgent = await showModel(serverUrl, agentName);
+        let parentModel = shownAgent.parentModel;
+        if (parentModel === null && shownAgent.weightsFile !== null) {
+            parentModel = await findModelWithWeights(serverUrl, models, agentName, shownAgent.weightsFile);
+        }
+        existingAgent = { parentModel, contextTokens: shownAgent.contextTokens };
     }
     return chooseOllamaBase(models, agentName, existingAgent);
 }
