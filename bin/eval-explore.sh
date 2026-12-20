@@ -103,8 +103,8 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       return (values[count / 2] + values[count / 2 + 1]) / 2
     }
 
-    # The median of one measure of a column, as a whole number, or "-".
-    function column_median(column, measure,    i, count) {
+    # The median of one measure of a column, in the printf format given, or "-".
+    function column_median(column, measure, format,    i, count) {
       count = measure_count[column, measure]
       if (count == 0) {
         return "-"
@@ -113,7 +113,7 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       for (i = 1; i <= count; i++) {
         values[i] = measure_values[column, measure, i]
       }
-      return sprintf("%.0f", median(values, count))
+      return sprintf(format, median(values, count))
     }
 
     function add_measure(column, measure, value) {
@@ -153,6 +153,10 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
         column_source_questions[column]++
       }
       add_measure(column, "seconds", $field["seconds"])
+      # A row from before the overhead column has none.
+      if ("overhead_seconds" in field && $field["overhead_seconds"] != "") {
+        add_measure(column, "overhead_seconds", $field["overhead_seconds"])
+      }
       add_measure(column, "tool_calls", $field["tool_calls"])
     }
 
@@ -204,19 +208,27 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
 
       printf "%-" label_width "s", "median seconds"
       for (c = 1; c <= column_count; c++) {
-        printf "  %-" width[c] "s", column_median(column_name[c], "seconds")
+        printf "  %-" width[c] "s", column_median(column_name[c], "seconds", "%.0f")
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "overhead seconds"
+      for (c = 1; c <= column_count; c++) {
+        printf "  %-" width[c] "s", column_median(column_name[c], "overhead_seconds", "%.1f")
       }
       printf "\n"
 
       printf "%-" label_width "s", "median tool calls"
       for (c = 1; c <= column_count; c++) {
-        printf "  %-" width[c] "s", column_median(column_name[c], "tool_calls")
+        printf "  %-" width[c] "s", column_median(column_name[c], "tool_calls", "%.0f")
       }
       printf "\n"
     }' "$results_file"
   echo
   echo "Columns: model, context, KV cache, sampling, harness commit. Cells: right answers of answers."
   echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
+  echo "Overhead seconds: the median time of a question that needs no work, the part of each answer"
+  echo "that does not depend on the question, such as starting the container and OpenCode."
   exit 0
 fi
 
@@ -450,12 +462,55 @@ fi
 initialize_request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"eval-explore","version":"1"}}}'
 mcp_request "$initialize_request" >/dev/null || die "local-llm mcp did not answer initialize" "see $mcp_log"
 
-results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling')"
+# Milliseconds since 1970. EPOCHREALTIME needs bash 5; older bash gets whole
+# seconds from date, as the date of macOS has no %N.
+now_milliseconds() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    local seconds="${EPOCHREALTIME%[.,]*}" fraction="${EPOCHREALTIME#*[.,]}"
+    echo $((seconds * 1000 + 10#${fraction:0:3}))
+  else
+    echo $(($(date +%s) * 1000))
+  fi
+}
+
+# The fixed cost of each question: a question that needs no tools and a
+# one-word answer, asked three times. The first warms Ollama's prompt cache,
+# so the median of the last two is what each question spends on starting the
+# container and OpenCode and on reading the cached prompt. A server that keeps
+# running would save most of it.
+overhead_question="Reply with the single word OK. Do not use any tools."
+overhead_request="$(jq -n --arg project "$project_dir" --arg question "$overhead_question" \
+  '{jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: "explore_code", arguments: {project: $project, question: $question}}}')"
+info "Measuring the fixed cost of a question"
+overhead_times=()
+for overhead_try in 1 2 3; do
+  started_milliseconds="$(now_milliseconds)"
+  mcp_request "$overhead_request" >"$runs_dir/overhead.$overhead_try.json" ||
+    die "local-llm mcp did not answer a question that needs no work" "see $mcp_log"
+  overhead_times+=($(($(now_milliseconds) - started_milliseconds)))
+done
+overhead_seconds="$(awk -v first="${overhead_times[1]}" -v second="${overhead_times[2]}" 'BEGIN { printf "%.1f", (first + second) / 2000 }')"
+info "Fixed cost of a question: $overhead_seconds seconds"
+
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
-elif [ "$(head -n 1 "$results_file")" != "$results_header" ]; then
-  die "the results file $results_file has other columns than this script writes" "set EVAL_RESULTS to a new file"
+else
+  existing_header="$(head -n 1 "$results_file")"
+  if [ "$existing_header" != "$results_header" ]; then
+    # New columns come at the end, so the header of an older file is the start
+    # of this one. It gets the names of the new columns; its rows keep theirs.
+    case "$results_header" in
+      "$existing_header"*)
+        { printf '%s\n' "$results_header"; tail -n +2 "$results_file"; } >"$results_file.new"
+        mv "$results_file.new" "$results_file"
+        ;;
+      *)
+        die "the results file $results_file has other columns than this script writes" "set EVAL_RESULTS to a new file"
+        ;;
+    esac
+  fi
 fi
 
 # Prints one value of how the run went, or n/a when the server did not say.
@@ -464,7 +519,7 @@ meta_value() {
 }
 
 correct=0
-request_id=1
+request_id=2
 info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache"
 printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
 
@@ -519,10 +574,10 @@ for question_id in "${question_ids[@]}"; do
     reason="$(tr '\t\n' '  ' <<<"$reason")"
 
     printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" >>"$results_file"
   done
 done
 
@@ -530,5 +585,6 @@ echo
 answer_count=$((${#question_ids[@]} * repeat_count))
 interval="$(awk -v passed="$correct" -v total="$answer_count" "$wilson_awk"' BEGIN { print wilson(passed, total) }')"
 info "$correct of $answer_count answer(s) right from $model_label, 95% interval $interval"
+info "Fixed cost of each question: $overhead_seconds seconds"
 info "Results added to $results_file"
 info "Responses and answers of each attempt in $runs_dir"

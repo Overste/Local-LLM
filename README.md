@@ -888,6 +888,13 @@ each run, and removes it at the end.
   name its source, and a wrong answer must fail. Run it after you add or change
   a question.
 
+Before the questions, the eval asks one that needs no work three times: to
+reply with OK, without tools. The first warms Ollama's prompt cache. The
+average of the other two is `overhead_seconds`: what each question costs
+before the model works on it, such as starting the container and OpenCode and
+reading the cached prompt. A server that keeps running between questions would
+save most of it, so it shows what such a change can gain at most.
+
 The check looks for words, not meaning: an answer that names the right class
 for a wrong reason still passes. Read the answers in
 `out/explore-runs/<run>/<question>.<try>/answer.txt` before you trust a
@@ -899,7 +906,8 @@ or `ERROR` when the server gave no answer), `seconds` as the client waited,
 `server_seconds`, `steps`, `tool_calls`, `failed_tool_calls`, `output_tokens`
 and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 `reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
-what else the result depends on. The report has a column per model, context,
+what else the result depends on, and `overhead_seconds` comes last. The
+report has a column per model, context,
 KV cache, sampling and harness commit, so a change to the server gets a
 column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
