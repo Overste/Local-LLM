@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentHost } from "../src/host.ts";
-import { checkProjectsDir, isInside, resolveRealPath } from "../src/projects-dir.ts";
+import { checkProjectsDir, isInside, resolveRealPath, suggestedProjectsDir } from "../src/projects-dir.ts";
 import type { ProjectsDirContext } from "../src/projects-dir.ts";
 import { linuxHost, macHost, windowsHost } from "./hosts.ts";
 
@@ -168,4 +168,15 @@ test("resolveRealPath only normalises a path of another operating system", () =>
     const target = process.platform === "win32" ? "/home/ann/a/../b" : "E:\\projects\\a\\..\\b";
     const expected = process.platform === "win32" ? "/home/ann/b" : "E:\\projects\\b";
     expect(resolveRealPath(target, foreignHost)).toBe(expected);
+});
+
+test("setup suggests ~/Projects when it may be the projects folder", () => {
+    expect(suggestedProjectsDir(linuxContext, null)).toBe("/home/ann/Projects");
+});
+test("setup suggests another folder when ~/Projects holds the tool, such as a clone it runs from", () => {
+    const context: ProjectsDirContext = { host: linuxHost, toolPaths: ["/home/ann/Projects/Local-LLM"] };
+    expect(suggestedProjectsDir(context, null)).toBe("/home/ann/llm-projects");
+});
+test("the suggestion after a refusal is never the refused folder", () => {
+    expect(suggestedProjectsDir(windowsContext, "c:\\users\\ann\\projects")).toBe("C:\\Users\\ann\\llm-projects");
 });
