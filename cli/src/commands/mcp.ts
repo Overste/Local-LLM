@@ -12,6 +12,7 @@ import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
 import { setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
+import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import { REQUIRE_HARNESS, runInContainer } from "./opencode.ts";
 
@@ -150,7 +151,7 @@ function toolText(text: string, isError: boolean): ToolResult {
     return { content: [{ type: "text", text }], isError };
 }
 
-function questionCommand(question: string): string[] {
+function questionCommand(prompt: string): string[] {
     return [
         REQUIRE_HARNESS,
         "timeout",
@@ -162,7 +163,7 @@ function questionCommand(question: string): string[] {
         "--format",
         "json",
         "--archived",
-        question,
+        prompt,
     ];
 }
 
@@ -179,7 +180,8 @@ function pathNote(project: string, projectsDir: string, host: HostInfo): string 
 async function askExplore(host: HostInfo, project: string, question: string, projectsDir: string): Promise<ToolResult> {
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     const startedAt = Date.now();
-    const run = await runInContainer(host, questionCommand(question), false, project, runComposeCaptured);
+    const prompt = explorePrompt(question, listProjectFiles(project));
+    const run = await runInContainer(host, questionCommand(prompt), false, project, runComposeCaptured);
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     const answer = parseRunAnswer(run.stdout);
     const runMeta = { [RUN_META_KEY]: { seconds, ...parseRunStats(run.stdout) } };
