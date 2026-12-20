@@ -339,6 +339,13 @@ question that asks several things can take longer than 4 minutes.
 - **A model that can do it.** Test the model with your own questions first.
   `gpt-oss:20b` with 32768 context tokens answered 14 of 15 questions about a
   Symfony project, in 1 to 3 minutes each. `qwen3:8b` made answers up.
+  `bin/eval-explore.sh` asks a fixed set of such questions: see
+  [Measuring the MCP server](#measuring-the-mcp-server).
+
+Each answer carries how the question went in the result's `_meta`, under
+`local-llm/run`: the seconds in the container, the model's turns (`steps`),
+`toolCalls`, `failedToolCalls`, `outputTokens` and `peakPromptTokens`. A client
+does not show `_meta` to the online LLM.
 
 At the start the server prints the line for Claude Code:
 
@@ -846,6 +853,62 @@ jQuery; in PHP `select('*')`, `#[Cache]` and `#[MapQueryParameter]`. It does
 not decide whether a task passes, but shows in every task how well the model
 keeps to the rules. The lines are in the attempt's `agent.diff`.
 
+### Measuring the MCP server
+
+`bin/eval-explore.sh` asks `local-llm mcp` 15 fixed questions about a small
+Symfony shop in `eval/explore/project`, the way an online LLM does with
+`explore_code`, and checks each answer. It measures the server as a whole, so
+a change to it, such as a container that keeps running, shows in the same
+numbers. It needs the same tools as `bin/eval.sh`, and runs
+`verify --no-agent` first.
+
+```sh
+EVAL_REPEAT=3 bin/eval-explore.sh       # all questions, each three times
+bin/eval-explore.sh vat-germany refunds  # only these
+EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
+EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
+```
+
+The eval starts its own `local-llm mcp` and stops it with Ctrl-C at the end,
+so stop your own one first: both use port 8765. With Ollama it waits until the
+server has loaded the model, so the load time does not count in the first
+question. It copies the project to a new folder in your projects folder for
+each run, and removes it at the end.
+
+`eval/explore/questions.json` holds the questions. Each has:
+
+- `expect`: regular expressions that a right answer holds, each of them,
+  matched without regard to case, such as the class and the value asked for.
+- `reject`: regular expressions that a right answer does not hold. The
+  question `refunds` asks about code that does not exist, and an answer that
+  names a refund class in `src/` is made up.
+- `source`: the file the answer rests on, for the `names_source` column, or
+  empty when there is none.
+- `reference`: a right answer, for `EVAL_ORACLE=1`. It must pass the check and
+  name its source, and a wrong answer must fail. Run it after you add or change
+  a question.
+
+The check looks for words, not meaning: an answer that names the right class
+for a wrong reason still passes. Read the answers in
+`out/explore-runs/<run>/<question>.<try>/answer.txt` before you trust a
+difference, next to `response.json` with the whole response, and the
+server's own output in `mcp.log`.
+
+Each answer adds a row to `out/explore-results.tsv`: `result` (`PASS`, `FAIL`,
+or `ERROR` when the server gave no answer), `seconds` as the client waited,
+`server_seconds`, `steps`, `tool_calls`, `failed_tool_calls`, `output_tokens`
+and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
+`reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
+what else the result depends on. The report has a column per model, context,
+KV cache, sampling and harness commit, so a change to the server gets a
+column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
+`EVAL_RESULTS` work as in `bin/eval.sh`.
+
+To ask your own questions about your own project, make a folder with a
+`questions.json` and a copy of the project in `project/`, and name it in
+`EVAL_EXPLORE_SET`. The folder may be anywhere; the eval copies the project
+into your projects folder.
+
 ## Troubleshooting
 
 **`nothing answers at http://127.0.0.1:<port>`**
@@ -1217,6 +1280,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project, a check and a correct solution, and settings to compare |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
+| `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
+| `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 

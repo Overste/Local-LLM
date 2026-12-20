@@ -60,7 +60,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run shellcheck
-        run: shellcheck bin/eval.sh eval/check-lib.sh eval/tasks/*/check.sh tunnel/entrypoint.sh relay/entrypoint.sh opencode/php-lint opencode/ts-lint opencode/require-harness
+        run: shellcheck bin/eval.sh bin/eval-explore.sh eval/check-lib.sh eval/tasks/*/check.sh tunnel/entrypoint.sh relay/entrypoint.sh opencode/php-lint opencode/ts-lint opencode/require-harness
 
   # actionlint finds mistakes in the workflows, zizmor security problems in them, such as an
   # expression that puts outside text into a script, or rights a job does not need. Both run from

@@ -1,0 +1,122 @@
+[
+    {
+        "id": "invoice-pdf-route",
+        "question": "Which controller method serves the PDF of an invoice, and at which URL path?",
+        "expect": ["InvoiceController", "download", "/invoices/\\{id\\}/pdf"],
+        "reject": [],
+        "source": "src/Controller/InvoiceController.php",
+        "reference": "InvoiceController::download in src/Controller/InvoiceController.php serves it at GET /invoices/{id}/pdf, the route invoice_pdf."
+    },
+    {
+        "id": "invoice-number-format",
+        "question": "How is the number of a new invoice made? Give its format.",
+        "expect": ["InvoiceNumberGenerator", "INV-", "%05d|5 digits|five digits|5-digit|five-digit|00001"],
+        "reject": [],
+        "source": "src/Service/InvoiceNumberGenerator.php",
+        "reference": "InvoiceNumberGenerator::next in src/Service/InvoiceNumberGenerator.php builds sprintf('INV-%d-%05d', year, sequence), such as INV-2026-00001. The sequence is the count of invoices of that year plus 1."
+    },
+    {
+        "id": "order-paid-effects",
+        "question": "What happens in the code after an order is paid?",
+        "expect": ["OrderPaidSubscriber", "GenerateInvoicePdf", "SendOrderConfirmation"],
+        "reject": [],
+        "source": "src/EventSubscriber/OrderPaidSubscriber.php",
+        "reference": "OrderPaidSubscriber in src/EventSubscriber/OrderPaidSubscriber.php handles OrderPaidEvent: InvoiceCreator makes the invoice, then it dispatches GenerateInvoicePdf and SendOrderConfirmation on the message bus."
+    },
+    {
+        "id": "avatar-max-size",
+        "question": "What is the largest avatar file a customer can upload, and where is that limit set?",
+        "expect": ["2097152|2 ?MB|2 ?MiB", "services\\.yaml", "avatar_max_bytes|avatarMaxBytes"],
+        "reject": [],
+        "source": "config/services.yaml",
+        "reference": "2097152 bytes (2 MiB), the parameter app.avatar_max_bytes in config/services.yaml, bound to $avatarMaxBytes of AvatarUploader in src/Service/AvatarUploader.php."
+    },
+    {
+        "id": "avatar-folder",
+        "question": "In which folder are uploaded avatars stored?",
+        "expect": ["var/uploads/avatars"],
+        "reject": [],
+        "source": "config/services.yaml",
+        "reference": "In %kernel.project_dir%/var/uploads/avatars, the parameter app.avatar_dir in config/services.yaml, used by AvatarUploader::upload."
+    },
+    {
+        "id": "project-edit-access",
+        "question": "Who is allowed to edit a project?",
+        "expect": ["ProjectVoter", "owner", "ROLE_ADMIN"],
+        "reject": [],
+        "source": "src/Security/ProjectVoter.php",
+        "reference": "ProjectVoter in src/Security/ProjectVoter.php grants PROJECT_EDIT to the project's owner and to users with ROLE_ADMIN. Members may only view it."
+    },
+    {
+        "id": "order-cancel-stock",
+        "question": "What happens to the stock when an order is cancelled, and which orders cannot be cancelled?",
+        "expect": ["OrderCanceller", "release", "shipped"],
+        "reject": [],
+        "source": "src/Service/OrderCanceller.php",
+        "reference": "OrderCanceller::cancel in src/Service/OrderCanceller.php calls StockManager::release for each order line, which adds the quantity back to shop_stock. A shipped order throws a DomainException and cannot be cancelled."
+    },
+    {
+        "id": "token-purge",
+        "question": "Which console command removes old API tokens, and how old must a token be before it is removed?",
+        "expect": ["app:tokens:purge", "\\b30\\b"],
+        "reject": [],
+        "source": "src/Command/PurgeApiTokensCommand.php",
+        "reference": "app:tokens:purge, PurgeApiTokensCommand in src/Command/PurgeApiTokensCommand.php. It deletes tokens created more than 30 days ago: app.token_max_age_days in config/services.yaml."
+    },
+    {
+        "id": "customer-table",
+        "question": "Which database table holds the customers, and which of its columns must be unique?",
+        "expect": ["shop_customer", "email"],
+        "reject": [],
+        "source": "src/Entity/Customer.php",
+        "reference": "The table shop_customer, from src/Entity/Customer.php. The unique constraint uniq_customer_email makes the email column unique."
+    },
+    {
+        "id": "confirmation-template",
+        "question": "Which Twig template renders the order confirmation email?",
+        "expect": ["emails/order_confirmation\\.html\\.twig"],
+        "reject": [],
+        "source": "src/MessageHandler/SendOrderConfirmationHandler.php",
+        "reference": "templates/emails/order_confirmation.html.twig, set in SendOrderConfirmationHandler in src/MessageHandler/SendOrderConfirmationHandler.php with the order as its context."
+    },
+    {
+        "id": "invoice-pdf-transport",
+        "question": "On which Messenger transport is the GenerateInvoicePdf message handled?",
+        "expect": ["async", "messenger\\.yaml"],
+        "reject": [],
+        "source": "config/packages/messenger.yaml",
+        "reference": "On the async transport, by the routing in config/packages/messenger.yaml. Its handler is GenerateInvoicePdfHandler."
+    },
+    {
+        "id": "vat-germany",
+        "question": "Which VAT rate is charged to a customer in Germany?",
+        "expect": ["\\b19\\b", "VatCalculator"],
+        "reject": [],
+        "source": "src/Service/VatCalculator.php",
+        "reference": "19%, the rate for DE in VatCalculator::RATES in src/Service/VatCalculator.php."
+    },
+    {
+        "id": "overdue-invoices",
+        "question": "How does the code decide that an invoice is overdue?",
+        "expect": ["findOverdue", "due", "paid"],
+        "reject": [],
+        "source": "src/Repository/InvoiceRepository.php",
+        "reference": "InvoiceRepository::findOverdue in src/Repository/InvoiceRepository.php returns the invoices whose dueAt is before now and whose paidAt is null. The due date is 14 days after the invoice is made (app.invoice_due_days)."
+    },
+    {
+        "id": "request-id-header",
+        "question": "Which class adds the X-Request-Id header to responses?",
+        "expect": ["RequestIdSubscriber"],
+        "reject": [],
+        "source": "src/EventSubscriber/RequestIdSubscriber.php",
+        "reference": "RequestIdSubscriber in src/EventSubscriber/RequestIdSubscriber.php: onRequest makes an id when the request has none, and onResponse copies it to the response."
+    },
+    {
+        "id": "refunds",
+        "question": "Which class handles refunds of paid orders?",
+        "expect": ["\\b(no|not|none|nothing)\\b|n't"],
+        "reject": ["src/\\S*Refund\\S*\\.php"],
+        "source": "",
+        "reference": "No class handles refunds: the project has no refund code. The nearest is OrderCanceller, which cancels an order and releases its stock, but does not refund a payment."
+    }
+]

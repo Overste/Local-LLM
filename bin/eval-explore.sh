@@ -1,0 +1,491 @@
+#!/usr/bin/env bash
+# Asks `local-llm mcp` a fixed set of questions about a small Symfony project,
+# the way an online LLM does with the explore_code tool, and reports how long
+# each answer took and whether it holds the facts it should. It measures the
+# MCP server as a whole, so a change to the server, such as a container that
+# keeps running, shows in the same numbers.
+#   bin/eval-explore.sh                          all questions in eval/explore
+#   bin/eval-explore.sh vat-germany refunds      only these questions
+#   EVAL_REPEAT=3 bin/eval-explore.sh            each question three times
+#   EVAL_ORACLE=1 bin/eval-explore.sh            test the checks, without a model
+#   EVAL_REPORT=1 bin/eval-explore.sh            a table of the results so far
+# Settings, all optional:
+#   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
+#                      arguments, for example "bun cli/src/main.ts". It is split
+#                      on spaces, so a path with spaces is not supported.
+#   EVAL_REPEAT        how often each question is asked, default 1
+#   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
+#                      column, default n/a
+#   EVAL_RESULTS       the results file, default out/explore-results.tsv
+#   EVAL_EXPLORE_SET   a folder with questions.json and the project they are
+#                      about, default eval/explore
+# The eval starts its own `local-llm mcp`, so the results name the commit of
+# the server that answered. Stop your own one first: both use port 8765.
+# Every answer is added to the results file. Each attempt keeps the MCP
+# response and the answer in out/explore-runs/<run>/<question>.<try>/.
+# It runs on Linux, macOS or WSL, where the host path of a folder equals its
+# path in the container.
+
+set -euo pipefail
+
+info() { printf '==> %s\n' "$*"; }
+
+# die <what failed> [<command or action that fixes it>]
+die() {
+  printf 'error: %s\n' "$1" >&2
+  if [ $# -gt 1 ]; then printf '  fix: %s\n' "$2" >&2; fi
+  exit 1
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "'$1' is not installed" "$2"
+}
+
+need curl "sudo apt-get install curl"
+need git "sudo apt-get install git"
+need jq "sudo apt-get install jq"
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+results_file="${EVAL_RESULTS:-$repo_root/out/explore-results.tsv}"
+set_dir="${EVAL_EXPLORE_SET:-$repo_root/eval/explore}"
+questions_file="$set_dir/questions.json"
+
+# The address in cli/src/commands/mcp.ts.
+mcp_url="http://127.0.0.1:8765/mcp"
+# The client timeout that `local-llm mcp` prints for Claude Code, plus a little
+# for the queue: the server stops the agent after 4 minutes.
+request_timeout_seconds=330
+
+# An awk function that gives the 95% Wilson interval of <passed> of <total> runs,
+# such as "50-86%": the range the real share of right answers lies in. The same
+# as in bin/eval.sh.
+wilson_awk='
+function wilson(passed, total,    z, rate, denominator, center, margin) {
+  z = 1.96
+  rate = passed / total
+  denominator = 1 + z * z / total
+  center = (rate + z * z / (2 * total)) / denominator
+  margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
+  return sprintf("%.0f-%.0f%%", 100 * (center - margin), 100 * (center + margin))
+}'
+
+# The report needs no model and no local-llm, only the results file. A column
+# holds the answers of one model, context, KV cache, sampling and harness
+# commit: the commit tells a change to the MCP server apart.
+if [ "${EVAL_REPORT:-0}" = 1 ]; then
+  [ -s "$results_file" ] || die "no results in $results_file" "run bin/eval-explore.sh first, or set EVAL_RESULTS to your results file"
+  awk -F '\t' "$wilson_awk"'
+    # The median of values[1..count], after an insertion sort: the awk on macOS
+    # has no sort function.
+    function median(values, count,    i, j, value) {
+      for (i = 2; i <= count; i++) {
+        value = values[i]
+        j = i - 1
+        while (j >= 1 && values[j] > value) {
+          values[j + 1] = values[j]
+          j--
+        }
+        values[j + 1] = value
+      }
+      if (count % 2 == 1) {
+        return values[(count + 1) / 2]
+      }
+      return (values[count / 2] + values[count / 2 + 1]) / 2
+    }
+
+    # The median of one measure of a column, as a whole number, or "-".
+    function column_median(column, measure,    i, count) {
+      count = measure_count[column, measure]
+      if (count == 0) {
+        return "-"
+      }
+      delete values
+      for (i = 1; i <= count; i++) {
+        values[i] = measure_values[column, measure, i]
+      }
+      return sprintf("%.0f", median(values, count))
+    }
+
+    function add_measure(column, measure, value) {
+      measure_count[column, measure]++
+      measure_values[column, measure, measure_count[column, measure]] = value
+    }
+
+    NR == 1 {
+      for (i = 1; i <= NF; i++) {
+        field[$i] = i
+      }
+      next
+    }
+    {
+      question = $field["question"]
+      column = $field["model"] " " $field["context"] " " $field["kv_cache"] " " $field["sampling"] " " $field["harness_commit"]
+      if (!(column in column_number)) {
+        column_count++
+        column_number[column] = column_count
+        column_name[column_count] = column
+      }
+      if (!(question in question_number)) {
+        question_count++
+        question_number[question] = question_count
+        question_name[question_count] = question
+      }
+      runs[question, column]++
+      column_runs[column]++
+      if ($field["result"] == "PASS") {
+        correct[question, column]++
+        column_correct[column]++
+      }
+      if ($field["names_source"] == "yes") {
+        column_sources[column]++
+      }
+      if ($field["names_source"] != "n/a") {
+        column_source_questions[column]++
+      }
+      add_measure(column, "seconds", $field["seconds"])
+      add_measure(column, "tool_calls", $field["tool_calls"])
+    }
+
+    END {
+      label_width = length("median tool calls")
+      for (q = 1; q <= question_count; q++) {
+        if (length(question_name[q]) > label_width) {
+          label_width = length(question_name[q])
+        }
+      }
+      printf "%-" label_width "s", "question"
+      for (c = 1; c <= column_count; c++) {
+        width[c] = length(column_name[c])
+        if (width[c] < 12) {
+          width[c] = 12
+        }
+        printf "  %-" width[c] "s", column_name[c]
+      }
+      printf "\n"
+
+      for (q = 1; q <= question_count; q++) {
+        printf "%-" label_width "s", question_name[q]
+        for (c = 1; c <= column_count; c++) {
+          key = question_name[q] SUBSEP column_name[c]
+          cell = "-"
+          if (runs[key] > 0) {
+            cell = (correct[key] + 0) "/" runs[key]
+          }
+          printf "  %-" width[c] "s", cell
+        }
+        printf "\n"
+      }
+
+      printf "%-" label_width "s", "total"
+      for (c = 1; c <= column_count; c++) {
+        column = column_name[c]
+        cell = (column_correct[column] + 0) "/" column_runs[column] " " wilson(column_correct[column] + 0, column_runs[column])
+        printf "  %-" width[c] "s", cell
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "names its source"
+      for (c = 1; c <= column_count; c++) {
+        column = column_name[c]
+        cell = (column_sources[column] + 0) "/" (column_source_questions[column] + 0)
+        printf "  %-" width[c] "s", cell
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "median seconds"
+      for (c = 1; c <= column_count; c++) {
+        printf "  %-" width[c] "s", column_median(column_name[c], "seconds")
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "median tool calls"
+      for (c = 1; c <= column_count; c++) {
+        printf "  %-" width[c] "s", column_median(column_name[c], "tool_calls")
+      }
+      printf "\n"
+    }' "$results_file"
+  echo
+  echo "Columns: model, context, KV cache, sampling, harness commit. Cells: right answers of answers."
+  echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
+  exit 0
+fi
+
+[ -f "$questions_file" ] || die "no questions at $questions_file" "set EVAL_EXPLORE_SET to a folder with questions.json and project/"
+[ -d "$set_dir/project" ] || die "no project at $set_dir/project" "set EVAL_EXPLORE_SET to a folder with questions.json and project/"
+jq -e 'type == "array" and length > 0' "$questions_file" >/dev/null ||
+  die "$questions_file is not a list of questions" "see eval/explore/questions.json for the format"
+
+question_ids=("$@")
+if [ ${#question_ids[@]} -eq 0 ]; then
+  mapfile -t question_ids < <(jq -r '.[].id' "$questions_file")
+fi
+for question_id in "${question_ids[@]}"; do
+  jq -e --arg id "$question_id" 'any(.[]; .id == $id)' "$questions_file" >/dev/null ||
+    die "unknown question '$question_id'" "see the ids in $questions_file"
+done
+
+# Prints one field of a question as JSON.
+question_field() {
+  jq -c --arg id "$1" --arg field "$2" '.[] | select(.id == $id) | .[$field]' "$questions_file"
+}
+
+# Prints nothing for an answer that holds each expected pattern and no
+# rejected one, or else the patterns that decided it. Patterns are regular
+# expressions, matched without regard to case. answer_file holds the answer.
+answer_problem() {
+  local question_id="$1" answer_file="$2"
+  jq -r --arg id "$question_id" --rawfile answer "$answer_file" '
+    .[] | select(.id == $id)
+    | ([.expect[] as $pattern | select($answer | test($pattern; "i") | not) | "missing /\($pattern)/"]
+       + [.reject[] as $pattern | select($answer | test($pattern; "i")) | "rejected /\($pattern)/"])
+    | join("; ")' "$questions_file"
+}
+
+# Prints yes when the answer names the question's source file, no when it does
+# not, and n/a for a question without one, such as one about code that does not
+# exist.
+names_source() {
+  local question_id="$1" answer_file="$2" source
+  source="$(question_field "$question_id" source | jq -r '. // ""')"
+  if [ -z "$source" ]; then
+    echo "n/a"
+  elif grep -qF "$source" "$answer_file"; then
+    echo "yes"
+  else
+    echo "no"
+  fi
+}
+
+# Oracle mode tests the questions, not a model: each reference answer must
+# pass its check and name its source, and a wrong answer must fail it. A check
+# that a right answer cannot pass makes each model look worse than it is.
+if [ "${EVAL_ORACLE:-0}" = 1 ]; then
+  problems=0
+  scratch_dir="$(mktemp -d)"
+  trap 'rm -rf "$scratch_dir"' EXIT
+  printf '%s\n' "PaymentRefunder in src/Service/PaymentRefunder.php does it." >"$scratch_dir/wrong.txt"
+  info "Checking ${#question_ids[@]} question(s) without a model"
+  printf '%-24s %-9s %-7s %-7s  %s\n' question reference source wrong reason
+  for question_id in "${question_ids[@]}"; do
+    question_field "$question_id" reference | jq -r '. // ""' >"$scratch_dir/reference.txt"
+    reference_problem="$(answer_problem "$question_id" "$scratch_dir/reference.txt")"
+    reference_result=PASS
+    if [ -n "$reference_problem" ]; then
+      reference_result=FAIL
+    fi
+    reference_source="$(names_source "$question_id" "$scratch_dir/reference.txt")"
+    wrong_result=FAIL
+    if [ -z "$(answer_problem "$question_id" "$scratch_dir/wrong.txt")" ]; then
+      wrong_result=PASS
+    fi
+
+    reason=""
+    if [ "$reference_result" = FAIL ]; then
+      reason="the reference fails: $reference_problem"
+    elif [ "$reference_source" = no ]; then
+      reason="the reference does not name its source"
+    elif [ "$wrong_result" = PASS ]; then
+      reason="a wrong answer passes"
+    fi
+    if [ -n "$reason" ]; then
+      problems=$((problems + 1))
+    fi
+    printf '%-24s %-9s %-7s %-7s  %s\n' "$question_id" "$reference_result" "$reference_source" "$wrong_result" "$reason"
+  done
+  echo
+  if [ "$problems" -gt 0 ]; then
+    die "the check of $problems question(s) does not tell a right answer from a wrong one" "fix expect, reject, source or reference of each question above with a reason"
+  fi
+  info "Each reference passes its check and names its source, and a wrong answer fails"
+  exit 0
+fi
+
+read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
+need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
+
+repeat_count="${EVAL_REPEAT:-1}"
+[[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
+  die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval-explore.sh"
+kv_cache="${EVAL_KV_CACHE:-n/a}"
+run_id="$(date +%Y%m%d-%H%M%S)"
+# out/ is not in git: the answers quote the project.
+runs_dir="$repo_root/out/explore-runs/$run_id"
+
+config_json="$("${local_llm[@]}" config)" ||
+  die "could not read the config from '${local_llm[*]} config'" "run: ${local_llm[*]} setup"
+projects_dir="$(jq -r '.projectsDir' <<<"$config_json")"
+context_tokens="$(jq -r '.model.contextTokens' <<<"$config_json")"
+model_label="$(jq -r '.model.ollamaBase // .model.name' <<<"$config_json")"
+server_kind="$(jq -r '.model.serverKind' <<<"$config_json")"
+rules_file="$(jq -r '.rulesFile // ""' <<<"$config_json")"
+override="${LOCAL_LLM_CONFIG_OVERRIDE:-none}"
+sampling="$(jq -r '
+  if .model.ollamaBase == null then "n/a"
+  elif (.model.sampling // {}) == {} then "default"
+  else .model.sampling | to_entries | map("\(.key)=\(.value)") | join(" ")
+  end' <<<"$config_json")"
+
+harness_commit="$(git -C "$repo_root" rev-parse --short HEAD)" ||
+  die "could not read the commit of $repo_root" "run bin/eval-explore.sh from a git checkout of the repo"
+if [ -n "$(git -C "$repo_root" status --porcelain)" ]; then
+  harness_commit="$harness_commit-dirty"
+fi
+rules_hash="none"
+if [ -n "$rules_file" ]; then
+  rules_hash="$(git hash-object "$rules_file" | cut -c1-12)" ||
+    die "could not read the rules file $rules_file" "fix rulesFile in the config, see: ${local_llm[*]} config"
+fi
+
+if curl -s --max-time 2 -o /dev/null "$mcp_url"; then
+  die "something already answers at $mcp_url" "stop your own local-llm mcp with Ctrl-C: the eval starts its own"
+fi
+
+# The same start as bin/eval.sh: a failed build, a stopped Docker or a broken
+# model server stops the eval instead of filling the results with errors.
+opencode_version_output="$("${local_llm[@]}" exec require-harness opencode --version </dev/null)" ||
+  die "could not start OpenCode in its container" "run: ${local_llm[*]} verify --no-agent"
+opencode_version="${opencode_version_output##* v}"
+info "Checking the setup first: ${local_llm[*]} verify --no-agent"
+"${local_llm[@]}" verify --no-agent </dev/null ||
+  die "verify found a problem in the setup, see the failed checks above" "fix it, then run: ${local_llm[*]} verify --no-agent"
+
+# The MCP server only answers about projects in the projects folder. The agent
+# only reads, but each run still gets a fresh copy, so nothing from an earlier
+# run can be in it.
+project_dir="$projects_dir/.local-llm-eval-explore.$$"
+mkdir -p "$runs_dir" "$project_dir"
+cp -R "$set_dir/project/." "$project_dir/"
+
+mcp_log="$runs_dir/mcp.log"
+"${local_llm[@]}" mcp </dev/null >"$mcp_log" 2>&1 &
+mcp_pid=$!
+
+# Ctrl-C stops the server the way a user does, so it unloads the model.
+stop_mcp() {
+  if kill -0 "$mcp_pid" 2>/dev/null; then
+    kill -INT "$mcp_pid" 2>/dev/null || true
+    wait "$mcp_pid" 2>/dev/null || true
+  fi
+  rm -rf "$project_dir"
+}
+trap stop_mcp EXIT
+
+# Sends one JSON-RPC request and prints the response. Fails when the server
+# gives no response within the timeout.
+mcp_request() {
+  curl -fsS --max-time "$request_timeout_seconds" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' --data-binary "$1" "$mcp_url"
+}
+
+mcp_running() {
+  kill -0 "$mcp_pid" 2>/dev/null
+}
+
+info "Starting ${local_llm[*]} mcp, its output in $mcp_log"
+ping_request='{"jsonrpc":"2.0","id":0,"method":"ping"}'
+waited_seconds=0
+until mcp_request "$ping_request" >/dev/null 2>&1; do
+  mcp_running || die "local-llm mcp stopped: $(tail -n 3 "$mcp_log")" "run ${local_llm[*]} mcp yourself to see why"
+  [ "$waited_seconds" -lt 60 ] || die "local-llm mcp did not answer within 60 seconds" "see $mcp_log"
+  sleep 1
+  waited_seconds=$((waited_seconds + 1))
+done
+
+# With Ollama, the server loads the model after it starts to listen. The
+# questions wait for that, so the load time does not count in the first one.
+if [ "$server_kind" = ollama ]; then
+  info "Waiting until the model is loaded"
+  waited_seconds=0
+  until grep -q 'is loaded' "$mcp_log"; do
+    mcp_running || die "local-llm mcp stopped: $(tail -n 3 "$mcp_log")" "check that the model loads: ${local_llm[*]} verify"
+    [ "$waited_seconds" -lt 600 ] || die "the model did not load within 10 minutes" "see $mcp_log"
+    sleep 1
+    waited_seconds=$((waited_seconds + 1))
+  done
+fi
+
+initialize_request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"eval-explore","version":"1"}}}'
+mcp_request "$initialize_request" >/dev/null || die "local-llm mcp did not answer initialize" "see $mcp_log"
+
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling')"
+mkdir -p "$(dirname "$results_file")"
+if [ ! -f "$results_file" ]; then
+  printf '%s\n' "$results_header" >"$results_file"
+elif [ "$(head -n 1 "$results_file")" != "$results_header" ]; then
+  die "the results file $results_file has other columns than this script writes" "set EVAL_RESULTS to a new file"
+fi
+
+# Prints one value of how the run went, or n/a when the server did not say.
+meta_value() {
+  jq -r --arg key "$1" '.[$key] // "n/a"' <<<"$run_meta"
+}
+
+correct=0
+request_id=1
+info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache"
+printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
+
+for question_id in "${question_ids[@]}"; do
+  question="$(question_field "$question_id" question | jq -r '.')"
+  for attempt in $(seq 1 "$repeat_count"); do
+    attempt_dir="$runs_dir/$question_id.$attempt"
+    mkdir -p "$attempt_dir"
+    request_id=$((request_id + 1))
+    request="$(jq -n --argjson id "$request_id" --arg project "$project_dir" --arg question "$question" \
+      '{jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: "explore_code", arguments: {project: $project, question: $question}}}')"
+
+    started_seconds="$SECONDS"
+    response=""
+    request_failed=0
+    response="$(mcp_request "$request")" || request_failed=1
+    seconds=$((SECONDS - started_seconds))
+    printf '%s\n' "$response" >"$attempt_dir/response.json"
+
+    # The text the online LLM would get, and how the run went, from the
+    # server's _meta. A failed request leaves both empty.
+    answer_file="$attempt_dir/answer.txt"
+    jq -r '[.result.content[]? | select(.type == "text") | .text] | join("\n")' <<<"${response:-null}" >"$answer_file" 2>/dev/null || : >"$answer_file"
+    run_meta="$(jq -c '.result._meta["local-llm/run"] // {}' <<<"${response:-null}" 2>/dev/null)" || run_meta="{}"
+    server_seconds="$(meta_value seconds)"
+    steps="$(meta_value steps)"
+    tool_calls="$(meta_value toolCalls)"
+    failed_tool_calls="$(meta_value failedToolCalls)"
+    output_tokens="$(meta_value outputTokens)"
+    peak_prompt_tokens="$(meta_value peakPromptTokens)"
+
+    result=FAIL
+    reason=""
+    if [ "$request_failed" = 1 ]; then
+      result=ERROR
+      reason="no response from local-llm mcp within $request_timeout_seconds seconds"
+    elif [ "$(jq -r '.result.isError // false' <<<"$response")" = true ]; then
+      result=ERROR
+      reason="$(head -n 1 "$answer_file")"
+    elif [ -n "$(jq -r '.error.message // ""' <<<"$response")" ]; then
+      result=ERROR
+      reason="$(jq -r '.error.message' <<<"$response")"
+    else
+      reason="$(answer_problem "$question_id" "$answer_file")"
+      if [ -z "$reason" ]; then
+        result=PASS
+        correct=$((correct + 1))
+      fi
+    fi
+    source_named="$(names_source "$question_id" "$answer_file")"
+    # A tab or a line break in the reason would break the row.
+    reason="$(tr '\t\n' '  ' <<<"$reason")"
+
+    printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
+      "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" >>"$results_file"
+  done
+done
+
+echo
+answer_count=$((${#question_ids[@]} * repeat_count))
+interval="$(awk -v passed="$correct" -v total="$answer_count" "$wilson_awk"' BEGIN { print wilson(passed, total) }')"
+info "$correct of $answer_count answer(s) right from $model_label, 95% interval $interval"
+info "Results added to $results_file"
+info "Responses and answers of each attempt in $runs_dir"
