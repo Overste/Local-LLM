@@ -22,6 +22,7 @@ commands:
            build-agent checks; the chat-reply check still needs the model)
   config   print the loaded config as JSON
   setup    ask the questions, save the config, then run up and verify
+           (--yes takes the answers setup finds on this machine and asks nothing)
   new-project  make a new project folder with a git repository
   version  print the version`;
 
@@ -57,8 +58,12 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
         return 0;
     }
     if (command === "setup") {
+        if (args.length > 0 && !(args.length === 1 && args[0] === "--yes")) {
+            process.stderr.write(`${USAGE}\n`);
+            return 2;
+        }
         await checkForUpdate(currentHost());
-        return runSetup(currentHost());
+        return runSetup(currentHost(), { acceptDefaults: args[0] === "--yes" });
     }
     if (command === "new-project") {
         if (args.length > 1) {

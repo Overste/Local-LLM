@@ -31,10 +31,16 @@ import { ask, confirm } from "../prompt.ts";
 import { runNewProject } from "./new-project.ts";
 import { runtimeOtherNote, runUp } from "./up.ts";
 import { runVerify } from "./verify.ts";
+import { detectModelServer, detectOllamaBase, type DetectedServer } from "../setup-detect.ts";
 
 const SSH_CHECK_TIMEOUT_MS = 30000;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; problem: string };
+
+// With acceptDefaults, setup takes the answer it found or suggests for each question and asks nothing.
+export interface SetupOptions {
+    acceptDefaults: boolean;
+}
 
 export function expandHome(input: string, host: HostInfo): string {
     if (input === "~") {
@@ -93,12 +99,36 @@ function print(text: string): void {
     process.stderr.write(`${text}\n`);
 }
 
+function withoutDefaultsFix(): string {
+    return `run ${TOOL_NAME} setup without --yes and answer the question yourself`;
+}
+
+function takeDefault<T>(question: string, defaultAnswer: string | undefined, check: (answer: string) => Checked<T>): T {
+    if (defaultAnswer === undefined) {
+        throw new HarnessError(`setup found no answer to "${question}"`, withoutDefaultsFix());
+    }
+    const result = check(defaultAnswer);
+    if (!result.ok) {
+        throw new HarnessError(`the answer setup found to "${question}" does not work: ${result.problem}`, withoutDefaultsFix());
+    }
+    let shownAnswer = defaultAnswer;
+    if (shownAnswer === "") {
+        shownAnswer = "(none)";
+    }
+    info(`${question}: ${shownAnswer}`);
+    return result.value;
+}
+
 // Asks until the check accepts the answer. A default that fails the check is not offered again: with closed input it would loop forever.
 async function askUntilValid<T>(
     question: string,
     defaultAnswer: string | undefined,
     check: (answer: string) => Checked<T>,
+    options: SetupOptions,
 ): Promise<T> {
+    if (options.acceptDefaults) {
+        return takeDefault(question, defaultAnswer, check);
+    }
     let currentDefault = defaultAnswer;
     for (;;) {
         const answer = await ask(question, currentDefault);
@@ -113,7 +143,7 @@ async function askUntilValid<T>(
     }
 }
 
-async function askProjectsDir(host: HostInfo): Promise<string> {
+async function askProjectsDir(host: HostInfo, options: SetupOptions): Promise<string> {
     const hostPath = pathFor(host);
     // The rules file is not known yet; askRulesFile checks it against the projects folder later.
     const context = { host, toolPaths: toolPathsForRulesFile(host, null) };
@@ -131,16 +161,16 @@ async function askProjectsDir(host: HostInfo): Promise<string> {
             }
             throw error;
         }
-    });
+    }, options);
 }
 
-async function askTunnel(host: HostInfo): Promise<TunnelSettings | null> {
+async function askTunnel(host: HostInfo, options: SetupOptions): Promise<TunnelSettings | null> {
     const location = await askUntilValid("Where does the model server run? (here/ssh)", "here", (answer) => {
         if (answer === "here" || answer === "ssh") {
             return { ok: true, value: answer };
         }
         return { ok: false, problem: `answer "here" or "ssh", not "${answer}"` };
-    });
+    }, options);
     if (location === "here") {
         return null;
     }
@@ -150,25 +180,45 @@ async function askTunnel(host: HostInfo): Promise<TunnelSettings | null> {
             return { ok: true, value: answer };
         }
         return { ok: false, problem: `"${answer}" is not a valid SSH address` };
-    });
+    }, options);
     return { sshHost, sshKey: tunnelKeyPath(host), useAgent: false };
 }
 
-async function askModel(tunnel: TunnelSettings | null, configPath: string, projectsDir: string): Promise<ModelSettings> {
+async function askModel(
+    tunnel: TunnelSettings | null,
+    detectedServer: DetectedServer | null,
+    configPath: string,
+    projectsDir: string,
+    options: SetupOptions,
+): Promise<ModelSettings> {
+    // A server found on this machine says nothing about one behind a tunnel.
+    let localServer: DetectedServer | null = null;
+    if (tunnel === null) {
+        localServer = detectedServer;
+    }
+
+    let defaultServerKind: ModelServerKind = "ollama";
+    if (localServer !== null) {
+        defaultServerKind = localServer.serverKind;
+    }
     const serverKind = await askUntilValid<ModelServerKind>(
         "Model server (ollama/openai-compatible)",
-        "ollama",
+        defaultServerKind,
         (answer) => {
             if (answer === "ollama" || answer === "openai-compatible") {
                 return { ok: true, value: answer };
             }
             return { ok: false, problem: `answer "ollama" or "openai-compatible", not "${answer}"` };
         },
+        options,
     );
 
     let defaultPort = DEFAULT_OPENAI_COMPATIBLE_PORT;
     if (serverKind === "ollama") {
         defaultPort = DEFAULT_OLLAMA_PORT;
+    }
+    if (localServer !== null && localServer.serverKind === serverKind) {
+        defaultPort = localServer.port;
     }
     const port = await askUntilValid("Port of the model server", String(defaultPort), (answer) => {
         const parsedPort = parsePort(answer);
@@ -176,7 +226,7 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
             return { ok: false, problem: `"${answer}" is not a port from 1 to 65535` };
         }
         return { ok: true, value: parsedPort };
-    });
+    }, options);
 
     const model: ModelSettings = {
         serverKind,
@@ -204,25 +254,38 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
         info(`models on the server: ${modelNames.join(", ")}`);
     }
 
-    // Only a server with a single model gives a safe default. The first of several is often
-    // a small autocomplete or embedding model, so with several the user types a name.
-    let defaultModelName: string | undefined;
-    if (modelNames.length === 1) {
-        defaultModelName = modelNames[0];
-    }
+    const anyName = (answer: string): Checked<string> => ({ ok: true, value: answer });
+    let defaultContextTokens = DEFAULT_CONTEXT_TOKENS;
     if (serverKind === "ollama") {
-        model.ollamaBase = await ask("Model to build the agent from", defaultModelName);
+        let defaultBase: string | undefined;
+        if (tunnel === null) {
+            const choice = await detectOllamaBase(port, model.name);
+            if (choice !== null) {
+                defaultBase = choice.base;
+                info(`suggested model: ${choice.base}, ${choice.reason}`);
+                if (choice.contextTokens !== null) {
+                    defaultContextTokens = choice.contextTokens;
+                }
+            }
+        }
+        model.ollamaBase = await askUntilValid("Model to build the agent from", defaultBase, anyName, options);
         model.sampling = recommendedSampling(model.ollamaBase);
         if (Object.keys(model.sampling).length > 0) {
             info(`sampling for ${model.ollamaBase}: ${JSON.stringify(model.sampling)}, as its maker advises for coding`);
         }
     } else {
-        model.name = await ask("Model name", defaultModelName);
+        // Only a server with a single model gives a safe default. The first of several is often
+        // a small autocomplete or embedding model, so with several the user types a name.
+        let defaultModelName: string | undefined;
+        if (modelNames.length === 1) {
+            defaultModelName = modelNames[0];
+        }
+        model.name = await askUntilValid("Model name", defaultModelName, anyName, options);
     }
 
     model.contextTokens = await askUntilValid(
         "Context size in tokens",
-        String(DEFAULT_CONTEXT_TOKENS),
+        String(defaultContextTokens),
         (answer) => {
             const tokens = parseContextTokens(answer);
             if (tokens === null) {
@@ -230,6 +293,7 @@ async function askModel(tunnel: TunnelSettings | null, configPath: string, proje
             }
             return { ok: true, value: tokens };
         },
+        options,
     );
     return model;
 }
@@ -262,20 +326,32 @@ export function checkRulesFile(
     return { ok: true, value: rulesFile };
 }
 
-async function askRulesFile(host: HostInfo, projectsDir: string): Promise<string | null> {
+async function askRulesFile(host: HostInfo, projectsDir: string, options: SetupOptions): Promise<string | null> {
     return askUntilValid<string | null>(
         "Path to a markdown file with your coding rules, or Enter to skip",
         "",
         (input) => checkRulesFile(input, projectsDir, host, runCommand),
+        options,
     );
 }
 
-async function createConfig(host: HostInfo): Promise<HarnessConfig> {
+async function createConfig(host: HostInfo, options: SetupOptions): Promise<HarnessConfig> {
     const configPath = configFilePath(host);
-    const projectsDir = await askProjectsDir(host);
-    const tunnel = await askTunnel(host);
-    const model = await askModel(tunnel, configPath, projectsDir);
-    const rulesFile = await askRulesFile(host, projectsDir);
+    const detectedServer = await detectModelServer();
+    if (detectedServer !== null) {
+        info(`found a model server on this machine: ${detectedServer.serverKind} at port ${detectedServer.port}`);
+    } else if (options.acceptDefaults) {
+        throw new HarnessError(
+            `no model server answers on this machine at port ${DEFAULT_OLLAMA_PORT} (Ollama) ` +
+                `or ${DEFAULT_OPENAI_COMPATIBLE_PORT} (OpenAI-compatible)`,
+            `start the model server, or run ${TOOL_NAME} setup without --yes to give its port or SSH address`,
+        );
+    }
+
+    const projectsDir = await askProjectsDir(host, options);
+    const tunnel = await askTunnel(host, options);
+    const model = await askModel(tunnel, detectedServer, configPath, projectsDir, options);
+    const rulesFile = await askRulesFile(host, projectsDir, options);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone };
@@ -353,7 +429,7 @@ function printEditorSnippets(host: HostInfo, executablePath: string): void {
     print("");
 }
 
-export async function runSetup(host: HostInfo): Promise<number> {
+export async function runSetup(host: HostInfo, options: SetupOptions): Promise<number> {
     const executablePath = process.execPath;
 
     const runtime = detectDockerRuntime(host, runCommand);
@@ -367,7 +443,7 @@ export async function runSetup(host: HostInfo): Promise<number> {
         info(`Using the settings in ${configPath}`);
         config = loadConfig(host);
     } else {
-        config = await createConfig(host);
+        config = await createConfig(host, options);
     }
 
     if (config.tunnel !== null) {
@@ -387,6 +463,9 @@ export async function runSetup(host: HostInfo): Promise<number> {
     }
 
     printEditorSnippets(host, executablePath);
+    if (options.acceptDefaults) {
+        return 0;
+    }
     if (await confirm("Create a new project now?")) {
         return runNewProject(host, null);
     }
