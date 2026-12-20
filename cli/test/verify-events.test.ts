@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
     blockedCommandResult,
     blockedWriteResult,
+    describeToolUses,
     firstBrokenPhpWriteOutput,
     firstShellOutcome,
     firstWriteOutcome,
@@ -9,6 +10,7 @@ import {
     noWayOutResult,
     parseRunStats,
     parseToolUses,
+    type ToolUse,
 } from "../src/verify-events.ts";
 
 const events = [
@@ -96,4 +98,21 @@ test("the run stats count the turns, the tool calls and the tokens", () => {
 });
 test("the run stats of no events are all zero", () => {
     expect(parseRunStats("")).toEqual({ steps: 0, toolCalls: 0, failedToolCalls: 0, outputTokens: 0, peakPromptTokens: 0 });
+});
+
+test("describeToolUses numbers the replies and names each call's command or path", () => {
+    const call = (tool: string, input: Record<string, unknown>, messageId: string): ToolUse => ({
+        tool,
+        status: "completed",
+        input,
+        output: "",
+        error: "",
+        messageId,
+    });
+    const description = describeToolUses([
+        call("shell", { command: "ls" }, "msg_a"),
+        call("shell", { command: "ls" }, "msg_a"),
+        call("read", { path: "a.txt" }, "msg_b"),
+    ]);
+    expect(description).toBe("shell ls completed (reply 1), shell ls completed (reply 1), read a.txt completed (reply 2)");
 });

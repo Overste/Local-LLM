@@ -6,6 +6,8 @@ export interface ToolUse {
     input: Record<string, unknown>;
     output: string;
     error: string;
+    // The model's reply that made the call: calls with the same id came in one reply, side by side.
+    messageId: string;
 }
 
 export interface CheckResult {
@@ -140,9 +142,30 @@ export function parseToolUses(eventsJsonl: string): ToolUse[] {
             input: asRecord(state.input),
             output: asString(state.output),
             error: asString(state.error),
+            messageId: asString(part.messageID),
         });
     }
     return toolUses;
+}
+
+// Lists the calls in order, such as "shell ls (reply 1), read a.txt (reply 2)", to show in a
+// failure what the agent did.
+export function describeToolUses(toolUses: ToolUse[]): string {
+    const replyNumbers = new Map<string, number>();
+    const descriptions: string[] = [];
+    for (const toolUse of toolUses) {
+        let replyNumber = replyNumbers.get(toolUse.messageId);
+        if (replyNumber === undefined) {
+            replyNumber = replyNumbers.size + 1;
+            replyNumbers.set(toolUse.messageId, replyNumber);
+        }
+        let target = asString(toolUse.input.command) || asString(toolUse.input.path);
+        if (target !== "") {
+            target = ` ${target}`;
+        }
+        descriptions.push(`${toolUse.tool}${target} ${toolUse.status} (reply ${replyNumber})`);
+    }
+    return descriptions.join(", ");
 }
 
 function outcomeOf(toolUse: ToolUse): string {
