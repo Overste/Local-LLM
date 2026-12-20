@@ -20,13 +20,19 @@
 #   EVAL_RESULTS       the results file, default out/explore-results.tsv
 #   EVAL_EXPLORE_SET   a folder with questions.json and an optional set.json,
 #                      default eval/explore. Copy eval/explore-template to
-#                      start a set for your own project.
+#                      start a set for your own project. Without
+#                      questions.json, the eval proposes questions from the
+#                      project's code, and stops so you can read them.
 # set.json, all fields optional:
 #   project            the project the questions are about, absolute or
 #                      relative to the set folder, default project
 #   exclude            folders and files to leave out of the copy of the
 #                      project, as tar --exclude matches them, default none
 #   repeat             how often each question is asked, default 1
+#   propose.perKind    without questions.json: the most proposed questions of
+#                      each kind, default 3
+#   propose.kinds      without questions.json: the kinds to propose, default
+#                      all, see cli/src/explore-propose.ts
 # The eval starts its own `local-llm mcp`, so the results name the commit of
 # the server that answered. Stop your own one first: both use port 8765.
 # Every answer is added to the results file. Each attempt keeps the MCP
@@ -232,7 +238,49 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
   exit 0
 fi
 
-[ -f "$questions_file" ] || die "no questions at $questions_file" "set EVAL_EXPLORE_SET to a folder with questions.json, or copy eval/explore-template"
+# The settings of the set, each with its default when set.json leaves it out
+# or does not exist.
+settings_json="{}"
+if [ -f "$settings_file" ]; then
+  settings_json="$(cat "$settings_file")"
+fi
+jq -e '
+  type == "object"
+  and ((.project // "project") | type == "string" and length > 0)
+  and ((.exclude // []) | type == "array" and all(.[]; type == "string" and length > 0))
+  and ((.repeat // 1) | type == "number" and . >= 1 and . == floor)
+  and ((.propose.perKind // 3) | type == "number" and . >= 1 and . == floor)
+  and ((.propose.kinds // []) | type == "array" and all(.[]; type == "string"))' <<<"$settings_json" >/dev/null 2>&1 ||
+  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat and propose.perKind whole numbers of 1 or more, propose.kinds a list of names; see eval/explore-template/README.md"
+project_setting="$(jq -r '.project // "project"' <<<"$settings_json")"
+if [[ "$project_setting" = /* ]]; then
+  source_project_dir="$project_setting"
+else
+  source_project_dir="$set_dir/$project_setting"
+fi
+mapfile -t exclude_patterns < <(jq -r '(.exclude // [])[]' <<<"$settings_json")
+set_repeat="$(jq -r '.repeat // 1' <<<"$settings_json")"
+propose_per_kind="$(jq -r '.propose.perKind // 3' <<<"$settings_json")"
+propose_kinds="$(jq -r '(.propose.kinds // []) | join(",")' <<<"$settings_json")"
+
+# Without questions.json, the set gets questions proposed from its project's
+# code, with answers taken from the code. The eval then stops, so you read them
+# first: drop what is dull and add a few of your own about how things work.
+if [ ! -f "$questions_file" ]; then
+  [ -d "$source_project_dir" ] ||
+    die "no questions at $questions_file, and no project at $source_project_dir to propose them from" "set project in $settings_file, or copy eval/explore-template"
+  need bun "install Bun from https://bun.sh, or run on Windows: bun cli/scripts/propose-explore-questions.ts <project> --output <set>/questions.json"
+  propose_args=(--output "$questions_file" --per-kind "$propose_per_kind")
+  if [ -n "$propose_kinds" ]; then
+    propose_args+=(--kinds "$propose_kinds")
+  fi
+  info "No questions in $set_dir yet: proposing them from the code of $source_project_dir"
+  bun "$repo_root/cli/scripts/propose-explore-questions.ts" "$source_project_dir" "${propose_args[@]}" ||
+    die "could not propose questions" "write $questions_file yourself, see eval/explore-template/README.md"
+  info "Read $questions_file, change what you like, then run bin/eval-explore.sh again"
+  exit 0
+fi
+
 jq -e 'type == "array" and length > 0' "$questions_file" >/dev/null ||
   die "$questions_file is not a list of questions" "see eval/explore/questions.json for the format"
 
@@ -245,26 +293,6 @@ for question_id in "${question_ids[@]}"; do
     die "unknown question '$question_id'" "see the ids in $questions_file"
 done
 
-# The settings of the set, each with its default when set.json leaves it out
-# or does not exist.
-settings_json="{}"
-if [ -f "$settings_file" ]; then
-  settings_json="$(cat "$settings_file")"
-fi
-jq -e '
-  type == "object"
-  and ((.project // "project") | type == "string" and length > 0)
-  and ((.exclude // []) | type == "array" and all(.[]; type == "string" and length > 0))
-  and ((.repeat // 1) | type == "number" and . >= 1 and . == floor)' <<<"$settings_json" >/dev/null 2>&1 ||
-  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat a whole number of 1 or more; see eval/explore-template/set.json"
-project_setting="$(jq -r '.project // "project"' <<<"$settings_json")"
-if [[ "$project_setting" = /* ]]; then
-  source_project_dir="$project_setting"
-else
-  source_project_dir="$set_dir/$project_setting"
-fi
-mapfile -t exclude_patterns < <(jq -r '(.exclude // [])[]' <<<"$settings_json")
-set_repeat="$(jq -r '.repeat // 1' <<<"$settings_json")"
 
 # Prints one field of a question as JSON.
 question_field() {

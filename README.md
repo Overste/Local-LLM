@@ -912,19 +912,27 @@ KV cache, sampling and harness commit, so a change to the server gets a
 column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
 
-To ask your own questions about your own project, copy
-`eval/explore-template` out of the repo, fill in its `set.json` and
-`questions.json`, and name the folder in `EVAL_EXPLORE_SET`. Its README
-explains each field. `set.json` holds the settings of a set, each optional:
+To ask questions about your own project, copy `eval/explore-template` out of
+the repo, set `project` in its `set.json`, and name the folder in
+`EVAL_EXPLORE_SET`. The first run finds no `questions.json`, so it proposes
+questions from the project's code, with answers taken from the code: routes,
+console commands, tables, parameters, Messenger routing, event subscribers,
+voters, and one about code that does not exist. It needs
+[Bun](https://bun.sh), and stops so you can read the list and add a few
+questions of your own. The template's README explains each field.
+`set.json` holds the settings of a set, each optional:
 
 | Field | Default | What it does |
 |---|---|---|
 | `project` | `project` | The project the questions are about: an absolute path, or a path relative to the set folder. In WSL a Windows folder is under `/mnt/c/` |
 | `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them, such as `./vendor` |
 | `repeat` | 1 | How often each question is asked. `EVAL_REPEAT` wins over it |
+| `propose.perKind` | 3 | The most proposed questions of each kind |
+| `propose.kinds` | all | The kinds of questions to propose: `route`, `command`, `table`, `parameter`, `transport`, `subscriber`, `voter`, `missing` |
 
 ```sh
 cp -R eval/explore-template ~/evals/my-project
+EVAL_EXPLORE_SET=~/evals/my-project bin/eval-explore.sh   # proposes questions.json
 EVAL_EXPLORE_SET=~/evals/my-project EVAL_ORACLE=1 bin/eval-explore.sh
 EVAL_EXPLORE_SET=~/evals/my-project EVAL_RESULTS=out/my-project.tsv bin/eval-explore.sh
 ```
@@ -1302,6 +1310,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
 | `eval/explore-template/` | A start for a question set about your own project |
+| `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
