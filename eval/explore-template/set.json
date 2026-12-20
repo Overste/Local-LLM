@@ -1,5 +1,9 @@
 {
     "project": "/mnt/c/Users/you/Projects/your-project",
     "exclude": ["./.git", "./vendor", "./node_modules", "./var", "./public/build"],
-    "repeat": 3
+    "repeat": 3,
+    "propose": {
+        "perKind": 3,
+        "kinds": ["route", "command", "table", "parameter", "transport", "subscriber", "voter", "missing"]
+    }
 }
