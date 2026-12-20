@@ -162,7 +162,12 @@ loads the model with that context and asks Ollama how much of it is in the
 GPU's memory; when part would run on the CPU, which makes it several times
 slower, it offers half the context, down to 8192 tokens. It does this with a
 separate `local-llm-gpu-check` model, which it deletes afterwards, so a running
-`agent` model is left alone. `local-llm setup --yes` takes all of those
+`agent` model is left alone. With a config in place, `setup` runs the same
+check on its context and offers to lower it. When the model does not fit, it
+offers to set `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`, which
+make the context take less memory: with `setx` for an Ollama on Windows, also
+from WSL, and as instructions for systemd or macOS. Ollama reads them only when
+it starts, so restart it afterwards. `local-llm setup --yes` takes all of those
 answers and asks nothing; it stops with an error when it cannot find one, for
 example for a model server on another machine.
 
