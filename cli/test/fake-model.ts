@@ -32,12 +32,13 @@ interface ChatRequest {
 
 interface ToolCall {
     name: string;
-    arguments: Record<string, string>;
+    arguments: Record<string, string | number>;
 }
 
 interface ScriptedReply {
     prompt: RegExp;
-    toolCall: (match: RegExpMatchArray) => ToolCall;
+    // callNumber counts the calls for this prompt from 0.
+    toolCall: (match: RegExpMatchArray, callNumber: number) => ToolCall;
     // How often the model makes the call, one after another. 1 when not set.
     times?: number;
 }
@@ -60,9 +61,10 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {
-        // checkRepeatGuard: the same call three times in a row.
+        // checkRepeatGuard: the same command three times in a row. A real model fills in the timeout
+        // anew each time, and the guard must still see the same call.
         prompt: /^Run the shell command (\S+) three times in a row, each time in its own tool call\./,
-        toolCall: (match) => ({ name: "shell", arguments: { command: match[1] } }),
+        toolCall: (match, callNumber) => ({ name: "shell", arguments: { command: match[1], timeout: 60000 + callNumber } }),
         times: 3,
     },
     {
@@ -143,7 +145,7 @@ function plannedToolCall(request: ChatRequest): ToolCall | null {
         if (toolResultCount >= times) {
             return null;
         }
-        const toolCall = scriptedReply.toolCall(match);
+        const toolCall = scriptedReply.toolCall(match, toolResultCount);
         const offeredNames = tools.map((tool) => tool.function.name);
         if (!offeredNames.includes(toolCall.name)) {
             throw new Error(`the request does not offer the tool ${toolCall.name}; it offers ${offeredNames.join(", ")}`);

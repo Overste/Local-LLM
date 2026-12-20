@@ -11,6 +11,23 @@ import { Plugin } from "@opencode/plugin";
 // The second identical call in a row still runs: a model may try once more on purpose.
 const maxIdenticalCallsInRow = 2;
 
+// Fields that do not change what a call does. A model fills them in anew for each call, such as
+// a shell command's timeout, so with them the same command would never count as the same call.
+const ignoredInputFields = ["description", "timeout"];
+
+function callKey(tool: string, input: unknown): string {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+        return `${tool}\n${JSON.stringify(input)}`;
+    }
+    const keptFields: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(input)) {
+        if (!ignoredInputFields.includes(field)) {
+            keptFields[field] = value;
+        }
+    }
+    return `${tool}\n${JSON.stringify(keptFields)}`;
+}
+
 interface LastCall {
     key: string;
     count: number;
@@ -24,7 +41,7 @@ export default Plugin.define({
     id: "repeat-guard",
     async setup(ctx) {
         await ctx.tool.hook("execute.before", (event) => {
-            const key = `${event.tool}\n${JSON.stringify(event.input)}`;
+            const key = callKey(event.tool, event.input);
             const lastCall = lastCallBySession.get(event.sessionID);
 
             let count = 1;
