@@ -1300,6 +1300,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project, a check and a correct solution, and settings to compare |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
+| `bin/check.sh` | Run the checks of CI on your own computer, in Docker |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
@@ -1324,8 +1325,23 @@ Before each release, check for newer versions of OpenCode, nginx, the Alpine
 point release and the Node `-trixie-slim` image, and raise the constants in
 `cli/src/constants.ts`.
 
-CI also checks the workflows: actionlint for mistakes, zizmor for security
-problems, both without network. The job `workflows` in `.github/workflows/ci.yml`
-holds the `docker run` commands, which also work on your computer from the
-root of the repo. Dependabot does not update their images, nor the Ollama
-version of the end-to-end job: raise those by hand.
+CI also checks the shell scripts with shellcheck and the workflows: actionlint
+for mistakes, zizmor for security problems, both without network.
+
+`bin/check.sh` runs the checks of CI on your own computer, each in a Docker
+container, so it needs only Docker and git. It works on Linux, macOS and WSL:
+
+```sh
+bin/check.sh                    # typecheck, test, build, shellcheck, workflows
+bin/check.sh test shellcheck    # only these checks
+```
+
+It checks a copy of your files in `out/check/`, with the changes you have not
+committed, runs every check also after one fails, and ends with a list of what
+passed and failed. The tests run on Linux only; CI also runs them on macOS and
+Windows. The end-to-end job of CI is not in it, because that job starts the
+harness with its own config and would replace yours: `local-llm verify` checks
+your own setup. CI runs the shellcheck and workflows checks with this script
+too, so both use the same images. Dependabot does not update those images,
+nor the Ollama version of the end-to-end job: raise those by hand in
+`bin/check.sh` and `.github/workflows/ci.yml`.
