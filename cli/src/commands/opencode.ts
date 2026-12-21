@@ -36,6 +36,8 @@ export interface ContainerRunOptions {
     interactive: boolean;
     owner: ContainerOwner;
     readOnlyMounts: ReadOnlyMount[];
+    // Docker makes up a name when this is not set.
+    containerName?: string;
 }
 
 // Windows and its WSL distros share one Docker daemon and one host name, but not their
@@ -189,6 +191,9 @@ export function gitReadOnlyMounts(context: ComposeContext): ReadOnlyMount[] {
 
 export function containerRunArgs(options: ContainerRunOptions): string[] {
     const args = ["run", "--build", "--quiet-build", "--rm", "--no-deps"];
+    if (options.containerName !== undefined) {
+        args.push("--name", options.containerName);
+    }
     if (!options.interactive) {
         args.push("-T");
     }
@@ -220,6 +225,7 @@ export async function runInContainer<Result>(
     interactive: boolean,
     workdirOnHost: string | null,
     composeRunner: (context: ComposeContext, args: string[]) => Promise<Result>,
+    containerName?: string,
 ): Promise<Result> {
     const context = prepareRun(host, runCommand);
     const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
@@ -234,7 +240,7 @@ export async function runInContainer<Result>(
     const fileArgs = composeFileArgs(context, ["opencode"], sshConfigExists);
     const owner = currentContainerOwner(host);
     const readOnlyMounts = gitReadOnlyMounts(context);
-    const runArgs = containerRunArgs({ workdir, command, interactive, owner, readOnlyMounts });
+    const runArgs = containerRunArgs({ workdir, command, interactive, owner, readOnlyMounts, containerName });
     return composeRunner(context, [...fileArgs, ...runArgs]);
 }
 

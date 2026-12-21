@@ -58,6 +58,19 @@ test("a terminal run keeps its TTY", () => {
     ]);
 });
 
+// The MCP server removes the container of a question by its name when the client left.
+test("a run can name its container", () => {
+    const args = containerRunArgs({
+        workdir: "/projects",
+        command: ["opencode"],
+        interactive: false,
+        owner: testOwner,
+        readOnlyMounts: [],
+        containerName: "local-llm-question-1",
+    });
+    expect(args.slice(0, 8)).toEqual(["run", "--build", "--quiet-build", "--rm", "--no-deps", "--name", "local-llm-question-1", "-T"]);
+});
+
 // Windows and WSL share one Docker daemon and one host name, but each has its own process ids.
 test("the container owner names the OS and the WSL distro", () => {
     expect(containerOwner(windowsHost, "DESKTOP-1", 4242)).toEqual({ machine: "win32/DESKTOP-1/", pid: 4242 });

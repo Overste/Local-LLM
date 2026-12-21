@@ -249,8 +249,8 @@ export function runComposeInteractive(context: ComposeContext, args: string[]): 
 }
 
 // For the MCP server: it reads OpenCode's output instead of showing it.
-export function runComposeCaptured(context: ComposeContext, args: string[]): Promise<CommandResult> {
-    return runCaptured("docker", ["compose", ...args], mergedEnvironment(context));
+export function runComposeCaptured(context: ComposeContext, args: string[], signal: AbortSignal): Promise<CommandResult> {
+    return runCaptured("docker", ["compose", ...args], mergedEnvironment(context), signal);
 }
 
 // For ACP: the editor's stdin and stdout pass through the filter in acp-filter.ts.
