@@ -1,0 +1,30 @@
+#!/bin/sh
+# Checks the syntax of Ruby files without running them. The build agent may
+# call this without asking. "ruby -c" only parses the file, also a BEGIN block.
+# RUBYOPT could make ruby load a library first, so it and RUBYLIB are removed.
+# ruby is in the image only when "ruby" is among the languages in the config.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: rb-lint <file.rb> [<file.rb> ...]" >&2
+  exit 2
+fi
+
+if ! command -v ruby >/dev/null 2>&1; then
+  echo "Not checked: Ruby is not in the image; add \"ruby\" to languages in the config of local-llm"
+  exit 0
+fi
+
+status=0
+for file in "$@"; do
+  # A name that starts with "-" would be read as an option.
+  case "$file" in
+    -*) file="./$file" ;;
+  esac
+  if env -u RUBYOPT -u RUBYLIB ruby --disable-gems -c "$file" >/dev/null; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

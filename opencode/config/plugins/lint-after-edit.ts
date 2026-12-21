@@ -26,6 +26,9 @@ const lintCommandByExtension: Record<string, string> = {
     ".yml": "yaml-lint",
     ".sh": "sh-lint",
     ".bash": "sh-lint",
+    // These two say "Not checked" when the language is not in the image.
+    ".go": "go-lint",
+    ".rb": "rb-lint",
 };
 
 const toolsThatChangeFiles = ["edit", "write"];

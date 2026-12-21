@@ -112,7 +112,7 @@ function lintCommandsOfPlugin(pluginFile: string): string[] {
 
 test("each lint command of lint-after-edit is in the image and allowed for the build agent", () => {
     const commands = lintCommandsOfPlugin(embeddedFile("opencode/config/plugins/lint-after-edit.ts"));
-    expect(commands).toEqual(["json-lint", "php-lint", "py-lint", "sh-lint", "ts-lint", "yaml-lint"]);
+    expect(commands).toEqual(["go-lint", "json-lint", "php-lint", "py-lint", "rb-lint", "sh-lint", "ts-lint", "yaml-lint"]);
 
     const dockerfile = embeddedFile("opencode/Dockerfile");
     const buildAgent = embeddedFile("opencode/config/agents/build.md");

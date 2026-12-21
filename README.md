@@ -564,6 +564,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `timeZone` | The time zone of the container |
+| `languages` | Extra runtimes in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. Optional; empty by default |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
 the config for that run, such as `eval/qwen3.8.json`. A `model` in it changes
@@ -577,6 +578,24 @@ check is the file `last-update-check` in the data folder.
 
 After a change of the model, `contextTokens`, `ollamaBase` or `sampling`, run
 `up`.
+
+The container always holds Node, PHP and Python, for the agent's commands and
+the syntax checks. `languages` adds the runtime of another language, so the
+agent can also build, run and test that code:
+
+| Language | Debian packages | Syntax check after each edit |
+|---|---|---|
+| `go` | `golang-go` | `go-lint` (`gofmt -e`) |
+| `java` | `default-jdk-headless`, `maven` | none |
+| `ruby` | `ruby` | `rb-lint` (`ruby -c`) |
+| `rust` | `rustc`, `cargo` | none |
+
+The image is built anew with these packages at the next run, which takes a few
+minutes and a few hundred MB per language. The container still has no
+internet: a build that downloads dependencies, such as `go mod download`,
+`cargo fetch` or Maven, fails there. Fetch them on your computer first, into
+the project, such as with `go mod vendor` or `cargo vendor`. Without its
+language, `go-lint` and `rb-lint` say "Not checked".
 
 The sampling settings decide how the model picks each next word: the
 temperature how much chance plays a part, `top_p`, `top_k` and `min_p` how

@@ -257,6 +257,7 @@ async function askModel(
             tunnel: null,
             rulesFile: null,
             timeZone: "UTC",
+            languages: [],
         };
         if (!(await endpointAnswers(draftConfig))) {
             throw unreachableEndpointError(draftConfig, configPath);
@@ -328,7 +329,7 @@ async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): 
     if (base === null) {
         return { contextTokens: startTokens, partOnCpu: false };
     }
-    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC" });
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [] });
     const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
     if (fit.kind === "fits") {
         if (fit.contextTokens < startTokens) {
@@ -467,6 +468,15 @@ async function askRulesFile(host: HostInfo, projectsDir: string, options: SetupO
     );
 }
 
+// Setup asks nothing about languages, so a new config keeps the ones the old config named.
+function languagesOfExistingConfig(host: HostInfo): string[] {
+    try {
+        return loadConfig(host).languages;
+    } catch {
+        return [];
+    }
+}
+
 async function createConfig(host: HostInfo, options: SetupOptions): Promise<HarnessConfig> {
     const configPath = configFilePath(host);
     const detectedServer = await detectModelServer();
@@ -486,7 +496,9 @@ async function createConfig(host: HostInfo, options: SetupOptions): Promise<Harn
     const rulesFile = await askRulesFile(host, projectsDir, options);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone };
+    const languages = languagesOfExistingConfig(host);
+
+    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone, languages };
     const savedPath = saveConfig(host, config);
     info(`saved the settings in ${savedPath}`);
     return config;

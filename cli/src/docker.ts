@@ -9,6 +9,7 @@ import {
 } from "./constants.ts";
 import type { HarnessConfig } from "./config.ts";
 import { pathFor } from "./host.ts";
+import { extraPackages } from "./language-packs.ts";
 import type { HostInfo } from "./host.ts";
 import { HarnessError } from "./output.ts";
 import { runCaptured, runInteractive } from "./process-runner.ts";
@@ -162,6 +163,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         WINDOWS_PROJECTS_DIR: context.projectsDir,
         CONTAINER_USER: containerUser(runtime, host, context.userIds),
         TZ: config.timeZone,
+        EXTRA_PACKAGES: extraPackages(config.languages),
         RUN_DIR: context.runDir,
     };
 

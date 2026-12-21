@@ -43,6 +43,7 @@ function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
         tunnel: null,
         rulesFile: null,
         timeZone: "UTC",
+        languages: [],
     };
 }
 

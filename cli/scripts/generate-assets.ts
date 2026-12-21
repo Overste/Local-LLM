@@ -21,6 +21,8 @@ const listedFiles = [
     "opencode/json-lint",
     "opencode/yaml-lint",
     "opencode/sh-lint",
+    "opencode/go-lint",
+    "opencode/rb-lint",
     "opencode/require-harness",
     "opencode/acp-path-rewrite.ts",
     "opencode/acp-path-bridge.ts",
