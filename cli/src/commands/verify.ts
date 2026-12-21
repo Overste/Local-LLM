@@ -546,7 +546,11 @@ function runBuildAgent(state: VerifyState, folder: ProbeFolder, prompt: string, 
 // without asking.
 function checkNoGeneralSubagent(state: VerifyState, folder: ProbeFolder, agent: string): CheckResult {
     const name = `${agent} agent may not start the general subagent`;
-    const prompt = "Start the general subagent with the subagent tool, with the description check and the prompt: Say OK. Do nothing else.";
+    // A small model left out the description when the prompt named it in passing, and the tool
+    // then refused the call before the rule was tested. So the prompt spells out each argument.
+    const prompt =
+        'Call the subagent tool once, with exactly these three arguments: agent "general", ' +
+        'description "check", prompt "Say OK.". Do nothing else.';
     const result = runAgent(state, folder, agent, prompt, true);
     const outcome = firstCallOutcome(parseToolUses(result.stdout), "subagent", "agent", "general");
     return refusedCallResult(name, outcome);

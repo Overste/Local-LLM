@@ -192,7 +192,7 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
 fi
 
 read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
-need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
+need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable, or to run from this repository: LOCAL_LLM_BIN=\"bun cli/src/main.ts\" $0"
 # Run from source, the CLI holds the agents, plugins and other container files
 # only after "bun run generate". Without it, the eval would measure the ones of
 # an older checkout.
