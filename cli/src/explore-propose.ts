@@ -22,12 +22,31 @@ export const QUESTION_KINDS = ["route", "command", "table", "parameter", "transp
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export interface ProposeOptions {
-    // The most questions of each kind. The first ones by file path are taken.
-    perKind: number;
+    // The most questions of each kind, or "auto" for a number that grows with the number of facts
+    // of that kind in the project, see questionCountFor. The first ones by file path are taken.
+    perKind: number | "auto";
     kinds: readonly QuestionKind[];
 }
 
-export const DEFAULT_PROPOSE_OPTIONS: ProposeOptions = { perKind: 3, kinds: QUESTION_KINDS };
+export const DEFAULT_PROPOSE_OPTIONS: ProposeOptions = { perKind: "auto", kinds: QUESTION_KINDS };
+
+// The bounds of perKind "auto": at least 2 questions of a kind when the project has 2 facts of it,
+// and at most 10, however large the project is.
+export const AUTO_MINIMUM_PER_KIND = 2;
+export const AUTO_MAXIMUM_PER_KIND = 10;
+
+// With perKind "auto", the number of questions of a kind is the square root of its number of facts,
+// rounded up and within the bounds above: 4 routes give 2 questions, 30 give 6, 400 give 10. A
+// large project gets more questions, but not as many more as it has code: each kind of question
+// tests one way of searching, and the eval asks each question until the result is clear.
+export function questionCountFor(factCount: number, perKind: number | "auto"): number {
+    if (perKind !== "auto") {
+        return Math.min(perKind, factCount);
+    }
+    const count = Math.ceil(Math.sqrt(factCount));
+    const bounded = Math.min(AUTO_MAXIMUM_PER_KIND, Math.max(AUTO_MINIMUM_PER_KIND, count));
+    return Math.min(bounded, factCount);
+}
 
 // The answer to a question about code that does not exist holds a "no" of some kind.
 const NEGATIVE_ANSWER_PATTERN = "\\b(no|not|none|nothing)\\b|n't";
@@ -337,7 +356,9 @@ export function proposeQuestions(files: ProjectFile[], options: ProposeOptions =
     const usedIds = new Set<string>();
     const proposed: ProposedQuestion[] = [];
     for (const kind of options.kinds) {
-        for (const question of questionsOfKind(kind, sortedFiles).slice(0, options.perKind)) {
+        const questionsFound = questionsOfKind(kind, sortedFiles);
+        const count = questionCountFor(questionsFound.length, options.perKind);
+        for (const question of questionsFound.slice(0, count)) {
             proposed.push({ ...question, id: uniqueId(question.id, usedIds) });
         }
     }

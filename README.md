@@ -980,7 +980,18 @@ a change to it, such as a container that keeps running, shows in the same
 numbers. It needs the same tools as `bin/eval.sh` and `tar`, and runs
 `verify --no-agent` first.
 
+By default the eval decides itself how often it asks each question (`EVAL_REPEAT=auto`).
+It asks all questions once, a round, and after each round computes the 95%
+interval of the share of right answers so far, such as 59-84%. Once that
+interval is at most 20 points wide (`EVAL_TARGET_WIDTH`), after at least 2
+rounds, the result is clear and it stops; else it stops after 10 rounds
+(`EVAL_MAX_REPEAT`). A model that answers each question the same way each time
+needs fewer rounds than one that varies. With 15 questions that is about 6
+rounds, half an hour on an RTX 3050. A number in `EVAL_REPEAT` asks each
+question that many times, as before.
+
 ```sh
+bin/eval-explore.sh                     # all questions, round after round until the result is clear
 EVAL_REPEAT=3 bin/eval-explore.sh       # all questions, each three times
 bin/eval-explore.sh vat-germany refunds  # only these
 EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
@@ -1050,7 +1061,7 @@ adds the files to the copy, so the eval needs [Bun](https://bun.sh) for `m`
 and `l`. To measure all three sizes:
 
 ```sh
-for size in s m l; do EVAL_REPEAT=3 EVAL_SIZE=$size bin/eval-explore.sh; done
+for size in s m l; do EVAL_SIZE=$size bin/eval-explore.sh; done
 EVAL_REPORT=1 bin/eval-explore.sh
 ```
 
@@ -1069,7 +1080,7 @@ what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
 for a run with `EVAL_HINTS=1`), then `size` (`EVAL_SIZE`) and
 `project_files`, the number of files in the copy. The report has a column per
 model, context, KV cache, sampling, harness commit, hints and size, so a
-change to the server gets a column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
+change to the server gets a column of its own once it is committed. `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
 
 To ask questions about your own project, copy `eval/explore-template` out of
@@ -1086,8 +1097,8 @@ questions of your own. The template's README explains each field.
 |---|---|---|
 | `project` | `project` | The project the questions are about: an absolute path, or a path relative to the set folder. In WSL a Windows folder is under `/mnt/c/` |
 | `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them, such as `./vendor` |
-| `repeat` | 1 | How often each question is asked. `EVAL_REPEAT` wins over it |
-| `propose.perKind` | 3 | The most proposed questions of each kind |
+| `repeat` | `auto` | How often each question is asked: `auto`, until the result is clear, or a number. `EVAL_REPEAT` wins over it |
+| `propose.perKind` | `auto` | The most proposed questions of each kind. `auto` proposes more for a project with more facts of that kind: the square root of their number, from 2 to 10, so 4 routes give 2 questions and 400 give 10 |
 | `propose.kinds` | all | The kinds of questions to propose: `route`, `command`, `table`, `parameter`, `transport`, `subscriber`, `voter`, `missing` |
 
 ```sh

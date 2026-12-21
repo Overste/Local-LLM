@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { proposeQuestions } from "../src/explore-propose.ts";
+import { proposeQuestions, questionCountFor } from "../src/explore-propose.ts";
 import type { ProjectFile, ProposedQuestion } from "../src/explore-propose.ts";
 
 const controller: ProjectFile = {
@@ -134,4 +134,14 @@ test("two questions with the same id get a number", () => {
 
 test("a project without any of the facts gets no questions", () => {
     expect(proposeQuestions([{ path: "README.md", content: "hello" }])).toEqual([]);
+});
+
+test("questionCountFor gives more questions for more facts, from 2 to 10, with perKind auto", () => {
+    expect(questionCountFor(0, "auto")).toBe(0);
+    expect(questionCountFor(1, "auto")).toBe(1);
+    expect(questionCountFor(4, "auto")).toBe(2);
+    expect(questionCountFor(30, "auto")).toBe(6);
+    expect(questionCountFor(400, "auto")).toBe(10);
+    expect(questionCountFor(30, 3)).toBe(3);
+    expect(questionCountFor(2, 3)).toBe(2);
 });
