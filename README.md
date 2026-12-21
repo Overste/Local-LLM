@@ -367,7 +367,9 @@ question that asks several things can take longer than 4 minutes.
   [Measuring the MCP server](#measuring-the-mcp-server).
 
 Each answer carries how the question went in the result's `_meta`, under
-`local-llm/run`: the seconds in the container, the model's turns (`steps`),
+`local-llm/run`: the seconds in the container, the `attempts` (a model that
+stops without an answer and without searching is asked once more), the model's
+turns (`steps`),
 `toolCalls`, `failedToolCalls`, `outputTokens`, `peakPromptTokens` and
 `lastFinishReason` (why the last turn ended, such as `stop` or `length`). A client
 does not show `_meta` to the online LLM.
