@@ -66,6 +66,8 @@ shell_scripts=(
   opencode/json-lint
   opencode/yaml-lint
   opencode/sh-lint
+  opencode/go-lint
+  opencode/rb-lint
   opencode/require-harness
 )
 

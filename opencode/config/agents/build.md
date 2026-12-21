@@ -187,6 +187,8 @@ permissions:
   - { action: shell, resource: "json-lint *", effect: allow }
   - { action: shell, resource: "yaml-lint *", effect: allow }
   - { action: shell, resource: "sh-lint *", effect: allow }
+  - { action: shell, resource: "go-lint *", effect: allow }
+  - { action: shell, resource: "rb-lint *", effect: allow }
   # A redirect writes a file, whatever the command is. Keep this rule last:
   # the last matching rule wins.
   - { action: shell, resource: "*>*", effect: ask }

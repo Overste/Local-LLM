@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { CONFIG_OVERRIDE_VARIABLE, TOOL_NAME } from "./constants.ts";
 import { configDir, pathFor, type HostInfo } from "./host.ts";
+import { LANGUAGE_NAMES } from "./language-packs.ts";
 import { HarnessError } from "./output.ts";
 
 export type ModelServerKind = "ollama" | "openai-compatible";
@@ -37,6 +38,8 @@ export interface HarnessConfig {
     tunnel: TunnelSettings | null;
     rulesFile: string | null;
     timeZone: string;
+    // Runtimes the opencode image holds besides Node, PHP and Python: see language-packs.ts.
+    languages: string[];
 }
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
@@ -182,6 +185,27 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
     return { sshHost, sshKey, useAgent };
 }
 
+function parseLanguages(value: unknown, source: string): string[] {
+    // A config from before this field has none: the image holds Node, PHP and Python only.
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw configError(source, "languages", `must be a list such as ["go"], not ${describeValue(value)}`);
+    }
+
+    const languages: string[] = [];
+    for (const language of value as unknown[]) {
+        if (typeof language !== "string" || !LANGUAGE_NAMES.includes(language)) {
+            throw configError(source, "languages", `may hold only ${LANGUAGE_NAMES.join(", ")}, not ${describeValue(language)}`);
+        }
+        if (!languages.includes(language)) {
+            languages.push(language);
+        }
+    }
+    return languages;
+}
+
 export function parseConfig(value: unknown, source: string, host: HostInfo): HarnessConfig {
     const config = requireRecord(value, source, "config");
 
@@ -196,6 +220,7 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         tunnel: parseTunnel(config.tunnel, source, host),
         rulesFile: requireNullableNonEmptyString(config.rulesFile, source, "rulesFile"),
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
+        languages: parseLanguages(config.languages, source),
     };
 }
 
@@ -211,6 +236,9 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.timeZone !== undefined) {
         merged.timeZone = overrideFields.timeZone;
+    }
+    if (overrideFields.languages !== undefined) {
+        merged.languages = overrideFields.languages;
     }
     if (overrideFields.model !== undefined) {
         const modelOverride = requireRecord(overrideFields.model, source, "model");

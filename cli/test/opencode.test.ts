@@ -22,6 +22,7 @@ const windowsComposeContext: ComposeContext = {
             tunnel: null,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
+            languages: [],
         },
         "test config",
         windowsHost,

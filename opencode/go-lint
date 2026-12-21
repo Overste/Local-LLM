@@ -1,0 +1,30 @@
+#!/bin/sh
+# Checks the syntax of Go files without building them. The build agent may call
+# this without asking. gofmt only reads the file here: without -w it writes
+# nothing, and -e reports every error. gofmt is in the image only when "go" is
+# among the languages in the config.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: go-lint <file.go> [<file.go> ...]" >&2
+  exit 2
+fi
+
+if ! command -v gofmt >/dev/null 2>&1; then
+  echo "Not checked: Go is not in the image; add \"go\" to languages in the config of local-llm"
+  exit 0
+fi
+
+status=0
+for file in "$@"; do
+  # A name that starts with "-" would be read as an option.
+  case "$file" in
+    -*) file="./$file" ;;
+  esac
+  if gofmt -e "$file" >/dev/null; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

@@ -86,6 +86,9 @@ services:
       args:
         OPENCODE_VERSION: ${OPENCODE_VERSION}
         NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
+        # The Debian packages of the languages in the config, such as golang-go: see
+        # cli/src/language-packs.ts. Empty by default.
+        EXTRA_PACKAGES: ${EXTRA_PACKAGES}
     user: ${CONTAINER_USER}
     # The agent runs its commands in this container. None of them needs a capability, a setuid
     # program or a write outside the mounts and the folders below, so the container gets none of
@@ -144,6 +147,9 @@ services:
       # could otherwise replace build with an agent that runs every command without asking, and
       # turn off the plugins with a plugin.use policy. Only the files mounted below count.
       OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+      # Go uses the version in the image, and does not try to download the one a go.mod names:
+      # the container has no internet, and a download would fail with a less clear error.
+      GOTOOLCHAIN: local
     volumes:
       - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}" }
       - { type: bind, source: "${RUN_DIR}/opencode.json", target: /home/opencode/.config/opencode/opencode.json, read_only: true }

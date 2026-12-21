@@ -12,6 +12,7 @@ function configWithName(name: string): HarnessConfig {
             tunnel: null,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
+            languages: [],
         },
         "test",
         linuxHost,

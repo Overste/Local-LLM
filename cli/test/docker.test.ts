@@ -27,6 +27,7 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             tunnel,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
+            languages: [],
         },
         "test config",
         host,
@@ -115,6 +116,12 @@ test("the image versions come from the constants", () => {
     expect(environment.NODE_IMAGE_TAG).toBe("22-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1");
     expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5");
     expect(environment.OPENCODE_VERSION).toBe("2.3.0");
+});
+test("EXTRA_PACKAGES holds the Debian packages of the languages in the config", () => {
+    const context = linuxContext("/home/ann/Projects");
+    expect(composeEnvironment(context).EXTRA_PACKAGES).toBe("");
+    const withGo = { ...context, config: { ...context.config, languages: ["go"] } };
+    expect(composeEnvironment(withGo).EXTRA_PACKAGES).toBe("golang-go");
 });
 test("without a tunnel the key paths point at a file that does not exist", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));

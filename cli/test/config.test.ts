@@ -18,6 +18,7 @@ const validConfig = {
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
+    languages: [],
 };
 
 let emptyTempDir = "";
@@ -116,4 +117,26 @@ test("invalid JSON names the file", () => {
     const filePath = saveConfig(host, parseConfig(validConfig, "config.json", linuxHost));
     fs.writeFileSync(filePath, "{ not json");
     expect(() => loadConfig(host)).toThrow(/config\.json is not valid JSON/);
+});
+
+test("a config without languages gets an empty list", () => {
+    const { languages: _languages, ...withoutLanguages } = validConfig;
+    expect(parseConfig(withoutLanguages, "config.json", linuxHost).languages).toEqual([]);
+});
+
+test("languages keeps each known language once", () => {
+    const config = { ...validConfig, languages: ["go", "rust", "go"] };
+    expect(parseConfig(config, "config.json", linuxHost).languages).toEqual(["go", "rust"]);
+});
+
+test("languages refuses an unknown language and a value that is not a list", () => {
+    expect(() => parseConfig({ ...validConfig, languages: ["cobol"] }, "/x/config.json", linuxHost)).toThrow(
+        /languages may hold only go, java, ruby, rust, not "cobol"/,
+    );
+    expect(() => parseConfig({ ...validConfig, languages: "go" }, "/x/config.json", linuxHost)).toThrow(/languages must be a list/);
+});
+
+test("an override can set the languages", () => {
+    const config = parseConfig(validConfig, "config.json", linuxHost);
+    expect(applyOverride(config, { languages: ["ruby"] }, "override.json", linuxHost).languages).toEqual(["ruby"]);
 });

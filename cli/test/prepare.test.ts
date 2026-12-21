@@ -15,6 +15,7 @@ const config: HarnessConfig = {
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
+    languages: [],
 };
 
 const dockerInfoJson = JSON.stringify({ OperatingSystem: "Docker Desktop", SecurityOptions: ["name=seccomp"] });

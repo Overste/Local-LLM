@@ -21,6 +21,17 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# The runtimes of the languages in the config, such as golang-go for Go, so the
+# agent can run and test that code. The CLI passes only package names from its
+# own list (cli/src/language-packs.ts). A separate layer: the one above stays
+# cached when the languages change.
+ARG EXTRA_PACKAGES=""
+RUN if [ -n "$EXTRA_PACKAGES" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends $EXTRA_PACKAGES \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # Docker Desktop on Windows shows each file of the projects folder as owned by root, while the
 # container runs as another user (see containerUser in cli/src/docker.ts). git refuses such a
 # repository for its "dubious ownership", so the agents could not run git status or git diff.
@@ -52,6 +63,11 @@ RUN chmod 755 /usr/local/bin/ts-lint
 # the python3 and python3-yaml packages installed above.
 COPY py-lint json-lint yaml-lint sh-lint /usr/local/bin/
 RUN chmod 755 /usr/local/bin/py-lint /usr/local/bin/json-lint /usr/local/bin/yaml-lint /usr/local/bin/sh-lint
+
+# Syntax checks for Go and Ruby. Each says "Not checked" when its language is
+# not among the languages in the config.
+COPY go-lint rb-lint /usr/local/bin/
+RUN chmod 755 /usr/local/bin/go-lint /usr/local/bin/rb-lint
 
 # Starts OpenCode only when its config, rules, agents and plugins are mounted.
 COPY require-harness /usr/local/bin/require-harness

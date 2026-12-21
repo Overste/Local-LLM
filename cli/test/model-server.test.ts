@@ -8,6 +8,7 @@ const localOllamaConfig: HarnessConfig = {
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
+    languages: [],
 };
 
 const tunnelConfig: HarnessConfig = {
