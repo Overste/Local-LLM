@@ -1,0 +1,38 @@
+#!/bin/sh
+# Checks the syntax of YAML files. The build agent may call this without
+# asking. It only parses the file into nodes and builds no values, so a tag
+# such as !tagged_iterator in a Symfony config or !Ref in CloudFormation is
+# fine, and no tag can create a Python object. A file with "{{", such as a
+# Helm template, is YAML only after its template runs, so it is not checked.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: yaml-lint <file.yaml> [<file.yaml> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  if grep -q -F -e '{{' -- "$file" 2>/dev/null; then
+    echo "Not checked: $file holds template tags"
+    continue
+  fi
+  if python3 -I -c '
+import sys
+import yaml
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as source:
+    try:
+        for _document in yaml.compose_all(source, Loader=yaml.SafeLoader):
+            pass
+    except yaml.YAMLError as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        sys.exit(1)
+' "$file"; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

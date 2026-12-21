@@ -1,0 +1,36 @@
+#!/bin/sh
+# Checks the syntax of Python files without running them. The build agent may
+# call this without asking. "python -m py_compile" would also write a .pyc file
+# next to the source, so this only parses the file. -I keeps the current folder
+# and the PYTHON* variables out of it: a project's own ast.py could otherwise
+# be imported in place of the standard one.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: py-lint <file.py> [<file.py> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  if python3 -I -c '
+import ast
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as source:
+    code = source.read()
+try:
+    ast.parse(code, filename=path)
+except SyntaxError as error:
+    print(f"{path}:{error.lineno}:{error.offset}: {error.msg}", file=sys.stderr)
+    if error.text:
+        print(f"    {error.text.rstrip()}", file=sys.stderr)
+    sys.exit(1)
+' "$file"; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

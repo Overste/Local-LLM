@@ -62,6 +62,10 @@ shell_scripts=(
   relay/entrypoint.sh
   opencode/php-lint
   opencode/ts-lint
+  opencode/py-lint
+  opencode/json-lint
+  opencode/yaml-lint
+  opencode/sh-lint
   opencode/require-harness
 )
 

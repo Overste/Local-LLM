@@ -142,6 +142,10 @@ permissions:
   - { action: shell, resource: "grep *", effect: allow }
   - { action: shell, resource: "php-lint *", effect: allow }
   - { action: shell, resource: "ts-lint *", effect: allow }
+  - { action: shell, resource: "py-lint *", effect: allow }
+  - { action: shell, resource: "json-lint *", effect: allow }
+  - { action: shell, resource: "yaml-lint *", effect: allow }
+  - { action: shell, resource: "sh-lint *", effect: allow }
   # A redirect writes a file, whatever the command is. Keep this rule last:
   # the last matching rule wins.
   - { action: shell, resource: "*>*", effect: ask }

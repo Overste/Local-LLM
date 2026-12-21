@@ -100,3 +100,26 @@ test("writeEmbeddedFiles overwrites an existing file", () => {
 test("filesDir sits in the data folder under the tool version", () => {
     expect(filesDir(linuxHost)).toBe(`/home/ann/.local/share/local-llm/files/${TOOL_VERSION}`);
 });
+
+// The lint commands that lint-after-edit.ts runs, such as "php-lint" from ".php": "php-lint".
+function lintCommandsOfPlugin(pluginFile: string): string[] {
+    const commands = new Set<string>();
+    for (const match of pluginFile.matchAll(/^\s+"\.[a-z]+": "([a-z]+-lint)",$/gm)) {
+        commands.add(match[1] ?? "");
+    }
+    return [...commands].sort();
+}
+
+test("each lint command of lint-after-edit is in the image and allowed for the build agent", () => {
+    const commands = lintCommandsOfPlugin(embeddedFile("opencode/config/plugins/lint-after-edit.ts"));
+    expect(commands).toEqual(["json-lint", "php-lint", "py-lint", "sh-lint", "ts-lint", "yaml-lint"]);
+
+    const dockerfile = embeddedFile("opencode/Dockerfile");
+    const buildAgent = embeddedFile("opencode/config/agents/build.md");
+    for (const command of commands) {
+        // Embedded, so the executable can build the image with it.
+        expect(embeddedFile(`opencode/${command}`)).toContain("#!/bin/sh");
+        expect(dockerfile).toContain(`/usr/local/bin/${command}`);
+        expect(buildAgent).toContain(`  - { action: shell, resource: "${command} *", effect: allow }`);
+    }
+});
