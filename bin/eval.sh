@@ -193,6 +193,14 @@ fi
 
 read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
 need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable"
+# Run from source, the CLI holds the agents, plugins and other container files
+# only after "bun run generate". Without it, the eval would measure the ones of
+# an older checkout.
+if [ "${local_llm[0]}" = bun ] && [[ "${local_llm[1]:-}" == *cli/src/main.ts ]]; then
+  info "Building the container files into the CLI: bun run generate"
+  (cd "$repo_root/cli" && bun run --silent generate >/dev/null) ||
+    die "bun run generate failed" "cd cli && bun install && bun run generate"
+fi
 
 tasks_dir="$repo_root/eval/tasks"
 task_timeout="${EVAL_TIMEOUT:-900}"

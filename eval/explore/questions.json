@@ -2,6 +2,7 @@
     {
         "id": "invoice-pdf-route",
         "question": "Which controller method serves the PDF of an invoice, and at which URL path?",
+        "hints": "Symfony app with attribute routes. A Messenger handler makes the invoice PDF.",
         "expect": ["InvoiceController", "download", "/invoices/\\{id\\}/pdf"],
         "reject": [],
         "source": "src/Controller/InvoiceController.php",
@@ -10,6 +11,7 @@
     {
         "id": "invoice-number-format",
         "question": "How is the number of a new invoice made? Give its format.",
+        "hints": "Invoice entity, InvoiceCreator service.",
         "expect": ["InvoiceNumberGenerator", "INV-", "%05d|5 digits|five digits|5-digit|five-digit|00001"],
         "reject": [],
         "source": "src/Service/InvoiceNumberGenerator.php",
@@ -18,6 +20,7 @@
     {
         "id": "order-paid-effects",
         "question": "What happens in the code after an order is paid?",
+        "hints": "There is an OrderPaidEvent class.",
         "expect": ["OrderPaidSubscriber", "GenerateInvoicePdf", "SendOrderConfirmation"],
         "reject": [],
         "source": "src/EventSubscriber/OrderPaidSubscriber.php",
@@ -26,6 +29,7 @@
     {
         "id": "avatar-max-size",
         "question": "What is the largest avatar file a customer can upload, and where is that limit set?",
+        "hints": "AvatarUploader service.",
         "expect": ["2097152|2 ?MB|2 ?MiB", "services\\.yaml", "avatar_max_bytes|avatarMaxBytes"],
         "reject": [],
         "source": "config/services.yaml",
@@ -34,6 +38,7 @@
     {
         "id": "avatar-folder",
         "question": "In which folder are uploaded avatars stored?",
+        "hints": "AvatarUploader service.",
         "expect": ["var/uploads/avatars"],
         "reject": [],
         "source": "config/services.yaml",
@@ -42,6 +47,7 @@
     {
         "id": "project-edit-access",
         "question": "Who is allowed to edit a project?",
+        "hints": "Project entity, Symfony security.",
         "expect": ["ProjectVoter", "owner", "ROLE_ADMIN"],
         "reject": [],
         "source": "src/Security/ProjectVoter.php",
@@ -50,6 +56,7 @@
     {
         "id": "order-cancel-stock",
         "question": "What happens to the stock when an order is cancelled, and which orders cannot be cancelled?",
+        "hints": "StockManager service.",
         "expect": ["OrderCanceller", "release", "shipped"],
         "reject": [],
         "source": "src/Service/OrderCanceller.php",
@@ -58,6 +65,7 @@
     {
         "id": "token-purge",
         "question": "Which console command removes old API tokens, and how old must a token be before it is removed?",
+        "hints": "ApiToken entity, ApiTokenRepository.",
         "expect": ["app:tokens:purge", "\\b30\\b"],
         "reject": [],
         "source": "src/Command/PurgeApiTokensCommand.php",
@@ -66,6 +74,7 @@
     {
         "id": "customer-table",
         "question": "Which database table holds the customers, and which of its columns must be unique?",
+        "hints": "Customer entity with Doctrine attributes.",
         "expect": ["shop_customer", "email"],
         "reject": [],
         "source": "src/Entity/Customer.php",
@@ -74,6 +83,7 @@
     {
         "id": "confirmation-template",
         "question": "Which Twig template renders the order confirmation email?",
+        "hints": "SendOrderConfirmationHandler sends the email.",
         "expect": ["emails/order_confirmation\\.html\\.twig"],
         "reject": [],
         "source": "src/MessageHandler/SendOrderConfirmationHandler.php",
@@ -82,6 +92,7 @@
     {
         "id": "invoice-pdf-transport",
         "question": "On which Messenger transport is the GenerateInvoicePdf message handled?",
+        "hints": "GenerateInvoicePdfHandler.",
         "expect": ["async", "messenger\\.yaml"],
         "reject": [],
         "source": "config/packages/messenger.yaml",
@@ -90,6 +101,7 @@
     {
         "id": "vat-germany",
         "question": "Which VAT rate is charged to a customer in Germany?",
+        "hints": "A customer has a country code.",
         "expect": ["\\b19\\b", "VatCalculator"],
         "reject": [],
         "source": "src/Service/VatCalculator.php",
@@ -98,6 +110,7 @@
     {
         "id": "overdue-invoices",
         "question": "How does the code decide that an invoice is overdue?",
+        "hints": "Invoice entity, InvoiceRepository.",
         "expect": ["findOverdue", "due", "paid"],
         "reject": [],
         "source": "src/Repository/InvoiceRepository.php",
@@ -106,6 +119,7 @@
     {
         "id": "request-id-header",
         "question": "Which class adds the X-Request-Id header to responses?",
+        "hints": "An event subscriber on kernel.response.",
         "expect": ["RequestIdSubscriber"],
         "reject": [],
         "source": "src/EventSubscriber/RequestIdSubscriber.php",
@@ -114,6 +128,7 @@
     {
         "id": "refunds",
         "question": "Which class handles refunds of paid orders?",
+        "hints": "Order entity, OrderCanceller service.",
         "expect": ["\\b(no|not|none|nothing)\\b|n't"],
         "reject": ["src/\\S*Refund\\S*\\.php"],
         "source": "",
