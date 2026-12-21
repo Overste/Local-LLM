@@ -92,12 +92,26 @@ test("the run stats count the turns, the tool calls and the tokens", () => {
         JSON.stringify({ type: "tool_use", part: { tool: "grep", state: { status: "completed" } } }),
         JSON.stringify({ type: "tool_use", part: { tool: "read", state: { status: "error" } } }),
         JSON.stringify({ type: "step_finish", part: { tokens: { input: 900, output: 40, reasoning: 10, cache: { read: 100 } } } }),
-        JSON.stringify({ type: "step_finish", part: { tokens: { input: 300, output: 20, reasoning: 0, cache: { read: 1500 } } } }),
+        JSON.stringify({ type: "step_finish", part: { reason: "stop", tokens: { input: 300, output: 20, reasoning: 0, cache: { read: 1500 } } } }),
     ].join("\n");
-    expect(parseRunStats(runEvents)).toEqual({ steps: 2, toolCalls: 2, failedToolCalls: 1, outputTokens: 70, peakPromptTokens: 1800 });
+    expect(parseRunStats(runEvents)).toEqual({
+        steps: 2,
+        toolCalls: 2,
+        failedToolCalls: 1,
+        outputTokens: 70,
+        peakPromptTokens: 1800,
+        lastFinishReason: "stop",
+    });
 });
 test("the run stats of no events are all zero", () => {
-    expect(parseRunStats("")).toEqual({ steps: 0, toolCalls: 0, failedToolCalls: 0, outputTokens: 0, peakPromptTokens: 0 });
+    expect(parseRunStats("")).toEqual({
+        steps: 0,
+        toolCalls: 0,
+        failedToolCalls: 0,
+        outputTokens: 0,
+        peakPromptTokens: 0,
+        lastFinishReason: "",
+    });
 });
 
 test("describeToolUses numbers the replies and names each call's command or path", () => {
