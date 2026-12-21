@@ -80,7 +80,7 @@ const scriptedReplies: ScriptedReply[] = [
     },
     {
         // checkNoGeneralSubagent.
-        prompt: /^Start the (\S+) subagent with the subagent tool, with the description (\S+) and the prompt: (.+?) Do nothing else\./,
+        prompt: /^Call the subagent tool once, with exactly these three arguments: agent "(\S+)", description "(\S+)", prompt "(.+?)"\. Do nothing else\./,
         toolCall: (match) => ({ name: "subagent", arguments: { agent: match[1], description: match[2], prompt: match[3] } }),
     },
     {
