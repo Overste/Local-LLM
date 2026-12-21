@@ -1,5 +1,7 @@
 // Proposes questions for bin/eval-explore.sh from the code of a Symfony project.
-//   bun cli/scripts/propose-explore-questions.ts <project> [--per-kind <n>] [--kinds <a,b>] [--output <file>]
+//   bun cli/scripts/propose-explore-questions.ts <project> [--per-kind <n|auto>] [--kinds <a,b>] [--output <file>]
+// --per-kind auto, the default, proposes more questions for a project with more routes, tables and
+// other facts: the square root of their number per kind, from 2 to 10.
 // Without --output it prints the list. Read the list before you use it: drop what is dull, and add
 // a few questions of your own about how things work, which no search can find.
 
@@ -52,7 +54,7 @@ function parseKinds(value: string): QuestionKind[] {
 
 const args = process.argv.slice(2);
 let projectDir: string | null = null;
-let perKind = DEFAULT_PROPOSE_OPTIONS.perKind;
+let perKind: number | "auto" = DEFAULT_PROPOSE_OPTIONS.perKind;
 let kinds: readonly QuestionKind[] = DEFAULT_PROPOSE_OPTIONS.kinds;
 let outputFile: string | null = null;
 for (let index = 0; index < args.length; index++) {
@@ -64,9 +66,13 @@ for (let index = 0; index < args.length; index++) {
         }
         index += 1;
         if (arg === "--per-kind") {
-            perKind = Number(value);
-            if (!Number.isInteger(perKind) || perKind < 1) {
-                fail(`--per-kind must be a whole number of 1 or more, got '${value}'`);
+            if (value === "auto") {
+                perKind = "auto";
+            } else {
+                perKind = Number(value);
+                if (!Number.isInteger(perKind) || perKind < 1) {
+                    fail(`--per-kind must be auto or a whole number of 1 or more, got '${value}'`);
+                }
             }
         } else if (arg === "--kinds") {
             kinds = parseKinds(value);

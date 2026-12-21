@@ -7,6 +7,7 @@
 #   bin/eval-explore.sh                          all questions in eval/explore
 #   bin/eval-explore.sh vat-germany refunds      only these questions
 #   EVAL_REPEAT=3 bin/eval-explore.sh            each question three times
+#                                                (default: until the result is clear)
 #   EVAL_HINTS=1 bin/eval-explore.sh             pass each question's hints
 #   EVAL_SIZE=l bin/eval-explore.sh              the project made about 100 times larger
 #   EVAL_ORACLE=1 bin/eval-explore.sh            test the checks, without a model
@@ -15,8 +16,16 @@
 #   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
 #                      arguments, for example "bun cli/src/main.ts". It is split
 #                      on spaces, so a path with spaces is not supported.
-#   EVAL_REPEAT        how often each question is asked, default the repeat of
-#                      the set's set.json, or else 1
+#   EVAL_REPEAT        how often each question is asked: a number, or auto to
+#                      ask all questions round after round until the result is
+#                      clear. Default the repeat of the set's set.json, or else
+#                      auto. auto asks at least 2 rounds and stops when the 95%
+#                      interval of the share of right answers is at most
+#                      EVAL_TARGET_WIDTH points wide, or after EVAL_MAX_REPEAT
+#                      rounds
+#   EVAL_TARGET_WIDTH  with auto: the widest interval that counts as clear, in
+#                      percentage points, default 20, such as 60-80%
+#   EVAL_MAX_REPEAT    with auto: the most rounds, default 10
 #   EVAL_HINTS         1 passes the hints of each question that has them to
 #                      explore_code, as an online LLM can; default 0, none
 #   EVAL_SIZE          the size of the project: s as it is (default), m with
@@ -40,9 +49,12 @@
 #                      relative to the set folder, default project
 #   exclude            folders and files to leave out of the copy of the
 #                      project, as tar --exclude matches them, default none
-#   repeat             how often each question is asked, default 1
+#   repeat             how often each question is asked, a number or auto,
+#                      default auto, see EVAL_REPEAT
 #   propose.perKind    without questions.json: the most proposed questions of
-#                      each kind, default 3
+#                      each kind, or auto for more in a project with more
+#                      routes, tables and other facts, from 2 to 10 per kind;
+#                      default auto
 #   propose.kinds      without questions.json: the kinds to propose, default
 #                      all, see cli/src/explore-propose.ts
 # The eval starts its own `local-llm mcp`, so the results name the commit of
@@ -95,6 +107,20 @@ function wilson(passed, total,    z, rate, denominator, center, margin) {
   center = (rate + z * z / (2 * total)) / denominator
   margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
   return sprintf("%.0f-%.0f%%", 100 * (center - margin), 100 * (center + margin))
+}
+
+# The width of that interval in percentage points, rounded up, such as 36 for
+# 50-86%.
+function wilson_width(passed, total,    z, rate, denominator, margin, width) {
+  z = 1.96
+  rate = passed / total
+  denominator = 1 + z * z / total
+  margin = z * sqrt(rate * (1 - rate) / total + z * z / (4 * total * total)) / denominator
+  width = 200 * margin
+  if (width > int(width)) {
+    width = int(width) + 1
+  }
+  return width
 }'
 
 # The report needs no model and no local-llm, only the results file. A column
@@ -289,10 +315,10 @@ jq -e '
   type == "object"
   and ((.project // "project") | type == "string" and length > 0)
   and ((.exclude // []) | type == "array" and all(.[]; type == "string" and length > 0))
-  and ((.repeat // 1) | type == "number" and . >= 1 and . == floor)
-  and ((.propose.perKind // 3) | type == "number" and . >= 1 and . == floor)
+  and ((.repeat // "auto") | . == "auto" or (type == "number" and . >= 1 and . == floor))
+  and ((.propose.perKind // "auto") | . == "auto" or (type == "number" and . >= 1 and . == floor))
   and ((.propose.kinds // []) | type == "array" and all(.[]; type == "string"))' <<<"$settings_json" >/dev/null 2>&1 ||
-  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat and propose.perKind whole numbers of 1 or more, propose.kinds a list of names; see eval/explore-template/README.md"
+  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat and propose.perKind auto or whole numbers of 1 or more, propose.kinds a list of names; see eval/explore-template/README.md"
 project_setting="$(jq -r '.project // "project"' <<<"$settings_json")"
 if [[ "$project_setting" = /* ]]; then
   source_project_dir="$project_setting"
@@ -300,8 +326,8 @@ else
   source_project_dir="$set_dir/$project_setting"
 fi
 mapfile -t exclude_patterns < <(jq -r '(.exclude // [])[]' <<<"$settings_json")
-set_repeat="$(jq -r '.repeat // 1' <<<"$settings_json")"
-propose_per_kind="$(jq -r '.propose.perKind // 3' <<<"$settings_json")"
+set_repeat="$(jq -r '.repeat // "auto"' <<<"$settings_json")"
+propose_per_kind="$(jq -r '.propose.perKind // "auto"' <<<"$settings_json")"
 propose_kinds="$(jq -r '(.propose.kinds // []) | join(",")' <<<"$settings_json")"
 
 # Without questions.json, the set gets questions proposed from its project's
@@ -445,9 +471,26 @@ if [ "${local_llm[0]}" = bun ] && [[ "${local_llm[1]:-}" == *cli/src/main.ts ]];
     die "bun run generate failed" "cd cli && bun install && bun run generate"
 fi
 
-repeat_count="${EVAL_REPEAT:-$set_repeat}"
-[[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
-  die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval-explore.sh"
+repeat_setting="${EVAL_REPEAT:-$set_repeat}"
+[[ "$repeat_setting" =~ ^([1-9][0-9]*|auto)$ ]] ||
+  die "EVAL_REPEAT must be auto or a whole number of 1 or more, got '$repeat_setting'" "for example: EVAL_REPEAT=3 bin/eval-explore.sh"
+target_width="${EVAL_TARGET_WIDTH:-20}"
+[[ "$target_width" =~ ^[1-9][0-9]*$ ]] ||
+  die "EVAL_TARGET_WIDTH must be a whole number of percentage points, got '$target_width'" "for example: EVAL_TARGET_WIDTH=20 bin/eval-explore.sh"
+maximum_rounds="${EVAL_MAX_REPEAT:-10}"
+[[ "$maximum_rounds" =~ ^[1-9][0-9]*$ ]] ||
+  die "EVAL_MAX_REPEAT must be a whole number of 1 or more, got '$maximum_rounds'" "for example: EVAL_MAX_REPEAT=10 bin/eval-explore.sh"
+# With auto, the eval asks at least this many rounds: one round says little
+# about a model whose answers differ from try to try.
+minimum_rounds=2
+if [ "$repeat_setting" = auto ]; then
+  if [ "$maximum_rounds" -lt "$minimum_rounds" ]; then
+    minimum_rounds="$maximum_rounds"
+  fi
+else
+  minimum_rounds="$repeat_setting"
+  maximum_rounds="$repeat_setting"
+fi
 kv_cache="${EVAL_KV_CACHE:-n/a}"
 use_hints="${EVAL_HINTS:-0}"
 [[ "$use_hints" =~ ^[01]$ ]] ||
@@ -645,16 +688,25 @@ if [ "$use_hints" = 1 ]; then
   hints_column=yes
   hints_note="with the hints of each question that has them"
 fi
-info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note, project size $project_size ($project_files files)"
+repeat_note="$repeat_setting time(s) each"
+if [ "$repeat_setting" = auto ]; then
+  repeat_note="round after round until the 95% interval is at most $target_width points wide ($minimum_rounds to $maximum_rounds rounds)"
+fi
+info "Asking ${#question_ids[@]} question(s) $repeat_note of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note, project size $project_size ($project_files files)"
 printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
 
-for question_id in "${question_ids[@]}"; do
-  question="$(question_field "$question_id" question | jq -r '.')"
-  hints=""
-  if [ "$use_hints" = 1 ]; then
-    hints="$(question_field "$question_id" hints | jq -r '. // ""')"
-  fi
-  for attempt in $(seq 1 "$repeat_count"); do
+# Each round asks every question once, so each question counts as often as the
+# others, also when auto stops early.
+answer_count=0
+rounds_asked=0
+for attempt in $(seq 1 "$maximum_rounds"); do
+  for question_id in "${question_ids[@]}"; do
+    question="$(question_field "$question_id" question | jq -r '.')"
+    hints=""
+    if [ "$use_hints" = 1 ]; then
+      hints="$(question_field "$question_id" hints | jq -r '. // ""')"
+    fi
+    answer_count=$((answer_count + 1))
     attempt_dir="$runs_dir/$question_id.$attempt"
     mkdir -p "$attempt_dir"
     request_id=$((request_id + 1))
@@ -710,12 +762,26 @@ for question_id in "${question_ids[@]}"; do
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
       "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" >>"$results_file"
   done
+  rounds_asked="$attempt"
+
+  # After each round: is the result clear enough to stop?
+  width="$(awk -v passed="$correct" -v total="$answer_count" "$wilson_awk"' BEGIN { print wilson_width(passed, total) }')"
+  round_interval="$(awk -v passed="$correct" -v total="$answer_count" "$wilson_awk"' BEGIN { print wilson(passed, total) }')"
+  if [ "$repeat_setting" = auto ]; then
+    info "Round $attempt: $correct of $answer_count right, 95% interval $round_interval, $width points wide (goal: at most $target_width)"
+    if [ "$attempt" -ge "$minimum_rounds" ] && [ "$width" -le "$target_width" ]; then
+      info "The result is clear after $attempt rounds"
+      break
+    fi
+    if [ "$attempt" -eq "$maximum_rounds" ]; then
+      info "Stopped after the most rounds, $maximum_rounds: the interval is still $width points wide. Raise EVAL_MAX_REPEAT or add questions for a narrower one"
+    fi
+  fi
 done
 
 echo
-answer_count=$((${#question_ids[@]} * repeat_count))
 interval="$(awk -v passed="$correct" -v total="$answer_count" "$wilson_awk"' BEGIN { print wilson(passed, total) }')"
-info "$correct of $answer_count answer(s) right from $model_label, 95% interval $interval"
+info "$correct of $answer_count answer(s) right from $model_label in $rounds_asked round(s), 95% interval $interval"
 info "Fixed cost of each question: $overhead_seconds seconds"
 info "Results added to $results_file"
 info "Responses and answers of each attempt in $runs_dir"

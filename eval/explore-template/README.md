@@ -27,8 +27,8 @@ Each field is optional.
 |---|---|---|
 | `project` | `project` | The project the questions are about: an absolute path, or a path relative to this folder |
 | `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them. `./vendor` leaves out only the top `vendor` folder, `vendor` each folder of that name |
-| `repeat` | 1 | How often each question is asked. `EVAL_REPEAT` wins over it |
-| `propose.perKind` | 3 | The most proposed questions of each kind |
+| `repeat` | `auto` | How often each question is asked: `auto` asks round after round until the 95% interval of the right answers is at most 20 points wide, or a number. `EVAL_REPEAT` wins over it |
+| `propose.perKind` | `auto` | The most proposed questions of each kind. `auto` grows with the project: the square root of the number of routes, tables or other facts of that kind, from 2 to 10 |
 | `propose.kinds` | all | The kinds of questions to propose, see below |
 
 Leave out what the questions are not about, such as `vendor`: the copy then
