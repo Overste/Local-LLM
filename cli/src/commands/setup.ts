@@ -2,11 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import {
     configFilePath,
+    DEFAULT_HARNESS_SETTINGS,
     MINIMUM_CONTEXT_TOKENS,
     SSH_HOST_PATTERN,
     loadConfig,
     saveConfig,
     type HarnessConfig,
+    type HarnessSettings,
     type ModelServerKind,
     type ModelSettings,
     type SamplingSettings,
@@ -258,6 +260,7 @@ async function askModel(
             rulesFile: null,
             timeZone: "UTC",
             languages: [],
+            harness: DEFAULT_HARNESS_SETTINGS,
         };
         if (!(await endpointAnswers(draftConfig))) {
             throw unreachableEndpointError(draftConfig, configPath);
@@ -329,7 +332,7 @@ async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): 
     if (base === null) {
         return { contextTokens: startTokens, partOnCpu: false };
     }
-    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [] });
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [], harness: DEFAULT_HARNESS_SETTINGS });
     const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
     if (fit.kind === "fits") {
         if (fit.contextTokens < startTokens) {
@@ -468,12 +471,14 @@ async function askRulesFile(host: HostInfo, projectsDir: string, options: SetupO
     );
 }
 
-// Setup asks nothing about languages, so a new config keeps the ones the old config named.
-function languagesOfExistingConfig(host: HostInfo): string[] {
+// Setup asks nothing about languages and harness limits, so a new config keeps the ones the old
+// config named.
+function settingsOfExistingConfig(host: HostInfo): { languages: string[]; harness: HarnessSettings } {
     try {
-        return loadConfig(host).languages;
+        const existing = loadConfig(host);
+        return { languages: existing.languages, harness: existing.harness };
     } catch {
-        return [];
+        return { languages: [], harness: DEFAULT_HARNESS_SETTINGS };
     }
 }
 
@@ -496,9 +501,9 @@ async function createConfig(host: HostInfo, options: SetupOptions): Promise<Harn
     const rulesFile = await askRulesFile(host, projectsDir, options);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    const languages = languagesOfExistingConfig(host);
+    const { languages, harness } = settingsOfExistingConfig(host);
 
-    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone, languages };
+    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone, languages, harness };
     const savedPath = saveConfig(host, config);
     info(`saved the settings in ${savedPath}`);
     return config;

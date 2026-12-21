@@ -3,8 +3,8 @@
   "model": "ollama/${MODEL_NAME}",
   "enabled_providers": ["ollama"],
   "tool_output": {
-    "max_lines": 400,
-    "max_bytes": 16384
+    "max_lines": ${TOOL_OUTPUT_LINES},
+    "max_bytes": ${TOOL_OUTPUT_BYTES}
   },
   "provider": {
     "ollama": {
@@ -18,7 +18,7 @@
           "name": "${MODEL_DISPLAY_NAME}",
           "limit": {
             "context": ${OPENCODE_CTX},
-            "output": 16384
+            "output": ${OUTPUT_TOKENS}
           }
         }
       }

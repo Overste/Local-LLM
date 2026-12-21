@@ -569,6 +569,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `timeZone` | The time zone of the container |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens` and `contextShare`. See below |
 | `languages` | Extra runtimes in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. Optional; empty by default |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
@@ -615,7 +616,34 @@ Another server, such as `llama-server`, takes them as flags:
 OpenCode summarizes the older part of a conversation (compaction) when it
 fills 85% of its share of the context: about 20,900 tokens of the default
 24,576. The output of one tool call is cut at 400 lines or 16 KiB, about 4,000
-tokens, so one long output cannot fill the context. A command keeps its last
+tokens, so one long output cannot fill the context.
+
+These limits suit a small model with about 32k of context. For a larger model
+or context, `harness` in the config changes them. Each field is optional; one
+that is left out keeps its default:
+
+| Field | Default | Range | Holds |
+|---|---|---|---|
+| `steps.build`, `steps.plan`, `steps.explore`, `steps.review` | 50, 30, 30, 20 | 1 to 1000 | The most turns each agent takes for one request. Stops a model that repeats itself |
+| `toolOutputLines` | 400 | 50 to 10,000 | The output of one tool call is cut at this many lines |
+| `toolOutputBytes` | 16384 | 4096 to 1 MiB | ... or at this many bytes, whichever comes first |
+| `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
+| `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
+
+For example, for a model with 131072 tokens of context:
+
+```json
+"harness": {
+    "steps": { "build": 100, "explore": 60 },
+    "toolOutputLines": 1000,
+    "toolOutputBytes": 65536,
+    "contextShare": 0.8
+}
+```
+
+The steps go into the `steps:` line of each agent file, which the CLI writes
+to the run folder with every other line unchanged; the permission rules of the
+agents are not configurable. A change applies at the next run of OpenCode. A command keeps its last
 lines, where a test run shows its result; other tools keep their first. The
 full output stays in a file in the container. `read` is not cut this way: it
 reads a long file in parts.

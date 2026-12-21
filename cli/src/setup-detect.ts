@@ -1,5 +1,5 @@
 // Looks at what runs on this machine, so that setup can offer answers that work.
-import type { HarnessConfig, ModelServerKind } from "./config.ts";
+import { DEFAULT_HARNESS_SETTINGS, type HarnessConfig, type ModelServerKind } from "./config.ts";
 import { DEFAULT_OLLAMA_PORT, DEFAULT_OPENAI_COMPATIBLE_PORT } from "./constants.ts";
 import { endpointAnswers, modelServerUrl } from "./model-server.ts";
 
@@ -44,6 +44,7 @@ function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
         rulesFile: null,
         timeZone: "UTC",
         languages: [],
+        harness: DEFAULT_HARNESS_SETTINGS,
     };
 }
 

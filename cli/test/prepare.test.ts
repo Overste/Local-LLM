@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { saveConfig, type HarnessConfig } from "../src/config.ts";
+import { DEFAULT_HARNESS_SETTINGS, saveConfig, type HarnessConfig } from "../src/config.ts";
 import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { prepareRun, toolPaths } from "../src/prepare.ts";
@@ -16,6 +16,7 @@ const config: HarnessConfig = {
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
     languages: [],
+    harness: DEFAULT_HARNESS_SETTINGS,
 };
 
 const dockerInfoJson = JSON.stringify({ OperatingSystem: "Docker Desktop", SecurityOptions: ["name=seccomp"] });
@@ -75,5 +76,7 @@ test("prepareRun writes the run files", () => {
     expect(openCodeConfig.model).toBe("ollama/agent");
     expect(fs.readFileSync(path.join(context.runDir, "opencode-rules.md"), "utf8")).toBe("");
     expect(fs.existsSync(path.join(context.filesDir, "compose.yaml"))).toBe(true);
+    const buildAgent = fs.readFileSync(path.join(context.runDir, "agents", "build.md"), "utf8");
+    expect(buildAgent).toContain(`\nsteps: ${config.harness.steps.build}\n`);
     expect(fs.existsSync(path.join(tempDir, "Projects"))).toBe(true);
 });

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acpCommand, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds } from "../src/commands/opencode.ts";
 import type { ContainerOwner } from "../src/commands/opencode.ts";
-import { parseConfig } from "../src/config.ts";
+import { DEFAULT_HARNESS_SETTINGS, parseConfig } from "../src/config.ts";
 import type { ComposeContext } from "../src/docker.ts";
 import type { HostInfo } from "../src/host.ts";
 import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
@@ -23,6 +23,7 @@ const windowsComposeContext: ComposeContext = {
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
             languages: [],
+            harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",
         windowsHost,
