@@ -183,3 +183,10 @@ test("an override changes only the harness fields and steps it names", () => {
     expect(overridden.harness.steps).toEqual({ ...DEFAULT_HARNESS_SETTINGS.steps, build: 80, explore: 60 });
     expect(overridden.harness.toolOutputLines).toBe(800);
 });
+
+test("the default outputTokens passes with a small context, also through an override", () => {
+    const smallContext = { ...validConfig, model: { ...validConfig.model, contextTokens: 4096 } };
+    const config = parseConfig(smallContext, "config.json", linuxHost);
+    expect(config.harness.outputTokens).toBe(DEFAULT_HARNESS_SETTINGS.outputTokens);
+    expect(applyOverride(config, { languages: ["go"] }, "override.json", linuxHost).languages).toEqual(["go"]);
+});

@@ -292,9 +292,12 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
         result.outputTokens = requireInteger(harness.outputTokens, source, "harness.outputTokens", 256, null);
     }
 
-    // An answer cannot be longer than the context OpenCode counts with.
+    // An answer cannot be longer than the context OpenCode counts with. The default is not checked:
+    // a small context, such as 4096 tokens, has always had it, and an override or a saved config
+    // carries it along without having chosen it.
     const opencodeTokens = Math.floor(contextTokens * result.contextShare);
-    if (harness.outputTokens !== undefined && result.outputTokens >= opencodeTokens) {
+    const isDefaultOutput = result.outputTokens === DEFAULT_HARNESS_SETTINGS.outputTokens;
+    if (!isDefaultOutput && result.outputTokens >= opencodeTokens) {
         throw configError(
             source,
             "harness.outputTokens",
