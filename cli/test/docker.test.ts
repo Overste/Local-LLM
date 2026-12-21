@@ -114,8 +114,8 @@ test("Linux mounts the projects folder at the same path, so the ACP bridge maps 
 test("the image versions come from the constants", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));
     expect(environment.ALPINE_IMAGE_TAG).toBe("3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f");
-    expect(environment.NODE_IMAGE_TAG).toBe("22-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1");
-    expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5");
+    expect(environment.NODE_IMAGE_TAG).toBe("22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298");
+    expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce");
     expect(environment.OPENCODE_VERSION).toBe("2.3.0");
 });
 test("EXTRA_PACKAGES holds the Debian packages of the languages in the config", () => {
