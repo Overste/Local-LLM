@@ -4,10 +4,13 @@
 // OrderPaidSubscriber.php before its first search.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { listingLines } from "./explore-listing.ts";
+import type { ListingLine } from "./explore-listing.ts";
 import { describeProjectLanguages } from "./project-languages.ts";
 
-// Enough for the files of a small or medium project; a larger one gets the first ones and a note.
-export const MAXIMUM_LISTED_FILES = 400;
+// The most files listProjectFiles reads, so a huge folder does not keep the question waiting. The
+// prompt shows far fewer: explore-listing.ts folds large folders into one line each.
+export const MAXIMUM_WALKED_FILES = 20000;
 
 // Folders that hold no code of the project itself, or so many files that they would push out
 // the ones that matter: dependencies, caches and build output, in PHP, JavaScript, Python, Rust,
@@ -112,14 +115,14 @@ function holdsDotnetProject(entries: { name: string; isFile(): boolean }[]): boo
 
 export interface ProjectFiles {
     paths: string[];
-    // True when the project has more files than MAXIMUM_LISTED_FILES.
+    // True when the project has more files than MAXIMUM_WALKED_FILES.
     truncated: boolean;
 }
 
 // Lists the project's files relative to its folder, sorted, folder by folder. Hidden files and
 // folders are left out, as are the folders in SKIPPED_FOLDERS, .NET build output and what the
 // simple lines of the project's .gitignore name.
-export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_LISTED_FILES): ProjectFiles {
+export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_WALKED_FILES): ProjectFiles {
     const paths: string[] = [];
     let truncated = false;
     const ignoreRules = readIgnoreRules(projectDir);
@@ -204,12 +207,16 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     // and folders a question is about. It is data to read, never rules for the agent: OpenCode
     // loads no instructions from a project (OPENCODE_DISABLE_PROJECT_CONFIG in compose.yaml).
     const documentationPaths: string[] = [];
-    const otherPaths: string[] = [];
-    for (const filePath of files.paths) {
-        if (isDocumentation(filePath)) {
-            documentationPaths.push(filePath);
+    const otherLines: string[] = [];
+    let foldedFolders = 0;
+    for (const line of listingLines(files.paths, question)) {
+        if (line.kind === "file" && isDocumentation(line.path)) {
+            documentationPaths.push(line.path);
         } else {
-            otherPaths.push(filePath);
+            otherLines.push(formatLine(line));
+        }
+        if (line.kind === "folder") {
+            foldedFolders += 1;
         }
     }
     if (documentationPaths.length > 0) {
@@ -221,16 +228,34 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
         lines.push("");
     }
 
-    let heading = `The project's files (${otherPaths.length}):`;
+    const otherFileCount = files.paths.length - documentationPaths.length;
+    let heading = `The project's files (${otherFileCount}):`;
     if (documentationPaths.length > 0) {
-        heading = `The project's other files (${otherPaths.length}):`;
+        heading = `The project's other files (${otherFileCount}):`;
+    }
+    if (foldedFolders > 0) {
+        heading =
+            `${heading.slice(0, -1)}. The largest folders are not listed, only counted, each followed by its files whose names` +
+            " fit the question. Find the other files in such a folder with glob or grep:";
     }
     if (files.truncated) {
         heading = `The project's first ${files.paths.length} files, the documentation above included; there are more, find them with glob:`;
     }
     lines.push(heading);
-    lines.push(...otherPaths);
+    lines.push(...otherLines);
     return lines.join("\n");
+}
+
+// src/Entity/ (263 files, not listed)
+function formatLine(line: ListingLine): string {
+    if (line.kind === "file") {
+        return line.path;
+    }
+    let counts = `${line.fileCount} files`;
+    if (line.folderCount > 0) {
+        counts = `${line.fileCount} files in ${line.folderCount + 1} folders`;
+    }
+    return `${line.path} (${counts}, not listed)`;
 }
 
 function isDocumentation(filePath: string): boolean {
