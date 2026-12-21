@@ -901,8 +901,9 @@ EVAL_HINTS=1 bin/eval-explore.sh        # pass each question's hints
 To measure the server of your own checkout, as after a change to it, run it
 from source: `cd cli && bun install && bun run generate`, then set
 `LOCAL_LLM_BIN="bun cli/src/main.ts"` and run the eval from the root of the
-repo. Run `bun run generate` again after each `git pull`: it builds the
-agents, plugins and other container files into the CLI. In WSL, the CLI has
+repo. `bun run generate` builds the agents, plugins and other container files
+into the CLI: the eval runs it itself when `LOCAL_LLM_BIN` runs
+`cli/src/main.ts`, but run it after each `git pull` for your own use. In WSL, the CLI has
 its own config: run `bun cli/src/main.ts setup` there once.
 
 The eval starts its own `local-llm mcp` and stops it with Ctrl-C at the end,
