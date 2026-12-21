@@ -368,7 +368,8 @@ question that asks several things can take longer than 4 minutes.
 
 Each answer carries how the question went in the result's `_meta`, under
 `local-llm/run`: the seconds in the container, the model's turns (`steps`),
-`toolCalls`, `failedToolCalls`, `outputTokens` and `peakPromptTokens`. A client
+`toolCalls`, `failedToolCalls`, `outputTokens`, `peakPromptTokens` and
+`lastFinishReason` (why the last turn ended, such as `stop` or `length`). A client
 does not show `_meta` to the online LLM.
 
 At the start the server prints the line for Claude Code:

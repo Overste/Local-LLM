@@ -81,6 +81,8 @@ export interface RunStats {
     outputTokens: number;
     // The largest prompt of one turn, the part read from the cache included.
     peakPromptTokens: number;
+    // Why the model's last turn ended, such as "stop", "tool-calls" or "length", or "" without a turn.
+    lastFinishReason: string;
 }
 
 function asNumber(value: unknown): number {
@@ -91,7 +93,14 @@ function asNumber(value: unknown): number {
 }
 
 export function parseRunStats(eventsJsonl: string): RunStats {
-    const stats: RunStats = { steps: 0, toolCalls: 0, failedToolCalls: 0, outputTokens: 0, peakPromptTokens: 0 };
+    const stats: RunStats = {
+        steps: 0,
+        toolCalls: 0,
+        failedToolCalls: 0,
+        outputTokens: 0,
+        peakPromptTokens: 0,
+        lastFinishReason: "",
+    };
     for (const line of eventsJsonl.split("\n")) {
         let event: unknown;
         try {
@@ -114,6 +123,7 @@ export function parseRunStats(eventsJsonl: string): RunStats {
             stats.outputTokens += asNumber(tokens.output) + asNumber(tokens.reasoning);
             const promptTokens = asNumber(tokens.input) + asNumber(asRecord(tokens.cache).read);
             stats.peakPromptTokens = Math.max(stats.peakPromptTokens, promptTokens);
+            stats.lastFinishReason = asString(part.reason);
         }
     }
     return stats;

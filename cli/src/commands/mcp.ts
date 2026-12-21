@@ -14,6 +14,8 @@ import { setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
+import type { RunStats } from "../verify-events.ts";
+import type { CommandResult } from "../process-runner.ts";
 import { REQUIRE_HARNESS, runInContainer } from "./opencode.ts";
 
 const LISTEN_ADDRESS = "127.0.0.1";
@@ -177,6 +179,18 @@ function pathNote(project: string, projectsDir: string, host: HostInfo): string 
     return `${note})`;
 }
 
+// Says what the model did, so that an empty reply can be told apart from a run that never reached it.
+export function noAnswerProblem(run: CommandResult, stats: RunStats): string {
+    if (stats.steps === 0) {
+        return `the local model gave no answer: OpenCode got no reply from it and exited with status ${run.status}: ${run.stderr.trim().slice(-STDERR_TAIL_CHARACTERS)}`;
+    }
+    let lastTurn = "";
+    if (stats.lastFinishReason !== "") {
+        lastTurn = `, the last ended with "${stats.lastFinishReason}"`;
+    }
+    return `the local model wrote no answer text in ${stats.steps} turn(s) with ${stats.toolCalls} tool call(s) and ${stats.outputTokens} output tokens${lastTurn}`;
+}
+
 async function askExplore(host: HostInfo, project: string, question: string, projectsDir: string): Promise<ToolResult> {
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     const startedAt = Date.now();
@@ -184,7 +198,8 @@ async function askExplore(host: HostInfo, project: string, question: string, pro
     const run = await runInContainer(host, questionCommand(prompt), false, project, runComposeCaptured);
     const seconds = Math.round((Date.now() - startedAt) / 1000);
     const answer = parseRunAnswer(run.stdout);
-    const runMeta = { [RUN_META_KEY]: { seconds, ...parseRunStats(run.stdout) } };
+    const stats = parseRunStats(run.stdout);
+    const runMeta = { [RUN_META_KEY]: { seconds, ...stats } };
 
     let problem: string | null = null;
     if (run.status === TIMEOUT_EXIT_STATUS) {
@@ -192,7 +207,7 @@ async function askExplore(host: HostInfo, project: string, question: string, pro
     } else if (answer.error !== null) {
         problem = `the local model stopped with an error: ${answer.error}`;
     } else if (answer.text === null) {
-        problem = `the local model gave no answer; OpenCode exited with status ${run.status}: ${run.stderr.trim().slice(-STDERR_TAIL_CHARACTERS)}`;
+        problem = noAnswerProblem(run, stats);
     }
     if (problem !== null || answer.text === null) {
         info(`no answer after ${seconds} s: ${problem}`);
