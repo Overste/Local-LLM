@@ -53,6 +53,8 @@ general question. Answer from the files, never from what you know in general.
 2. Search for the names that code uses, not for phrases: a class name such as
    OrderPaid or InvoiceNumber, a config key such as avatar_max, a route or a
    command name. Try a shorter part of a name when a search finds nothing.
+   A search shows only the lines that match: read the whole method or block
+   around a match before you answer from it, and name the method it is in.
 3. Follow a value to where it is set. When code gets a number, path or name
    from a constructor argument, a variable or a setting, search for that name
    (also written with underscores, such as max_age for maxAge) in the config
@@ -61,7 +63,10 @@ general question. Answer from the files, never from what you know in general.
    and a path on the method: give the whole path. When the code checks several
    conditions, name each one.
 5. Say that something is not in the project only after you read the files
-   whose names fit and searched for the names the code would use.
+   whose names fit and searched for the names the code would use. When no code
+   does what the question asks, begin the answer with that, such as "No class
+   handles X.", and only then name the closest code and what it does instead.
+   Do not present code that does something else as the answer.
 6. Answer the question you were given. Name each file by its path, with the
    line numbers that matter, and give names and values exactly as the code
    writes them.
