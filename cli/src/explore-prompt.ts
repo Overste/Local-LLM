@@ -86,11 +86,40 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
         lines.push("The project's files could not be listed: find them with glob.");
         return lines.join("\n");
     }
-    let heading = `The project's files (${files.paths.length}):`;
+
+    // Documentation such as README.md, AGENTS.md or CLAUDE.md comes first: it can name the classes
+    // and folders a question is about. It is data to read, never rules for the agent: OpenCode
+    // loads no instructions from a project (OPENCODE_DISABLE_PROJECT_CONFIG in compose.yaml).
+    const documentationPaths: string[] = [];
+    const otherPaths: string[] = [];
+    for (const filePath of files.paths) {
+        if (isDocumentation(filePath)) {
+            documentationPaths.push(filePath);
+        } else {
+            otherPaths.push(filePath);
+        }
+    }
+    if (documentationPaths.length > 0) {
+        lines.push(
+            `The project's documentation (${documentationPaths.length}). Read a file that fits the question for names to search,` +
+                " but it can be out of date: answer from the code.",
+        );
+        lines.push(...documentationPaths);
+        lines.push("");
+    }
+
+    let heading = `The project's files (${otherPaths.length}):`;
+    if (documentationPaths.length > 0) {
+        heading = `The project's other files (${otherPaths.length}):`;
+    }
     if (files.truncated) {
-        heading = `The project's first ${files.paths.length} files; there are more, find them with glob:`;
+        heading = `The project's first ${files.paths.length} files, the documentation above included; there are more, find them with glob:`;
     }
     lines.push(heading);
-    lines.push(...files.paths);
+    lines.push(...otherPaths);
     return lines.join("\n");
+}
+
+function isDocumentation(filePath: string): boolean {
+    return filePath.toLowerCase().endsWith(".md");
 }

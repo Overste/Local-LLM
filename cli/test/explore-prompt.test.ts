@@ -57,3 +57,13 @@ test("explorePrompt puts the caller's hints after the question, to be checked in
         "How old must a token be before it is purged?\n\nHints from the one who asks, to start the search with. Check them in the files: PurgeApiTokensCommand",
     );
 });
+
+test("explorePrompt lists documentation first, as pointers that the code must confirm", () => {
+    const files = { paths: ["AGENTS.md", "README.md", "docs/billing.md", "src/Service/VatCalculator.php"], truncated: false };
+    const prompt = explorePrompt("Which VAT rate applies in Germany?", files, null);
+    expect(prompt).toContain(
+        "The project's documentation (3). Read a file that fits the question for names to search, but it can be out of date: answer from the code.\n" +
+            "AGENTS.md\nREADME.md\ndocs/billing.md\n\n" +
+            "The project's other files (1):\nsrc/Service/VatCalculator.php",
+    );
+});
