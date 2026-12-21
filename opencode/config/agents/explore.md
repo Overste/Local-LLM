@@ -60,7 +60,12 @@ general question. Answer from the files, never from what you know in general.
 3. Follow a value to where it is set. When code gets a number, path or name
    from a constructor argument, a variable or a setting, search for that name
    (also written with underscores, such as max_age for maxAge) in the config
-   files and give the value itself, with the file that sets it.
+   files and give the value itself, with the file that sets it. A name in a
+   placeholder, such as %app.max_age%, ${MAX_AGE} or env(MAX_AGE), is not the
+   value yet: search for that name again, without the % $ { } signs, and read
+   every match, also the ones higher up in the same file, until you find the
+   line that gives it a number, path or text. Never answer with the
+   placeholder alone.
 4. Check that the code you found is the code that runs. When more than one
    file fits, such as two classes with the same name or a setting in several
    config files, find out which one is used: search for where the class is
