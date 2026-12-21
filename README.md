@@ -896,6 +896,7 @@ bin/eval-explore.sh vat-germany refunds  # only these
 EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
 EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
 EVAL_HINTS=1 bin/eval-explore.sh        # pass each question's hints
+EVAL_SIZE=l bin/eval-explore.sh         # the project about 100 times larger
 ```
 
 To measure the server of your own checkout, as after a change to it, run it
@@ -936,6 +937,33 @@ before the model works on it, such as starting the container and OpenCode and
 reading the cached prompt. A server that keeps running between questions would
 save most of it, so it shows what such a change can gain at most.
 
+The test project has 34 files, and a real one has hundreds or thousands. A
+larger project makes the work harder: the file list in the prompt stops at 400
+files, a search finds more files with similar names, and each step fills more
+of the context. `EVAL_SIZE` asks the same questions about a larger copy of the
+project, so the report shows how the answers change with the size:
+
+| `EVAL_SIZE` | Files | What the copy gets |
+|---|---|---|
+| `s` (default) | 34 | Nothing: the project as it is |
+| `m` | about 350 | 25 modules, each an entity, repository, service, controller, form, two templates, two tests and three migrations, and the decoys |
+| `l` | about 3,000 | 250 such modules and the decoys. With the file list of today, the 750 migrations come before `src/` and push all of `src/` out of it |
+
+The modules are about other subjects, such as Warehouse or SupplierRating,
+and their names hold no word of the questions, so the right answers stay the
+same. Each size always gets the same files. The decoys are the files in
+`eval/explore/decoys/`: files that look like an answer but are not, such as a
+VAT calculator with the rates of 2020 that nothing calls any more, or a
+Messenger routing for the test environment only. An answer that takes a decoy
+for the code misses an expected fact. `cli/scripts/grow-explore-project.ts`
+adds the files to the copy, so the eval needs [Bun](https://bun.sh) for `m`
+and `l`. To measure all three sizes:
+
+```sh
+for size in s m l; do EVAL_REPEAT=3 EVAL_SIZE=$size bin/eval-explore.sh; done
+EVAL_REPORT=1 bin/eval-explore.sh
+```
+
 The check looks for words, not meaning: an answer that names the right class
 for a wrong reason still passes. Read the answers in
 `out/explore-runs/<run>/<question>.<try>/answer.txt` before you trust a
@@ -948,10 +976,10 @@ or `ERROR` when the server gave no answer), `seconds` as the client waited,
 and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 `reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
 what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
-for a run with `EVAL_HINTS=1`) comes last. The report has a column per model,
-context, KV cache, sampling and harness commit, and one more for a run with
-hints, so a change to the server gets a column of its own once it is
-committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
+for a run with `EVAL_HINTS=1`), then `size` (`EVAL_SIZE`) and
+`project_files`, the number of files in the copy. The report has a column per
+model, context, KV cache, sampling, harness commit, hints and size, so a
+change to the server gets a column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
 
 To ask questions about your own project, copy `eval/explore-template` out of
@@ -1352,7 +1380,9 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `bin/check.sh` | Run the checks of CI on your own computer, in Docker |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
+| `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
 | `eval/explore-template/` | A start for a question set about your own project |
+| `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
 | `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `docs/superpowers/` | Design notes and plans |
