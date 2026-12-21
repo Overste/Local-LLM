@@ -14,7 +14,7 @@ import { setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
-import type { RunStats } from "../verify-events.ts";
+import type { RunAnswer, RunStats } from "../verify-events.ts";
 import type { CommandResult } from "../process-runner.ts";
 import { REQUIRE_HARNESS, runInContainer } from "./opencode.ts";
 
@@ -32,6 +32,9 @@ const QUESTION_TIME_LIMIT_SECONDS = 240;
 const CLIENT_TIMEOUT_MS = 300000;
 // The exit status of "timeout" when it stopped the command.
 const TIMEOUT_EXIT_STATUS = 124;
+// A question is asked again only when the first try ended this soon, so that both stay well within
+// the client timeout.
+const ASK_AGAIN_WITHIN_SECONDS = 60;
 
 // Ollama's keep_alive values: keep the model loaded until another request changes it, or unload it now.
 // Loading a 20B model takes about a minute, which a question would otherwise lose after each pause.
@@ -195,15 +198,46 @@ export function noAnswerProblem(run: CommandResult, stats: RunStats): string {
     return `the local model wrote no answer text in ${stats.steps} turn(s) with ${stats.toolCalls} tool call(s) and ${stats.outputTokens} output tokens${lastTurn}`;
 }
 
+// A small model sometimes thinks, and then stops without an answer and without a tool call. Asked
+// again, it usually answers: with gemma4:e4b this happened in 6 of 45 questions of the eval.
+// A run that searched and still wrote nothing is not asked again, as it would take as long again.
+export function stoppedWithoutTrying(runStatus: number, answer: RunAnswer, stats: RunStats): boolean {
+    if (runStatus === TIMEOUT_EXIT_STATUS) {
+        return false;
+    }
+    if (answer.text !== null || answer.error !== null) {
+        return false;
+    }
+    return stats.steps > 0 && stats.toolCalls === 0;
+}
+
+interface QuestionRun {
+    run: CommandResult;
+    answer: RunAnswer;
+    stats: RunStats;
+}
+
+async function runQuestion(host: HostInfo, project: string, prompt: string): Promise<QuestionRun> {
+    const run = await runInContainer(host, questionCommand(prompt), false, project, runComposeCaptured);
+    return { run, answer: parseRunAnswer(run.stdout), stats: parseRunStats(run.stdout) };
+}
+
 async function askExplore(host: HostInfo, project: string, question: string, projectsDir: string): Promise<ToolResult> {
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     const startedAt = Date.now();
     const prompt = explorePrompt(question, listProjectFiles(project));
-    const run = await runInContainer(host, questionCommand(prompt), false, project, runComposeCaptured);
+    let attempts = 1;
+    let questionRun = await runQuestion(host, project, prompt);
+    const firstTrySeconds = (Date.now() - startedAt) / 1000;
+    const firstTryWasShort = firstTrySeconds < ASK_AGAIN_WITHIN_SECONDS;
+    if (firstTryWasShort && stoppedWithoutTrying(questionRun.run.status, questionRun.answer, questionRun.stats)) {
+        info("the model stopped without an answer and without searching; asking once more");
+        attempts = 2;
+        questionRun = await runQuestion(host, project, prompt);
+    }
+    const { run, answer, stats } = questionRun;
     const seconds = Math.round((Date.now() - startedAt) / 1000);
-    const answer = parseRunAnswer(run.stdout);
-    const stats = parseRunStats(run.stdout);
-    const runMeta = { [RUN_META_KEY]: { seconds, ...stats } };
+    const runMeta = { [RUN_META_KEY]: { seconds, attempts, ...stats } };
 
     let problem: string | null = null;
     if (run.status === TIMEOUT_EXIT_STATUS) {
