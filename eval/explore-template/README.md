@@ -69,6 +69,7 @@ A list of questions, each with:
 | `reject` | Regular expressions that a right answer does not hold, mostly none |
 | `source` | The file the answer rests on, relative to the project, or `""` |
 | `reference` | A right answer. `EVAL_ORACLE=1` checks that it passes and names its source, and that a wrong answer fails |
+| `hints` | Optional: what an online LLM could know before it asks, such as a class it saw. `EVAL_HINTS=1` passes it to `explore_code`. It must not hold an `expect` pattern, which `EVAL_ORACLE=1` checks |
 
 An example of two questions:
 

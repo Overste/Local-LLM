@@ -54,6 +54,8 @@ const INVALID_PARAMS = -32602;
 const INTERNAL_ERROR = -32603;
 
 const LOGGED_QUESTION_CHARACTERS = 100;
+// Hints are a few names or terms. A long text would cost a small model context and attention.
+const MAXIMUM_HINTS_CHARACTERS = 500;
 const STDERR_TAIL_CHARACTERS = 500;
 
 // The key in a tool result's _meta under which bin/eval-explore.sh finds how the question went.
@@ -145,6 +147,12 @@ function exploreToolDefinition(projectsDir: string): Record<string, unknown> {
             properties: {
                 project: { type: "string", description: `The absolute path of the project folder, inside ${projectsDir}.` },
                 question: { type: "string", description: "One specific question about the project's code, about one thing." },
+                hints: {
+                    type: "string",
+                    description:
+                        `Optional, at most ${MAXIMUM_HINTS_CHARACTERS} characters: what you already know that helps the search, such as a file, class, method or search term. ` +
+                        "Only facts you saw, no guesses: the local model starts its search there.",
+                },
             },
             required: ["project", "question"],
             additionalProperties: false,
@@ -222,10 +230,19 @@ async function runQuestion(host: HostInfo, project: string, prompt: string): Pro
     return { run, answer: parseRunAnswer(run.stdout), stats: parseRunStats(run.stdout) };
 }
 
-async function askExplore(host: HostInfo, project: string, question: string, projectsDir: string): Promise<ToolResult> {
+async function askExplore(
+    host: HostInfo,
+    project: string,
+    question: string,
+    hints: string | null,
+    projectsDir: string,
+): Promise<ToolResult> {
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
+    if (hints !== null) {
+        info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
+    }
     const startedAt = Date.now();
-    const prompt = explorePrompt(question, listProjectFiles(project));
+    const prompt = explorePrompt(question, listProjectFiles(project), hints);
     let attempts = 1;
     let questionRun = await runQuestion(host, project, prompt);
     const firstTrySeconds = (Date.now() - startedAt) / 1000;
@@ -257,7 +274,7 @@ async function askExplore(host: HostInfo, project: string, question: string, pro
 }
 
 // Returns what is wrong with the arguments of a tool call, or null.
-function argumentProblem(args: Record<string, unknown>, host: HostInfo, projectsDir: string): string | null {
+export function argumentProblem(args: Record<string, unknown>, host: HostInfo, projectsDir: string): string | null {
     const project = args.project;
     if (typeof project !== "string" || !pathFor(host).isAbsolute(project)) {
         return `project must be the absolute path of a project folder, inside ${projectsDir}`;
@@ -274,7 +291,26 @@ function argumentProblem(args: Record<string, unknown>, host: HostInfo, projects
     if (question.trim().startsWith("-")) {
         return "question must not start with -";
     }
+    const hints = args.hints;
+    if (hints !== undefined && typeof hints !== "string") {
+        return "hints must be a text";
+    }
+    if (typeof hints === "string" && hints.length > MAXIMUM_HINTS_CHARACTERS) {
+        return `hints must be at most ${MAXIMUM_HINTS_CHARACTERS} characters`;
+    }
     return null;
+}
+
+// The hints of a tool call whose arguments passed argumentProblem, or null for none.
+export function hintsOf(args: Record<string, unknown>): string | null {
+    if (typeof args.hints !== "string") {
+        return null;
+    }
+    const hints = args.hints.trim();
+    if (hints === "") {
+        return null;
+    }
+    return hints;
 }
 
 async function callTool(params: unknown, host: HostInfo, config: HarnessConfig): Promise<RequestOutcome> {
@@ -289,9 +325,10 @@ async function callTool(params: unknown, host: HostInfo, config: HarnessConfig):
     }
     const project = String(args.project);
     const question = String(args.question).trim();
+    const hints = hintsOf(args);
     try {
         const result = await runQueued(async () => {
-            const toolResult = await askExplore(host, project, question, projectsDir);
+            const toolResult = await askExplore(host, project, question, hints, projectsDir);
             await keepModelLoaded(config);
             return toolResult;
         });

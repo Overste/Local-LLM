@@ -336,8 +336,9 @@ at `http://127.0.0.1:8765/mcp` that runs until Ctrl-C. Start it in your own
 terminal: the Claude desktop app gives the programs it starts their own copy
 of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
 
-The server has one tool, `explore_code`, with a project folder and a
-question. It runs `opencode run` with the `explore` agent in a new container,
+The server has one tool, `explore_code`, with a project folder, a question
+and optional `hints`: what the online LLM already knows, such as a file or
+class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
 for at most 4 minutes, and returns the agent's last text. With the question
 it gives the agent the names of the project's files, at most 400, without
 hidden folders and folders such as `vendor` and `node_modules`: a small model
@@ -894,6 +895,7 @@ EVAL_REPEAT=3 bin/eval-explore.sh       # all questions, each three times
 bin/eval-explore.sh vat-germany refunds  # only these
 EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
 EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
+EVAL_HINTS=1 bin/eval-explore.sh        # pass each question's hints
 ```
 
 To measure the server of your own checkout, as after a change to it, run it
@@ -921,6 +923,10 @@ each run, and removes it at the end.
 - `reference`: a right answer, for `EVAL_ORACLE=1`. It must pass the check and
   name its source, and a wrong answer must fail. Run it after you add or change
   a question.
+- `hints`, optional: what an online LLM could already know before it asks,
+  such as a class it saw, passed as `explore_code`'s `hints` with
+  `EVAL_HINTS=1`. `EVAL_ORACLE=1` fails a question whose hints hold one of its
+  `expect` patterns: such a hint hands over the answer.
 
 Before the questions, the eval asks one that needs no work three times: to
 reply with OK, without tools. The first warms Ollama's prompt cache. The
@@ -940,10 +946,11 @@ or `ERROR` when the server gave no answer), `seconds` as the client waited,
 `server_seconds`, `steps`, `tool_calls`, `failed_tool_calls`, `output_tokens`
 and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 `reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
-what else the result depends on, and `overhead_seconds` comes last. The
-report has a column per model, context,
-KV cache, sampling and harness commit, so a change to the server gets a
-column of its own once it is committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
+what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
+for a run with `EVAL_HINTS=1`) comes last. The report has a column per model,
+context, KV cache, sampling and harness commit, and one more for a run with
+hints, so a change to the server gets a column of its own once it is
+committed. `EVAL_REPEAT`, `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
 
 To ask questions about your own project, copy `eval/explore-template` out of

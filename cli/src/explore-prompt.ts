@@ -70,10 +70,15 @@ export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_L
     return { paths, truncated };
 }
 
-export function explorePrompt(question: string, files: ProjectFiles): string {
+// hints is what the caller already knows, such as a file, class or search term, or null.
+export function explorePrompt(question: string, files: ProjectFiles, hints: string | null): string {
     const lines: string[] = [];
     lines.push(`Question about the project in the current folder: ${question}`);
     lines.push("");
+    if (hints !== null) {
+        lines.push(`Hints from the one who asks, to start the search with. Check them in the files: ${hints}`);
+        lines.push("");
+    }
     lines.push("The question is about this project's code, also when it sounds like a general question.");
     lines.push("Answer it from the files, not from what you know in general.");
     lines.push("");

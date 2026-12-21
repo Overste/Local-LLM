@@ -7,6 +7,7 @@
 #   bin/eval-explore.sh                          all questions in eval/explore
 #   bin/eval-explore.sh vat-germany refunds      only these questions
 #   EVAL_REPEAT=3 bin/eval-explore.sh            each question three times
+#   EVAL_HINTS=1 bin/eval-explore.sh             pass each question's hints
 #   EVAL_ORACLE=1 bin/eval-explore.sh            test the checks, without a model
 #   EVAL_REPORT=1 bin/eval-explore.sh            a table of the results so far
 # Settings, all optional:
@@ -15,6 +16,8 @@
 #                      on spaces, so a path with spaces is not supported.
 #   EVAL_REPEAT        how often each question is asked, default the repeat of
 #                      the set's set.json, or else 1
+#   EVAL_HINTS         1 passes the hints of each question that has them to
+#                      explore_code, as an online LLM can; default 0, none
 #   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
 #                      column, default n/a
 #   EVAL_RESULTS       the results file, default out/explore-results.tsv
@@ -136,6 +139,10 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
     {
       question = $field["question"]
       column = $field["model"] " " $field["context"] " " $field["kv_cache"] " " $field["sampling"] " " $field["harness_commit"]
+      # A row from before the hints column was asked without hints.
+      if ("hints" in field && $field["hints"] == "yes") {
+        column = column " hints"
+      }
       if (!(column in column_number)) {
         column_count++
         column_number[column] = column_count
@@ -311,6 +318,16 @@ answer_problem() {
     | join("; ")' "$questions_file"
 }
 
+# Prints the expected patterns that the hints in hints_file already hold, or
+# nothing.
+hints_problem() {
+  local question_id="$1" hints_file="$2"
+  jq -r --arg id "$question_id" --rawfile hints "$hints_file" '
+    .[] | select(.id == $id)
+    | [.expect[] as $pattern | select($hints | test($pattern; "i")) | "/\($pattern)/"]
+    | join(", ")' "$questions_file"
+}
+
 # Prints yes when the answer names the question's source file, no when it does
 # not, and n/a for a question without one, such as one about code that does not
 # exist.
@@ -349,8 +366,18 @@ if [ "${EVAL_ORACLE:-0}" = 1 ]; then
       wrong_result=PASS
     fi
 
+    # Hints are what the one who asks already knows. A hint that holds an
+    # expected fact hands the model the answer.
+    question_field "$question_id" hints | jq -r '. // ""' >"$scratch_dir/hints.txt"
+    hints_giving_answer=""
+    if [ -s "$scratch_dir/hints.txt" ]; then
+      hints_giving_answer="$(hints_problem "$question_id" "$scratch_dir/hints.txt")"
+    fi
+
     reason=""
-    if [ "$reference_result" = FAIL ]; then
+    if [ -n "$hints_giving_answer" ]; then
+      reason="the hints give away $hints_giving_answer"
+    elif [ "$reference_result" = FAIL ]; then
       reason="the reference fails: $reference_problem"
     elif [ "$reference_source" = no ]; then
       reason="the reference does not name its source"
@@ -364,7 +391,7 @@ if [ "${EVAL_ORACLE:-0}" = 1 ]; then
   done
   echo
   if [ "$problems" -gt 0 ]; then
-    die "the check of $problems question(s) does not tell a right answer from a wrong one" "fix expect, reject, source or reference of each question above with a reason"
+    die "the check of $problems question(s) does not tell a right answer from a wrong one" "fix expect, reject, source, reference or hints of each question above with a reason"
   fi
   info "Each reference passes its check and names its source, and a wrong answer fails"
   exit 0
@@ -380,6 +407,9 @@ repeat_count="${EVAL_REPEAT:-$set_repeat}"
 [[ "$repeat_count" =~ ^[1-9][0-9]*$ ]] ||
   die "EVAL_REPEAT must be a whole number of 1 or more, got '$repeat_count'" "for example: EVAL_REPEAT=3 bin/eval-explore.sh"
 kv_cache="${EVAL_KV_CACHE:-n/a}"
+use_hints="${EVAL_HINTS:-0}"
+[[ "$use_hints" =~ ^[01]$ ]] ||
+  die "EVAL_HINTS must be 0 or 1, got '$use_hints'" "for example: EVAL_HINTS=1 bin/eval-explore.sh"
 run_id="$(date +%Y%m%d-%H%M%S)"
 # out/ is not in git: the answers quote the project.
 runs_dir="$repo_root/out/explore-runs/$run_id"
@@ -520,7 +550,7 @@ done
 overhead_seconds="$(awk -v first="${overhead_times[1]}" -v second="${overhead_times[2]}" 'BEGIN { printf "%.1f", (first + second) / 2000 }')"
 info "Fixed cost of a question: $overhead_seconds seconds"
 
-results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds')"
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -548,17 +578,31 @@ meta_value() {
 
 correct=0
 request_id=2
-info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache"
+# The hints column says how the run asked, so the report keeps a run with
+# hints apart from one without, also for a question that has none.
+hints_column=no
+hints_note="without hints"
+if [ "$use_hints" = 1 ]; then
+  hints_column=yes
+  hints_note="with the hints of each question that has them"
+fi
+info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note"
 printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
 
 for question_id in "${question_ids[@]}"; do
   question="$(question_field "$question_id" question | jq -r '.')"
+  hints=""
+  if [ "$use_hints" = 1 ]; then
+    hints="$(question_field "$question_id" hints | jq -r '. // ""')"
+  fi
   for attempt in $(seq 1 "$repeat_count"); do
     attempt_dir="$runs_dir/$question_id.$attempt"
     mkdir -p "$attempt_dir"
     request_id=$((request_id + 1))
-    request="$(jq -n --argjson id "$request_id" --arg project "$project_dir" --arg question "$question" \
-      '{jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: "explore_code", arguments: {project: $project, question: $question}}}')"
+    request="$(jq -n --argjson id "$request_id" --arg project "$project_dir" --arg question "$question" --arg hints "$hints" '
+      {project: $project, question: $question}
+      | if $hints == "" then . else . + {hints: $hints} end
+      | {jsonrpc: "2.0", id: $id, method: "tools/call", params: {name: "explore_code", arguments: .}}')"
 
     started_seconds="$SECONDS"
     response=""
@@ -602,10 +646,10 @@ for question_id in "${question_ids[@]}"; do
     reason="$(tr '\t\n' '  ' <<<"$reason")"
 
     printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" >>"$results_file"
   done
 done
 

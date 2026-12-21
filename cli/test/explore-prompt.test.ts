@@ -39,13 +39,21 @@ test("explorePrompt holds the question, the rule against general knowledge and t
     const prompt = explorePrompt("Which VAT rate applies in Germany?", {
         paths: ["src/Service/VatCalculator.php"],
         truncated: false,
-    });
+    }, null);
+    expect(prompt).not.toContain("Hints");
     expect(prompt).toContain("Question about the project in the current folder: Which VAT rate applies in Germany?");
     expect(prompt).toContain("not from what you know in general");
     expect(prompt).toContain("The project's files (1):\nsrc/Service/VatCalculator.php");
 });
 
 test("explorePrompt says when the list is cut off or empty", () => {
-    expect(explorePrompt("q", { paths: ["a"], truncated: true })).toContain("there are more, find them with glob");
-    expect(explorePrompt("q", { paths: [], truncated: false })).toContain("could not be listed");
+    expect(explorePrompt("q", { paths: ["a"], truncated: true }, null)).toContain("there are more, find them with glob");
+    expect(explorePrompt("q", { paths: [], truncated: false }, null)).toContain("could not be listed");
+});
+
+test("explorePrompt puts the caller's hints after the question, to be checked in the files", () => {
+    const prompt = explorePrompt("How old must a token be before it is purged?", { paths: ["a"], truncated: false }, "PurgeApiTokensCommand");
+    expect(prompt).toContain(
+        "How old must a token be before it is purged?\n\nHints from the one who asks, to start the search with. Check them in the files: PurgeApiTokensCommand",
+    );
 });
