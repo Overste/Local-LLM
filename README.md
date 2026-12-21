@@ -341,7 +341,11 @@ and optional `hints`: what the online LLM already knows, such as a file or
 class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
 for at most 4 minutes, and returns the agent's last text. With the question
 it gives the agent the names of the project's files, at most 400, without
-hidden folders and folders such as `vendor` and `node_modules`: a small model
+hidden folders, dependencies and build output (such as `vendor`,
+`node_modules`, `target`, `__pycache__`, and `bin` and `obj` next to a .NET
+project file) and what the simple lines of the project's `.gitignore` name
+(`dist`, `/build/`, `app/logs`, `*.log`; lines with other wildcards are left
+out): a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
 finding nothing. Markdown files, such as `README.md`, `AGENTS.md` or
 `CLAUDE.md`, come first in that list, as documentation that can name the
