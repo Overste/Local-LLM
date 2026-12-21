@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { applyOverride, loadConfig, opencodeContextTokens, parseConfig, saveConfig } from "../src/config.ts";
+import { applyOverride, DEFAULT_HARNESS_SETTINGS, loadConfig, opencodeContextTokens, parseConfig, saveConfig } from "../src/config.ts";
 import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
 
 const validConfig = {
@@ -19,6 +19,7 @@ const validConfig = {
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
     languages: [],
+    harness: DEFAULT_HARNESS_SETTINGS,
 };
 
 let emptyTempDir = "";
@@ -139,4 +140,46 @@ test("languages refuses an unknown language and a value that is not a list", () 
 test("an override can set the languages", () => {
     const config = parseConfig(validConfig, "config.json", linuxHost);
     expect(applyOverride(config, { languages: ["ruby"] }, "override.json", linuxHost).languages).toEqual(["ruby"]);
+});
+
+test("a config without harness gets the defaults", () => {
+    const { harness: _harness, ...withoutHarness } = validConfig;
+    expect(parseConfig(withoutHarness, "config.json", linuxHost).harness).toEqual(DEFAULT_HARNESS_SETTINGS);
+});
+
+test("harness keeps the defaults for the fields it leaves out", () => {
+    const config = { ...validConfig, harness: { steps: { explore: 60 }, toolOutputLines: 800 } };
+    const harness = parseConfig(config, "config.json", linuxHost).harness;
+    expect(harness.steps).toEqual({ ...DEFAULT_HARNESS_SETTINGS.steps, explore: 60 });
+    expect(harness.toolOutputLines).toBe(800);
+    expect(harness.toolOutputBytes).toBe(DEFAULT_HARNESS_SETTINGS.toolOutputBytes);
+});
+
+test("harness refuses unknown names and values out of range", () => {
+    const parse = (harness: unknown) => () => parseConfig({ ...validConfig, harness }, "/x/config.json", linuxHost);
+    expect(parse({ maxSteps: 10 })).toThrow(/harness\.maxSteps is not a harness setting/);
+    expect(parse({ steps: { general: 10 } })).toThrow(/harness\.steps\.general is not an agent/);
+    expect(parse({ steps: { build: 0 } })).toThrow(/harness\.steps\.build must be an integer from 1 to 1000/);
+    expect(parse({ toolOutputLines: 10 })).toThrow(/harness\.toolOutputLines/);
+    expect(parse({ contextShare: 1 })).toThrow(/harness\.contextShare must be a number from 0\.5 to 0\.95/);
+});
+
+test("harness.outputTokens must stay below OpenCode's share of the context", () => {
+    // 65536 tokens of context, of which OpenCode gets three quarters: 49152.
+    expect(() => parseConfig({ ...validConfig, harness: { outputTokens: 49152 } }, "/x/config.json", linuxHost)).toThrow(
+        /harness\.outputTokens must be less than OpenCode's share of the context, 49152 tokens/,
+    );
+    expect(parseConfig({ ...validConfig, harness: { outputTokens: 32768 } }, "config.json", linuxHost).harness.outputTokens).toBe(32768);
+});
+
+test("contextShare sets the part of the context that OpenCode gets", () => {
+    const config = parseConfig({ ...validConfig, harness: { contextShare: 0.9 } }, "config.json", linuxHost);
+    expect(opencodeContextTokens(config)).toBe(58982);
+});
+
+test("an override changes only the harness fields and steps it names", () => {
+    const config = parseConfig({ ...validConfig, harness: { steps: { build: 80 }, toolOutputLines: 800 } }, "config.json", linuxHost);
+    const overridden = applyOverride(config, { harness: { steps: { explore: 60 } } }, "override.json", linuxHost);
+    expect(overridden.harness.steps).toEqual({ ...DEFAULT_HARNESS_SETTINGS.steps, build: 80, explore: 60 });
+    expect(overridden.harness.toolOutputLines).toBe(800);
 });

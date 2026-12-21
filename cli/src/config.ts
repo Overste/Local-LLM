@@ -40,7 +40,42 @@ export interface HarnessConfig {
     timeZone: string;
     // Runtimes the opencode image holds besides Node, PHP and Python: see language-packs.ts.
     languages: string[];
+    harness: HarnessSettings;
 }
+
+// The limits OpenCode works within. A config without them gets the defaults below, which suit a
+// small local model with a context of about 32k tokens.
+export interface HarnessSettings {
+    // The most turns each agent may take for one request. Stops a model that repeats itself.
+    steps: AgentSteps;
+    // The output of one tool call is cut at this many lines or bytes, whichever comes first.
+    toolOutputLines: number;
+    toolOutputBytes: number;
+    // The most tokens the model may write in one answer.
+    outputTokens: number;
+    // The part of model.contextTokens that OpenCode counts with. OpenCode estimates tokens up to
+    // 25% too low for code, so it gets less than the whole context.
+    contextShare: number;
+}
+
+export interface AgentSteps {
+    build: number;
+    plan: number;
+    explore: number;
+    review: number;
+}
+
+export const AGENT_NAMES = ["build", "plan", "explore", "review"] as const;
+
+export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
+    steps: { build: 50, plan: 30, explore: 30, review: 20 },
+    toolOutputLines: 400,
+    toolOutputBytes: 16384,
+    outputTokens: 16384,
+    contextShare: 0.75,
+};
+
+const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare"];
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 export const SSH_HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
@@ -206,6 +241,69 @@ function parseLanguages(value: unknown, source: string): string[] {
     return languages;
 }
 
+function parseSteps(value: unknown, source: string): AgentSteps {
+    if (value === undefined) {
+        return { ...DEFAULT_HARNESS_SETTINGS.steps };
+    }
+    const steps = requireRecord(value, source, "harness.steps");
+    for (const name of Object.keys(steps)) {
+        if (!(AGENT_NAMES as readonly string[]).includes(name)) {
+            throw configError(source, `harness.steps.${name}`, `is not an agent; use ${AGENT_NAMES.join(", ")}`);
+        }
+    }
+
+    const result: AgentSteps = { ...DEFAULT_HARNESS_SETTINGS.steps };
+    for (const name of AGENT_NAMES) {
+        if (steps[name] !== undefined) {
+            result[name] = requireInteger(steps[name], source, `harness.steps.${name}`, 1, 1000);
+        }
+    }
+    return result;
+}
+
+function parseHarness(value: unknown, source: string, contextTokens: number): HarnessSettings {
+    // A config from before this field has none: OpenCode gets the defaults.
+    if (value === undefined) {
+        return { ...DEFAULT_HARNESS_SETTINGS, steps: { ...DEFAULT_HARNESS_SETTINGS.steps } };
+    }
+    const harness = requireRecord(value, source, "harness");
+
+    // A misspelled name would otherwise change nothing, without a word.
+    for (const name of Object.keys(harness)) {
+        if (!HARNESS_FIELD_NAMES.includes(name)) {
+            throw configError(source, `harness.${name}`, `is not a harness setting; use ${HARNESS_FIELD_NAMES.join(", ")}`);
+        }
+    }
+
+    const result: HarnessSettings = {
+        ...DEFAULT_HARNESS_SETTINGS,
+        steps: parseSteps(harness.steps, source),
+    };
+    if (harness.toolOutputLines !== undefined) {
+        result.toolOutputLines = requireInteger(harness.toolOutputLines, source, "harness.toolOutputLines", 50, 10000);
+    }
+    if (harness.toolOutputBytes !== undefined) {
+        result.toolOutputBytes = requireInteger(harness.toolOutputBytes, source, "harness.toolOutputBytes", 4096, 1048576);
+    }
+    if (harness.contextShare !== undefined) {
+        result.contextShare = requireNumber(harness.contextShare, source, "harness.contextShare", 0.5, 0.95);
+    }
+    if (harness.outputTokens !== undefined) {
+        result.outputTokens = requireInteger(harness.outputTokens, source, "harness.outputTokens", 256, null);
+    }
+
+    // An answer cannot be longer than the context OpenCode counts with.
+    const opencodeTokens = Math.floor(contextTokens * result.contextShare);
+    if (harness.outputTokens !== undefined && result.outputTokens >= opencodeTokens) {
+        throw configError(
+            source,
+            "harness.outputTokens",
+            `must be less than OpenCode's share of the context, ${opencodeTokens} tokens, not ${result.outputTokens}`,
+        );
+    }
+    return result;
+}
+
 export function parseConfig(value: unknown, source: string, host: HostInfo): HarnessConfig {
     const config = requireRecord(value, source, "config");
 
@@ -214,13 +312,16 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         throw configError(source, "projectsDir", `must be an absolute path, not ${describeValue(projectsDir)}`);
     }
 
+    const model = parseModel(config.model, source);
+
     return {
         projectsDir,
-        model: parseModel(config.model, source),
+        model,
         tunnel: parseTunnel(config.tunnel, source, host),
         rulesFile: requireNullableNonEmptyString(config.rulesFile, source, "rulesFile"),
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
+        harness: parseHarness(config.harness, source, model.contextTokens),
     };
 }
 
@@ -246,6 +347,15 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.tunnel !== undefined) {
         merged.tunnel = overrideFields.tunnel;
+    }
+    if (overrideFields.harness !== undefined) {
+        const harnessOverride = requireRecord(overrideFields.harness, source, "harness");
+        const harness: Record<string, unknown> = { ...base.harness, ...harnessOverride };
+        if (harnessOverride.steps !== undefined) {
+            const stepsOverride = requireRecord(harnessOverride.steps, source, "harness.steps");
+            harness.steps = { ...base.harness.steps, ...stepsOverride };
+        }
+        merged.harness = harness;
     }
 
     return parseConfig(merged, source, host);
@@ -293,7 +403,8 @@ export function saveConfig(host: HostInfo, config: HarnessConfig): string {
     return filePath;
 }
 
-// OpenCode estimates tokens up to 25% too low for code, so it gets three quarters of the context.
+// OpenCode estimates tokens up to 25% too low for code, so by default it gets three quarters of
+// the context: harness.contextShare.
 export function opencodeContextTokens(config: HarnessConfig): number {
-    return Math.floor((config.model.contextTokens * 3) / 4);
+    return Math.floor(config.model.contextTokens * config.harness.contextShare);
 }

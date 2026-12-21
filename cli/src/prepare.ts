@@ -9,9 +9,10 @@ import { configDir, dataDir, pathFor, type HostInfo } from "./host.ts";
 import { validateProjectsDir } from "./network-drive.ts";
 import { HarnessError } from "./output.ts";
 import type { CommandRunner } from "./process-runner.ts";
-import { renderOpencodeConfig } from "./render.ts";
+import { renderAgentFile, renderOpencodeConfig } from "./render.ts";
 
 const OPENCODE_TEMPLATE_PATH = "opencode/opencode.json.tmpl";
+const AGENTS_FOLDER = "opencode/config/agents/";
 
 // A compiled binary runs from a virtual file system; only a run from source sits in the repo.
 export function runsFromSource(): boolean {
@@ -62,6 +63,23 @@ function findOpencodeTemplate(): string {
     throw new HarnessError(`the embedded file ${OPENCODE_TEMPLATE_PATH} is missing from this build of ${TOOL_NAME}`);
 }
 
+// Writes the agent files into the run folder, with the steps of the config. compose.yaml mounts
+// that folder, read-only, as OpenCode's agents. Each file is overwritten in place: a running
+// container keeps seeing the folder.
+export function writeAgentFiles(agentsDir: string, config: HarnessConfig): void {
+    fs.mkdirSync(agentsDir, { recursive: true });
+    for (const file of EMBEDDED_FILES) {
+        if (!file.path.startsWith(AGENTS_FOLDER)) {
+            continue;
+        }
+        const fileName = file.path.slice(AGENTS_FOLDER.length);
+        const targetPath = path.join(agentsDir, fileName);
+        fs.writeFileSync(targetPath, renderAgentFile(fileName, file.content, config));
+        // OpenCode in the container may run as another user than the owner of the file.
+        fs.chmodSync(targetPath, 0o644);
+    }
+}
+
 function currentUserIds(): UserIds | null {
     if (typeof process.getuid !== "function" || typeof process.getgid !== "function") {
         return null;
@@ -89,6 +107,7 @@ export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeCo
     fs.mkdirSync(runDir, { recursive: true });
     fs.writeFileSync(hostPath.join(runDir, "opencode.json"), renderOpencodeConfig(findOpencodeTemplate(), config));
     fs.writeFileSync(hostPath.join(runDir, "opencode-rules.md"), readRulesFile(host, config));
+    writeAgentFiles(hostPath.join(runDir, "agents"), config);
 
     return {
         host,

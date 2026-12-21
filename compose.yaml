@@ -159,8 +159,9 @@ services:
       - { type: bind, source: "${RUN_DIR}/opencode-rules.md", target: /home/opencode/.config/opencode/AGENTS.md, read_only: true }
       # The agents and plugins from this repo. Only these folders are mounted:
       # OpenCode writes its own state into its config folder, so that cannot be
-      # read-only.
-      - ./opencode/config/agents:/home/opencode/.config/opencode/agents:ro
+      # read-only. The CLI writes the agents into RUN_DIR with the steps of the
+      # config (harness.steps); every other line is as in opencode/config/agents.
+      - ${RUN_DIR}/agents:/home/opencode/.config/opencode/agents:ro
       - ./opencode/config/plugins:/home/opencode/.config/opencode/plugins:ro
       - opencode-data:/home/opencode/.local
 

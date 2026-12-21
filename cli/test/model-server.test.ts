@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { HarnessConfig } from "../src/config.ts";
+import { DEFAULT_HARNESS_SETTINGS, type HarnessConfig } from "../src/config.ts";
 import { ollamaCreateRequest, unreachableEndpointError } from "../src/model-server.ts";
 
 const localOllamaConfig: HarnessConfig = {
@@ -9,6 +9,7 @@ const localOllamaConfig: HarnessConfig = {
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
     languages: [],
+    harness: DEFAULT_HARNESS_SETTINGS,
 };
 
 const tunnelConfig: HarnessConfig = {

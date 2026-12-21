@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseConfig } from "../src/config.ts";
+import { DEFAULT_HARNESS_SETTINGS, parseConfig } from "../src/config.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import {
     composeEnvironment,
@@ -28,6 +28,7 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
             languages: [],
+            harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",
         host,

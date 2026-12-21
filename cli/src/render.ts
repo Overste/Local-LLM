@@ -1,4 +1,4 @@
-import { opencodeContextTokens, type HarnessConfig } from "./config.ts";
+import { AGENT_NAMES, opencodeContextTokens, type HarnessConfig } from "./config.ts";
 
 // Replaces ${KEY} for the given keys only. Every other ${...} stays as it is.
 export function renderTemplate(template: string, values: Record<string, string>): string {
@@ -25,5 +25,33 @@ export function renderOpencodeConfig(template: string, config: HarnessConfig): s
         MODEL_NAME: escapeForJsonString(name),
         MODEL_DISPLAY_NAME: escapeForJsonString(displayName),
         OPENCODE_CTX: String(opencodeContextTokens(config)),
+        TOOL_OUTPUT_LINES: String(config.harness.toolOutputLines),
+        TOOL_OUTPUT_BYTES: String(config.harness.toolOutputBytes),
+        OUTPUT_TOKENS: String(config.harness.outputTokens),
     });
+}
+
+// The file name of an agent, such as "build" for build.md, or null for any other file.
+function agentNameOfFile(fileName: string): (typeof AGENT_NAMES)[number] | null {
+    for (const name of AGENT_NAMES) {
+        if (fileName === `${name}.md`) {
+            return name;
+        }
+    }
+    return null;
+}
+
+// Puts the steps from harness.steps in the "steps:" line of an agent file's front matter. Every
+// other line, the permission rules included, stays as it is.
+export function renderAgentFile(fileName: string, content: string, config: HarnessConfig): string {
+    const agentName = agentNameOfFile(fileName);
+    if (agentName === null) {
+        return content;
+    }
+    const steps = config.harness.steps[agentName];
+    const stepsLine = /^steps: \d+$/m;
+    if (!stepsLine.test(content)) {
+        throw new Error(`the agent file ${fileName} has no "steps:" line to set`);
+    }
+    return content.replace(stepsLine, `steps: ${steps}`);
 }
