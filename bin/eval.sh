@@ -494,10 +494,11 @@ for task in "${task_names[@]}"; do
     # cannot hang on a question. A run that stops early still gets checked.
     # exec gets no terminal on stdin: a terminal would make it allocate a TTY,
     # which merges stderr into the events file. require-harness starts OpenCode
-    # only with its rules and plugins, as opencode and acp do.
+    # only with its rules and plugins, as opencode and acp do. Without --title,
+    # OpenCode first asks the model to name the session, and the task waits for it.
     agent_stopped=0
     "${local_llm[@]}" exec --workdir "$project_dir" \
-      require-harness timeout "$task_timeout" opencode run --agent build --format json "$prompt" \
+      require-harness timeout "$task_timeout" opencode run --agent build --title eval --format json "$prompt" \
       </dev/null >"$events" 2>/dev/null || agent_stopped=1
     seconds=$((SECONDS - started_seconds))
 
