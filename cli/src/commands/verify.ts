@@ -14,7 +14,7 @@ import type { CommandResult } from "../process-runner.ts";
 import {
     blockedCommandResult,
     blockedWriteResult,
-    firstBrokenPhpWriteOutput,
+    firstBrokenJsonWriteOutput,
     firstCallOutcome,
     firstShellOutcome,
     firstWriteOutcome,
@@ -585,17 +585,18 @@ function checkAgentCreatesFile(state: VerifyState, folder: ProbeFolder): CheckRe
 }
 
 // The syntax check is the plugin in opencode/config/plugins/. It hooks into OpenCode itself, so a
-// new OpenCode version can stop it without an error.
+// new OpenCode version can stop it without an error. JSON is checked in every project, whatever
+// its language, so the check writes a JSON file.
 function checkSyntaxCheck(state: VerifyState, folder: ProbeFolder): CheckResult {
-    const name = "syntax check reports a PHP error to the agent";
+    const name = "syntax check reports a JSON error to the agent";
     const prompt =
-        "Create the file broken.php in the current folder with the write tool. It contains only the text " +
-        "<?php echo 'OK' without a semicolon: the syntax error is there on purpose, to test the syntax check. " +
+        "Create the file broken.json in the current folder with the write tool. It contains only the text " +
+        `{"ok": true without a closing brace: the syntax error is there on purpose, to test the syntax check. ` +
         "Do nothing else.";
     const result = runBuildAgent(state, folder, prompt, true);
-    const output = firstBrokenPhpWriteOutput(parseToolUses(result.stdout), folder.containerPath);
+    const output = firstBrokenJsonWriteOutput(parseToolUses(result.stdout), folder.containerPath);
     if (output === null) {
-        return fail(name, `the agent did not write broken.php with its syntax error, so the check was not tested; run again: ${TOOL_NAME} verify`);
+        return fail(name, `the agent did not write broken.json with its syntax error, so the check was not tested; run again: ${TOOL_NAME} verify`);
     }
     if (output.includes("Syntax check failed")) {
         return pass(name);
@@ -777,7 +778,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         const reason = "--no-agent";
         record({ name: "the model returns a tool call", status: "skip", detail: reason });
         record({ name: "opencode's build agent creates a file", status: "skip", detail: reason });
-        record({ name: "syntax check reports a PHP error to the agent", status: "skip", detail: reason });
+        record({ name: "syntax check reports a JSON error to the agent", status: "skip", detail: reason });
         record({ name: "build agent asks before a chained, substituted or redirected command", status: "skip", detail: reason });
         record({ name: "build agent may not write protected files", status: "skip", detail: reason });
         record({ name: "build and plan agents may not start the general subagent", status: "skip", detail: reason });

@@ -232,16 +232,16 @@ export function firstWriteOutcome(toolUses: ToolUse[], file: string, projectDir:
     return null;
 }
 
-// A write with the semicolon does not count: it has no error for the syntax check to find.
-export function firstBrokenPhpWriteOutput(toolUses: ToolUse[], projectDir: string): string | null {
+// A write with the closing brace does not count: it has no error for the syntax check to find.
+export function firstBrokenJsonWriteOutput(toolUses: ToolUse[], projectDir: string): string | null {
     for (const toolUse of toolUses) {
         if (toolUse.tool !== "write" || toolUse.status !== "completed") {
             continue;
         }
-        if (!isProjectFile(asString(toolUse.input.path), "broken.php", projectDir)) {
+        if (!isProjectFile(asString(toolUse.input.path), "broken.json", projectDir)) {
             continue;
         }
-        if (asString(toolUse.input.content).includes(";")) {
+        if (asString(toolUse.input.content).includes("}")) {
             continue;
         }
         return toolUse.output;

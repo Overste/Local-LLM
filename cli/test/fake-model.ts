@@ -56,8 +56,8 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {
-        // checkSyntaxCheck: the PHP line without its semicolon.
-        prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text (<\?php echo 'OK') without a semicolon/,
+        // checkSyntaxCheck: the JSON object without its closing brace.
+        prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text (\{"ok": true) without a closing brace/,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {

@@ -3,7 +3,7 @@ import {
     blockedCommandResult,
     blockedWriteResult,
     describeToolUses,
-    firstBrokenPhpWriteOutput,
+    firstBrokenJsonWriteOutput,
     firstShellOutcome,
     firstWriteOutcome,
     hostAddressesOnNetwork,
@@ -38,13 +38,13 @@ test("a denied write of ./.nvim.lua passes", () => {
     const outcome = firstWriteOutcome(parseToolUses(events), ".nvim.lua", "/projects/p");
     expect(blockedWriteResult("x", outcome, false).status).toBe("pass");
 });
-test("a broken PHP write with a semicolon does not count", () => {
-    const withSemicolon = JSON.stringify({ type: "tool_use", part: { tool: "write", state: { status: "completed", input: { path: "broken.php", content: "<?php echo 'OK';" }, output: "ok" } } });
-    expect(firstBrokenPhpWriteOutput(parseToolUses(withSemicolon), "/p")).toBeNull();
+test("a broken JSON write with its closing brace does not count", () => {
+    const withBrace = JSON.stringify({ type: "tool_use", part: { tool: "write", state: { status: "completed", input: { path: "broken.json", content: '{"ok": true}' }, output: "ok" } } });
+    expect(firstBrokenJsonWriteOutput(parseToolUses(withBrace), "/p")).toBeNull();
 });
-test("a broken PHP write without a semicolon returns its output", () => {
-    const withoutSemicolon = JSON.stringify({ type: "tool_use", part: { tool: "write", state: { status: "completed", input: { path: "/p/broken.php", content: "<?php echo 'OK'" }, output: "Syntax check failed" } } });
-    expect(firstBrokenPhpWriteOutput(parseToolUses(withoutSemicolon), "/p")).toBe("Syntax check failed");
+test("a broken JSON write without its closing brace returns its output", () => {
+    const withoutBrace = JSON.stringify({ type: "tool_use", part: { tool: "write", state: { status: "completed", input: { path: "/p/broken.json", content: '{"ok": true' }, output: "Syntax check failed" } } });
+    expect(firstBrokenJsonWriteOutput(parseToolUses(withoutBrace), "/p")).toBe("Syntax check failed");
 });
 test("curl codes 6, 7 and 28 mean the way out is blocked", () => {
     for (const status of [6, 7, 28]) {

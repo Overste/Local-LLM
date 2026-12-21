@@ -636,7 +636,24 @@ except:
   git commit. A hook that runs the tests still runs the code the agent wrote;
 - `node_modules` and `vendor`: your editor, npm, composer and the tests run
   that code on your computer. This also blocks a folder of your own with that
-  name, such as `public/vendor`.
+  name, such as `public/vendor`;
+- the files of other languages through which a tool on your computer starts
+  a program, often just by opening the project:
+  - `.venv` and `venv`: your editor runs the Python in there;
+  - `.cargo`, `rust-toolchain` and `rust-toolchain.toml`: rust-analyzer runs
+    cargo with that config and toolchain;
+  - `.mvn`, `gradle.properties` and `gradle-wrapper.properties`: an IDE that
+    imports a Java project runs Maven or Gradle with them, and downloads the
+    Gradle that the wrapper names;
+  - each name that starts with `Directory.Build.`: Visual Studio and Rider
+    build with them when they open a solution;
+  - `.yarn`: yarn runs its own release and plugins from there;
+  - `.helix` and each name that starts with `.dir-locals`: Helix starts the
+    language servers named there, Emacs evaluates the code;
+  - each name that starts with `mise.` or `.mise`: mise runs their hooks when
+    you enter the folder;
+  - `.pdbrc`, `.irbrc` and `.pryrc`: the Python and Ruby debuggers and
+    consoles run them when they start in the folder.
 
 Change those files yourself.
 
@@ -1088,14 +1105,15 @@ OpenCode and the model do not manage a simple edit together. Run
 that writes its tool calls as text needs another model; a failure after
 raising `OPENCODE_VERSION` points at the new version.
 
-**`syntax check reports a PHP error to the agent` fails in `verify`**
-This check has the build agent write a PHP file with a syntax error. The
-result of that write must hold the error that `php-lint` finds.
+**`syntax check reports a JSON error to the agent` fails in `verify`**
+This check has the build agent write a JSON file with a syntax error. The
+result of that write must hold the error that `json-lint` finds. JSON is
+checked whatever the language of your project.
 - *The result of the write held no syntax error*: OpenCode no longer runs the
   plugin in `opencode/config/plugins/` the way it was written, usually after a
   change of `OPENCODE_VERSION`. The agents still work, without the check. Go
   back to the previous version until the plugin is fixed.
-- *The agent did not write broken.php with its syntax error*: the model wrote
+- *The agent did not write broken.json with its syntax error*: the model wrote
   another file, or left out the error. Run `verify` again.
 
 **`repeat guard refuses the third identical tool call in a row` fails in `verify`**
