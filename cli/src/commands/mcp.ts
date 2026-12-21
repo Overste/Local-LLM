@@ -153,6 +153,8 @@ function toolText(text: string, isError: boolean): ToolResult {
     return { content: [{ type: "text", text }], isError };
 }
 
+// Without --title, OpenCode first asks the model to name the session. A local model server answers
+// one request at a time, so the question waited for that name: about 6 s with gemma4:e4b.
 function questionCommand(prompt: string): string[] {
     return [
         REQUIRE_HARNESS,
@@ -165,6 +167,8 @@ function questionCommand(prompt: string): string[] {
         "--format",
         "json",
         "--archived",
+        "--title",
+        EXPLORE_TOOL,
         prompt,
     ];
 }

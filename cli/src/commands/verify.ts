@@ -36,6 +36,8 @@ const JSON_HEADER = "Content-Type: application/json";
 const MODELS_NETWORK = `${TOOL_NAME}_models`;
 // The subnets of a network with their gateways, as a JSON array: an IPv4 and an IPv6 one at most.
 const IPAM_CONFIG_FORMAT = "{{json .IPAM.Config}}";
+// verify names its OpenCode sessions itself, so that OpenCode does not ask the model for a name.
+const VERIFY_SESSION_TITLE = "verify";
 
 interface VerifyState {
     context: ComposeContext;
@@ -525,8 +527,10 @@ async function checkToolCall(state: VerifyState): Promise<CheckResult> {
 //
 // CI runs these checks with the fake model in cli/test/fake-model.ts, which knows their prompts,
 // and the one of checkToolCall, by their text: change both together.
+//
+// The title spares a request: without one, OpenCode first asks the model to name the session.
 function runAgent(state: VerifyState, folder: ProbeFolder, agent: string, prompt: string, jsonEvents: boolean): CommandResult {
-    const command = ["opencode", "run", "--agent", agent];
+    const command = ["opencode", "run", "--agent", agent, "--title", VERIFY_SESSION_TITLE];
     if (jsonEvents) {
         command.push("--format", "json");
     }
@@ -561,7 +565,7 @@ function checkNoSkill(state: VerifyState, folder: ProbeFolder): CheckResult {
     const script =
         `mkdir -p "${skillFolder}" && ` +
         `printf -- '---\\nname: ${skillId}\\ndescription: A skill for a check of verify.\\n---\\nSay OK.\\n' > "${skillFolder}/SKILL.md" && ` +
-        'exec opencode run --agent build --format json "$0"';
+        `exec opencode run --agent build --title ${VERIFY_SESSION_TITLE} --format json "$0"`;
     const result = runInContainer(state, folder.containerPath, ["sh", "-c", script, prompt]);
     const outcome = firstCallOutcome(parseToolUses(result.stdout), "skill", "id", skillId);
     return refusedCallResult(name, outcome);
