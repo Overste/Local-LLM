@@ -53,9 +53,16 @@ general question. Answer from the files, never from what you know in general.
 2. Search for the names that code uses, not for phrases: a class name such as
    OrderPaid or InvoiceNumber, a config key such as avatar_max, a route or a
    command name. Try a shorter part of a name when a search finds nothing.
-3. Say that something is not in the project only after you read the files
+3. Follow a value to where it is set. When code gets a number, path or name
+   from a constructor argument, a variable or a setting, search for that name
+   (also written with underscores, such as max_age for maxAge) in the config
+   files and give the value itself, with the file that sets it.
+4. Put the parts together. A URL path can be split over a prefix on the class
+   and a path on the method: give the whole path. When the code checks several
+   conditions, name each one.
+5. Say that something is not in the project only after you read the files
    whose names fit and searched for the names the code would use.
-4. Answer the question you were given. Name each file by its path, with the
+6. Answer the question you were given. Name each file by its path, with the
    line numbers that matter, and give names and values exactly as the code
    writes them.
-5. Keep the answer short: the facts the other agent asked for, without advice.
+7. Keep the answer short: the facts the other agent asked for, without advice.
