@@ -8,6 +8,7 @@
 #   bin/eval-explore.sh vat-germany refunds      only these questions
 #   EVAL_REPEAT=3 bin/eval-explore.sh            each question three times
 #   EVAL_HINTS=1 bin/eval-explore.sh             pass each question's hints
+#   EVAL_SIZE=l bin/eval-explore.sh              the project made about 100 times larger
 #   EVAL_ORACLE=1 bin/eval-explore.sh            test the checks, without a model
 #   EVAL_REPORT=1 bin/eval-explore.sh            a table of the results so far
 # Settings, all optional:
@@ -18,6 +19,14 @@
 #                      the set's set.json, or else 1
 #   EVAL_HINTS         1 passes the hints of each question that has them to
 #                      explore_code, as an online LLM can; default 0, none
+#   EVAL_SIZE          the size of the project: s as it is (default), m with
+#                      about 300 files added, l with about 3,000, see
+#                      cli/src/explore-grow.ts. The questions stay the same, so
+#                      the report shows how the answers change with the size.
+#                      m and l also add the files of the set's decoys folder,
+#                      if it has one: files that look like an answer but are
+#                      not. m and l need Bun. Measure all three with:
+#                      for size in s m l; do EVAL_SIZE=$size bin/eval-explore.sh; done
 #   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
 #                      column, default n/a
 #   EVAL_RESULTS       the results file, default out/explore-results.tsv
@@ -143,6 +152,12 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       if ("hints" in field && $field["hints"] == "yes") {
         column = column " hints"
       }
+      # A row from before the size column was asked about the project as it is.
+      size = "s"
+      if ("size" in field && $field["size"] != "") {
+        size = $field["size"]
+      }
+      column = column " size=" size
       if (!(column in column_number)) {
         column_count++
         column_number[column] = column_count
@@ -171,10 +186,16 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
         add_measure(column, "overhead_seconds", $field["overhead_seconds"])
       }
       add_measure(column, "tool_calls", $field["tool_calls"])
+      if ($field["peak_prompt_tokens"] != "n/a") {
+        add_measure(column, "peak_prompt_tokens", $field["peak_prompt_tokens"])
+      }
+      if ("project_files" in field && $field["project_files"] != "") {
+        add_measure(column, "project_files", $field["project_files"])
+      }
     }
 
     END {
-      label_width = length("median tool calls")
+      label_width = length("median peak prompt tokens")
       for (q = 1; q <= question_count; q++) {
         if (length(question_name[q]) > label_width) {
           label_width = length(question_name[q])
@@ -236,9 +257,22 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
         printf "  %-" width[c] "s", column_median(column_name[c], "tool_calls", "%.0f")
       }
       printf "\n"
+
+      printf "%-" label_width "s", "median peak prompt tokens"
+      for (c = 1; c <= column_count; c++) {
+        printf "  %-" width[c] "s", column_median(column_name[c], "peak_prompt_tokens", "%.0f")
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "project files"
+      for (c = 1; c <= column_count; c++) {
+        printf "  %-" width[c] "s", column_median(column_name[c], "project_files", "%.0f")
+      }
+      printf "\n"
     }' "$results_file"
   echo
-  echo "Columns: model, context, KV cache, sampling, harness commit. Cells: right answers of answers."
+  echo "Columns: model, context, KV cache, sampling, harness commit, hints if given, project size"
+  echo "(EVAL_SIZE). Cells: right answers of answers."
   echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
   echo "Overhead seconds: the median time of a question that needs no work, the part of each answer"
   echo "that does not depend on the question, such as starting the container and OpenCode."
@@ -418,6 +452,12 @@ kv_cache="${EVAL_KV_CACHE:-n/a}"
 use_hints="${EVAL_HINTS:-0}"
 [[ "$use_hints" =~ ^[01]$ ]] ||
   die "EVAL_HINTS must be 0 or 1, got '$use_hints'" "for example: EVAL_HINTS=1 bin/eval-explore.sh"
+project_size="${EVAL_SIZE:-s}"
+[[ "$project_size" =~ ^[sml]$ ]] ||
+  die "EVAL_SIZE must be s, m or l, got '$project_size'" "for example: EVAL_SIZE=l bin/eval-explore.sh"
+if [ "$project_size" != s ]; then
+  need bun "install Bun from https://bun.sh: EVAL_SIZE=$project_size makes the project larger with it"
+fi
 run_id="$(date +%Y%m%d-%H%M%S)"
 # out/ is not in git: the answers quote the project.
 runs_dir="$repo_root/out/explore-runs/$run_id"
@@ -476,6 +516,17 @@ done
 info "Copying $source_project_dir to $project_dir"
 tar -C "$source_project_dir" ${tar_excludes[@]+"${tar_excludes[@]}"} -cf - . | tar -C "$project_dir" -xf - ||
   die "could not copy the project $source_project_dir" "check that you may read it and that the projects folder has room"
+# The copy grows, the project of the set stays as it is.
+if [ "$project_size" != s ]; then
+  grow_args=(--size "$project_size")
+  if [ -d "$set_dir/decoys" ]; then
+    grow_args+=(--decoys "$set_dir/decoys")
+  fi
+  info "Making the copy larger: size $project_size"
+  bun "$repo_root/cli/scripts/grow-explore-project.ts" "$project_dir" "${grow_args[@]}" ||
+    die "could not make the project larger" "run bin/eval-explore.sh without EVAL_SIZE, or see the error above"
+fi
+project_files="$(find "$project_dir" -type f | wc -l | tr -d ' ')"
 
 mcp_log="$runs_dir/mcp.log"
 "${local_llm[@]}" mcp </dev/null >"$mcp_log" 2>&1 &
@@ -558,7 +609,7 @@ done
 overhead_seconds="$(awk -v first="${overhead_times[1]}" -v second="${overhead_times[2]}" 'BEGIN { printf "%.1f", (first + second) / 2000 }')"
 info "Fixed cost of a question: $overhead_seconds seconds"
 
-results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints')"
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints\tsize\tproject_files')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -594,7 +645,7 @@ if [ "$use_hints" = 1 ]; then
   hints_column=yes
   hints_note="with the hints of each question that has them"
 fi
-info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note"
+info "Asking ${#question_ids[@]} question(s) $repeat_count time(s) each of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note, project size $project_size ($project_files files)"
 printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
 
 for question_id in "${question_ids[@]}"; do
@@ -654,10 +705,10 @@ for question_id in "${question_ids[@]}"; do
     reason="$(tr '\t\n' '  ' <<<"$reason")"
 
     printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" >>"$results_file"
   done
 done
 

@@ -35,6 +35,17 @@ Leave out what the questions are not about, such as `vendor`: the copy then
 takes less time. The model can then not read it either, so keep a folder
 that an answer needs.
 
+## A larger project
+
+`EVAL_SIZE=m` or `EVAL_SIZE=l` adds about 300 or 3,000 files to the copy of
+your project, about subjects such as Warehouse or SupplierRating, in
+`src/Entity`, `src/Controller`, `migrations` and other folders. The eval stops
+when your project has a file at one of those paths already. Put files that look
+like an answer but are not, such as an old class nobody calls, in a `decoys`
+folder next to `questions.json`, at the path they get in the project: `m` and
+`l` add them too. Your own project is usually large already, so `s` is the
+size to start with.
+
 ## Proposed questions
 
 Without `questions.json`, the eval proposes questions about facts that a

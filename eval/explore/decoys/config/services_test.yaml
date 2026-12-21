@@ -1,0 +1,5 @@
+# Only in the test environment: small limits, so the tests run fast.
+parameters:
+    app.avatar_max_bytes: 1024
+    app.avatar_dir: '%kernel.project_dir%/var/test/avatars'
+    app.token_max_age_days: 1

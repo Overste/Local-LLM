@@ -1,0 +1,6 @@
+# Only in the test environment: each message is handled at once.
+framework:
+    messenger:
+        routing:
+            App\Message\GenerateInvoicePdf: sync
+            App\Message\SendOrderConfirmation: sync
