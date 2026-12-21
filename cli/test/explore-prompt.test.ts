@@ -125,3 +125,16 @@ test("explorePrompt names the project's languages when a marker file is listed",
     expect(prompt).toContain("The project is written in: Go (go.mod). Search for the names and files of that language.");
     expect(explorePrompt("q", { paths: ["main.go"], truncated: false }, null)).not.toContain("written in");
 });
+
+test("explorePrompt folds the largest folders of a large project and says how to find their files", () => {
+    const paths = ["src/Security/ProjectVoter.php"];
+    for (let index = 1; index <= 500; index++) {
+        paths.push(`migrations/Version${String(index).padStart(3, "0")}.php`);
+    }
+    const prompt = explorePrompt("Who may edit a project?", { paths, truncated: false }, null);
+    expect(prompt).toContain(
+        "The project's files (501). The largest folders are not listed, only counted, each followed by its files whose names" +
+            " fit the question. Find the other files in such a folder with glob or grep:\n" +
+            "src/Security/ProjectVoter.php\nmigrations/ (500 files, not listed)",
+    );
+});

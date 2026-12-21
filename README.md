@@ -340,14 +340,19 @@ The server has one tool, `explore_code`, with a project folder, a question
 and optional `hints`: what the online LLM already knows, such as a file or
 class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
 for at most 4 minutes, and returns the agent's last text. With the question
-it gives the agent the names of the project's files, at most 400, without
+it gives the agent the names of the project's files, without
 hidden folders, dependencies and build output (such as `vendor`,
 `node_modules`, `target`, `__pycache__`, and `bin` and `obj` next to a .NET
 project file) and what the simple lines of the project's `.gitignore` name
 (`dist`, `/build/`, `app/logs`, `*.log`; lines with other wildcards are left
 out): a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
-finding nothing. When the project folder holds a file such as
+finding nothing. A list of more than 400 lines is folded: the folder with the
+most files and subfolders of its own, such as `migrations/` or
+`src/Entity/`, becomes one line with its number of files, then the next,
+until the list fits. Under a folded folder come its files whose names hold a
+word of the question, such as `src/Entity/Customer.php` for a question about
+customers, at most 40 in all. When the project folder holds a file such as
 `composer.json`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
 `pom.xml` or a `.csproj`, the prompt also names the project's languages, so
 the agent searches the names and files of that language. Markdown files, such as `README.md`, `AGENTS.md` or
@@ -995,16 +1000,16 @@ reading the cached prompt. A server that keeps running between questions would
 save most of it, so it shows what such a change can gain at most.
 
 The test project has 34 files, and a real one has hundreds or thousands. A
-larger project makes the work harder: the file list in the prompt stops at 400
-files, a search finds more files with similar names, and each step fills more
-of the context. `EVAL_SIZE` asks the same questions about a larger copy of the
+larger project makes the work harder: the file list in the prompt no longer
+holds every file, a search finds more files with similar names, and each step
+fills more of the context. `EVAL_SIZE` asks the same questions about a larger copy of the
 project, so the report shows how the answers change with the size:
 
 | `EVAL_SIZE` | Files | What the copy gets |
 |---|---|---|
 | `s` (default) | 34 | Nothing: the project as it is |
 | `m` | about 350 | 25 modules, each an entity, repository, service, controller, form, two templates, two tests and three migrations, and the decoys |
-| `l` | about 3,000 | 250 such modules and the decoys. With the file list of today, the 750 migrations come before `src/` and push all of `src/` out of it |
+| `l` | about 3,000 | 250 such modules and the decoys. The file list in the prompt then folds `migrations/`, `templates/` and most folders of `src/` |
 
 The modules are about other subjects, such as Warehouse or SupplierRating,
 and their names hold no word of the questions, so the right answers stay the
