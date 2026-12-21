@@ -17,7 +17,16 @@ permissions:
   # (.gitmodules, and a .gitconfig that a git config includes), the tools that
   # run commands at each git commit (.husky, .pre-commit-config.yaml,
   # lefthook, captainhook.json, grumphp) and the editor, npm, composer and the
-  # tests with the code in node_modules and vendor. The last
+  # tests with the code in node_modules and vendor. Other languages have their
+  # own: an editor runs the Python in .venv or venv when it opens the project;
+  # rust-analyzer runs cargo with .cargo/config.toml and the toolchain that
+  # rust-toolchain(.toml) names; an IDE that imports a Java project runs Maven
+  # with .mvn and Gradle with gradle.properties and the distribution that
+  # gradle-wrapper.properties names; Visual Studio and Rider build with
+  # Directory.Build.props, .targets and .rsp when they open a solution; yarn
+  # runs the code in .yarn; Helix starts the language servers in .helix; Emacs
+  # evaluates .dir-locals.el; mise runs the hooks in mise.toml and .mise; and
+  # pdb, irb and pry run .pdbrc, .irbrc and .pryrc. The last
   # matching rule wins, and "*" also matches "/". These rules compare with the
   # letter case; the plugin
   # opencode/config/plugins/protect-files.ts refuses the same files in any
@@ -106,6 +115,38 @@ permissions:
   - { action: edit, resource: "*/node_modules/*", effect: deny }
   - { action: edit, resource: "vendor/*", effect: deny }
   - { action: edit, resource: "*/vendor/*", effect: deny }
+  - { action: edit, resource: ".venv/*", effect: deny }
+  - { action: edit, resource: "*/.venv/*", effect: deny }
+  - { action: edit, resource: "venv/*", effect: deny }
+  - { action: edit, resource: "*/venv/*", effect: deny }
+  - { action: edit, resource: ".cargo/*", effect: deny }
+  - { action: edit, resource: "*/.cargo/*", effect: deny }
+  - { action: edit, resource: ".mvn/*", effect: deny }
+  - { action: edit, resource: "*/.mvn/*", effect: deny }
+  - { action: edit, resource: "gradle.properties", effect: deny }
+  - { action: edit, resource: "*/gradle.properties", effect: deny }
+  - { action: edit, resource: "gradle-wrapper.properties", effect: deny }
+  - { action: edit, resource: "*/gradle-wrapper.properties", effect: deny }
+  - { action: edit, resource: ".yarn/*", effect: deny }
+  - { action: edit, resource: "*/.yarn/*", effect: deny }
+  - { action: edit, resource: ".helix/*", effect: deny }
+  - { action: edit, resource: "*/.helix/*", effect: deny }
+  - { action: edit, resource: ".pdbrc", effect: deny }
+  - { action: edit, resource: "*/.pdbrc", effect: deny }
+  - { action: edit, resource: ".irbrc", effect: deny }
+  - { action: edit, resource: "*/.irbrc", effect: deny }
+  - { action: edit, resource: ".pryrc", effect: deny }
+  - { action: edit, resource: "*/.pryrc", effect: deny }
+  - { action: edit, resource: "Directory.Build.*", effect: deny }
+  - { action: edit, resource: "*/Directory.Build.*", effect: deny }
+  - { action: edit, resource: "rust-toolchain*", effect: deny }
+  - { action: edit, resource: "*/rust-toolchain*", effect: deny }
+  - { action: edit, resource: ".dir-locals*", effect: deny }
+  - { action: edit, resource: "*/.dir-locals*", effect: deny }
+  - { action: edit, resource: "mise.*", effect: deny }
+  - { action: edit, resource: "*/mise.*", effect: deny }
+  - { action: edit, resource: ".mise*", effect: deny }
+  - { action: edit, resource: "*/.mise*", effect: deny }
   # Only these subagents. OpenCode's own "general" may run any command and go
   # online without asking.
   - { action: subagent, resource: "*", effect: deny }

@@ -636,7 +636,24 @@ except:
   git commit. A hook that runs the tests still runs the code the agent wrote;
 - `node_modules` and `vendor`: your editor, npm, composer and the tests run
   that code on your computer. This also blocks a folder of your own with that
-  name, such as `public/vendor`.
+  name, such as `public/vendor`;
+- the files of other languages through which a tool on your computer starts
+  a program, often just by opening the project:
+  - `.venv` and `venv`: your editor runs the Python in there;
+  - `.cargo`, `rust-toolchain` and `rust-toolchain.toml`: rust-analyzer runs
+    cargo with that config and toolchain;
+  - `.mvn`, `gradle.properties` and `gradle-wrapper.properties`: an IDE that
+    imports a Java project runs Maven or Gradle with them, and downloads the
+    Gradle that the wrapper names;
+  - each name that starts with `Directory.Build.`: Visual Studio and Rider
+    build with them when they open a solution;
+  - `.yarn`: yarn runs its own release and plugins from there;
+  - `.helix` and each name that starts with `.dir-locals`: Helix starts the
+    language servers named there, Emacs evaluates the code;
+  - each name that starts with `mise.` or `.mise`: mise runs their hooks when
+    you enter the folder;
+  - `.pdbrc`, `.irbrc` and `.pryrc`: the Python and Ruby debuggers and
+    consoles run them when they start in the folder.
 
 Change those files yourself.
 

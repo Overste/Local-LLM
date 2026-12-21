@@ -65,12 +65,35 @@ const protectedNames = [
     "captainhook.json",
     "node_modules",
     "vendor",
+    ".venv",
+    "venv",
+    ".cargo",
+    ".mvn",
+    "gradle.properties",
+    "gradle-wrapper.properties",
+    ".yarn",
+    ".helix",
+    ".pdbrc",
+    ".irbrc",
+    ".pryrc",
 ];
 
 // A path is also refused when one of its names starts with one of these, in any letter case.
 // lefthook reads lefthook.yml, .lefthook.toml, lefthook-local.json and more, and runs the scripts
-// in .lefthook and .lefthook-local. GrumPHP reads grumphp.yml, grumphp.yaml.dist and more.
-const protectedPrefixes = ["lefthook", ".lefthook", "grumphp."];
+// in .lefthook and .lefthook-local. GrumPHP reads grumphp.yml, grumphp.yaml.dist and more. MSBuild
+// reads Directory.Build.props, .targets and .rsp. rustup reads rust-toolchain and
+// rust-toolchain.toml. Emacs reads .dir-locals.el and .dir-locals-2.el. mise reads mise.toml,
+// mise.local.toml, .mise.toml and the .mise folder.
+const protectedPrefixes = [
+    "lefthook",
+    ".lefthook",
+    "grumphp.",
+    "Directory.Build.",
+    "rust-toolchain",
+    ".dir-locals",
+    "mise.",
+    ".mise",
+];
 
 // A path is also refused when one of its names ends with one of these, in any letter case. VS Code
 // opens a workspace file of any name, such as project.code-workspace.
