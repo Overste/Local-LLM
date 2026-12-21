@@ -59,8 +59,10 @@ those come from the tool's code and config.
    `general` subagent. No agent can search the web or fetch a page. A
    project cannot replace these rules: OpenCode in the container reads no
    config from it.
-5. **A syntax check.** After each edit of a PHP, TypeScript or JavaScript
-   file, the agent sees the syntax errors in the result of its edit.
+5. **A syntax check.** After each edit of a PHP, TypeScript, JavaScript,
+   Python, JSON, YAML or shell file, and of a Go or Ruby file when
+   [`languages`](#configuration) holds that language, the agent sees the
+   syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
    pick in the model menu cannot send code out. Ollama runs a model whose
    name ends in `:cloud` on ollama.com, also through the proxy, so turn off
