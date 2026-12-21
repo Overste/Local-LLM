@@ -343,7 +343,10 @@ for at most 4 minutes, and returns the agent's last text. With the question
 it gives the agent the names of the project's files, at most 400, without
 hidden folders and folders such as `vendor` and `node_modules`: a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
-finding nothing. When the agent gives
+finding nothing. Markdown files, such as `README.md`, `AGENTS.md` or
+`CLAUDE.md`, come first in that list, as documentation that can name the
+classes to look at. The agent reads them as data and answers from the code:
+OpenCode still takes no instructions from a project. When the agent gives
 no answer, the tool returns an error with the reason, and the online LLM looks
 it up itself. The tool's description asks for one thing per question: a
 question that asks several things can take longer than 4 minutes.
