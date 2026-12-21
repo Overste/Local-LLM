@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_HARNESS_SETTINGS, type HarnessConfig } from "../src/config.ts";
-import { ollamaCreateRequest, unreachableEndpointError } from "../src/model-server.ts";
+import { listsLoadedModel, ollamaCreateRequest, unreachableEndpointError } from "../src/model-server.ts";
 
 const localOllamaConfig: HarnessConfig = {
     projectsDir: "/home/ann/Projects",
@@ -53,4 +53,13 @@ test("an unreachable tunnel names the SSH host", () => {
         "check that ~/.ssh/authorized_keys on ann@gpu holds the line setup showed for /home/ann/.ssh/tunnel, " +
             "with port 11434, and that the model server runs on ann@gpu",
     );
+});
+
+test("Ollama's list of loaded models names a model with its tag", () => {
+    const loaded = { models: [{ name: "agent:latest" }, { name: "gemma4:e4b" }] };
+    expect(listsLoadedModel(loaded, "agent")).toBe(true);
+    expect(listsLoadedModel(loaded, "gemma4:e4b")).toBe(true);
+    expect(listsLoadedModel(loaded, "gemma4")).toBe(false);
+    expect(listsLoadedModel({ models: [] }, "agent")).toBe(false);
+    expect(listsLoadedModel("not found", "agent")).toBe(false);
 });

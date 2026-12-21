@@ -107,16 +107,16 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
 }
 
 // A request without a prompt loads the model, or unloads it with a keep_alive of 0. Ollama
-// unloads a model when its keep_alive runs out: 5 minutes after the last request by default, never
-// with -1. Each request sets it again, also OpenCode's, which send none and so get the default.
-export async function setOllamaKeepAlive(config: HarnessConfig, keepAlive: number): Promise<void> {
+// unloads a model when its keep_alive runs out: 5 minutes after the last request by default. A
+// number is in seconds. Each request sets it again, also OpenCode's, which send none and so get the default.
+export async function setOllamaKeepAlive(config: HarnessConfig, keepAliveSeconds: number): Promise<void> {
     const url = modelServerUrl(config) + "/api/generate";
     let response: Response;
     try {
         response = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: config.model.name, keep_alive: keepAlive, stream: false }),
+            body: JSON.stringify({ model: config.model.name, keep_alive: keepAliveSeconds, stream: false }),
         });
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -125,6 +125,40 @@ export async function setOllamaKeepAlive(config: HarnessConfig, keepAlive: numbe
     if (!response.ok) {
         throw new HarnessError(`POST ${url} answered ${response.status}: ${(await response.text()).trim()}`);
     }
+}
+
+// Whether the answer of Ollama's /api/ps, the list of loaded models, holds this model. Ollama adds
+// the tag "latest" to a name without a tag.
+export function listsLoadedModel(body: unknown, modelName: string): boolean {
+    if (typeof body !== "object" || body === null) {
+        return false;
+    }
+    const entries = (body as { models?: unknown }).models;
+    if (!Array.isArray(entries)) {
+        return false;
+    }
+    const names: (string | null)[] = [];
+    for (const entry of entries as unknown[]) {
+        names.push(readStringField(entry, "name"));
+    }
+    return names.includes(modelName) || names.includes(`${modelName}:latest`);
+}
+
+export async function ollamaModelIsLoaded(config: HarnessConfig): Promise<boolean> {
+    const url = modelServerUrl(config) + "/api/ps";
+    let response: Response;
+    let body: unknown;
+    try {
+        response = await fetch(url, { signal: AbortSignal.timeout(ENDPOINT_TIMEOUT_MS) });
+        body = await response.json();
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new HarnessError(`GET ${url} failed: ${reason}`, "start Ollama, or set model.port to the port it listens on");
+    }
+    if (!response.ok) {
+        throw new HarnessError(`GET ${url} answered ${response.status}`);
+    }
+    return listsLoadedModel(body, config.model.name);
 }
 
 function readStringField(entry: unknown, field: string): string | null {

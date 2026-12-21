@@ -370,11 +370,16 @@ question that asks several things can take longer than 4 minutes.
   request with an `Origin` header or another `Host`, so a web page in your
   browser cannot call it.
 - **One question at a time.** The next question waits until the GPU is free.
+  The wait counts in the client's 5 minutes, so a question that waited gets
+  less than 4 minutes, and one that waited longer than 4 gets an error at once.
+  When a client closes its connection, the server stops its question.
 - **The model stays loaded.** With Ollama, the server loads the model at the
-  start and keeps it in memory until Ctrl-C, when it unloads it. Ollama
+  start and keeps it in memory until it stops: with Ctrl-C, or when you close
+  its window. It then unloads the model. Ollama
   otherwise unloads it 5 minutes after the last request, and loading a 20B
   model takes about a minute of the question's 4. The model holds its GPU
-  memory all that time.
+  memory all that time. When the server is killed and cannot unload the
+  model, Ollama does so within 10 minutes.
 - **Only projects in the projects folder.**
 - **A model that can do it.** Test the model with your own questions first.
   `gpt-oss:20b` with 32768 context tokens answered 14 of 15 questions about a

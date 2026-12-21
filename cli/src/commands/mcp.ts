@@ -10,12 +10,20 @@ import { TOOL_NAME, TOOL_VERSION } from "../constants.ts";
 import { containerProjectsDir, runComposeCaptured } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
-import { setOllamaKeepAlive } from "../model-server.ts";
+import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import type { RunAnswer, RunStats } from "../verify-events.ts";
+import { runCaptured } from "../process-runner.ts";
 import type { CommandResult } from "../process-runner.ts";
+import {
+    CLIENT_TIMEOUT_SECONDS,
+    QUESTION_TIME_LIMIT_SECONDS,
+    QuestionAbandonedError,
+    QuestionQueue,
+    questionTimeLimitSeconds,
+} from "../question-queue.ts";
 import { REQUIRE_HARNESS, runInContainer } from "./opencode.ts";
 
 const LISTEN_ADDRESS = "127.0.0.1";
@@ -26,20 +34,24 @@ const SERVER_URL = `http://${LISTEN_ADDRESS}:${PORT}${ENDPOINT_PATH}`;
 // A web page whose DNS name points at 127.0.0.1 sends its own name as Host.
 const ALLOWED_HOST_HEADERS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`];
 
-// The longest that one question may take in the container. The client timeout in the start
-// text leaves room to start the container.
-const QUESTION_TIME_LIMIT_SECONDS = 240;
-const CLIENT_TIMEOUT_MS = 300000;
+const CLIENT_TIMEOUT_MS = CLIENT_TIMEOUT_SECONDS * 1000;
 // The exit status of "timeout" when it stopped the command.
 const TIMEOUT_EXIT_STATUS = 124;
-// A question is asked again only when the first try ended this soon, so that both stay well within
-// the client timeout.
+// A question is asked again only when the first try ended this soon, so that enough of the client
+// timeout is left.
 const ASK_AGAIN_WITHIN_SECONDS = 60;
 
-// Ollama's keep_alive values: keep the model loaded until another request changes it, or unload it now.
 // Loading a 20B model takes about a minute, which a question would otherwise lose after each pause.
-const KEEP_ALIVE_FOREVER = -1;
+// So the server keeps the model loaded, and asks for it again before the time runs out. Not forever:
+// when the server is killed and cannot unload the model, Ollama does so within this time.
+const KEEP_ALIVE_SECONDS = 600;
+const KEEP_ALIVE_REFRESH_MS = 240_000;
 const KEEP_ALIVE_UNLOAD = 0;
+
+// How the user or the system stops the server: Ctrl-C, kill, and closing the terminal window.
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+// Windows ends a program about 5 seconds after its window closed.
+const STOP_WAIT_MS = 3000;
 
 // The MCP versions this server answers to, newest first. It uses nothing that differs between them.
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -76,30 +88,24 @@ interface JsonRpcError {
 type RequestOutcome = { result: unknown } | { error: JsonRpcError };
 
 // The GPU answers one question at a time, so a question waits until the one before it is done.
-let questionQueue: Promise<unknown> = Promise.resolve();
-
-function runQueued<Result>(task: () => Promise<Result>): Promise<Result> {
-    const result = questionQueue.then(task);
-    // The next question waits for this one, also when it fails. The caller gets the failure from result.
-    questionQueue = result.catch(() => undefined);
-    return result;
-}
+const questionQueue = new QuestionQueue();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Set at Ctrl-C. A question that ends after it must not load the model again.
-let stopping = false;
+// Aborted when the server stops: it ends the running question, and a question that ends after it
+// must not load the model again.
+const serverStop = new AbortController();
 
 // OpenCode's requests set Ollama's default keep_alive of 5 minutes again, so this runs after each
 // question. A failure costs only speed, so it is reported and the answer still goes out.
 async function keepModelLoaded(config: HarnessConfig): Promise<void> {
-    if (stopping || config.model.serverKind !== "ollama") {
+    if (serverStop.signal.aborted || config.model.serverKind !== "ollama") {
         return;
     }
     try {
-        await setOllamaKeepAlive(config, KEEP_ALIVE_FOREVER);
+        await setOllamaKeepAlive(config, KEEP_ALIVE_SECONDS);
     } catch (error) {
         if (error instanceof HarnessError) {
             info(`could not keep the model loaded: ${error.what}`);
@@ -107,6 +113,26 @@ async function keepModelLoaded(config: HarnessConfig): Promise<void> {
         }
         throw error;
     }
+}
+
+// Runs on a timer between questions. A model that Ollama unloaded for another one stays unloaded
+// until the next question, so the two do not push each other out of the GPU's memory.
+async function refreshKeepAlive(config: HarnessConfig): Promise<void> {
+    if (questionQueue.isBusy()) {
+        return;
+    }
+    try {
+        if (!(await ollamaModelIsLoaded(config))) {
+            return;
+        }
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            info(`could not see whether the model is loaded: ${error.what}`);
+            return;
+        }
+        throw error;
+    }
+    await keepModelLoaded(config);
 }
 
 async function unloadModel(config: HarnessConfig): Promise<void> {
@@ -166,11 +192,11 @@ function toolText(text: string, isError: boolean): ToolResult {
 
 // Without --title, OpenCode first asks the model to name the session. A local model server answers
 // one request at a time, so the question waited for that name: about 6 s with gemma4:e4b.
-function questionCommand(prompt: string): string[] {
+function questionCommand(prompt: string, timeLimitSeconds: number): string[] {
     return [
         REQUIRE_HARNESS,
         "timeout",
-        String(QUESTION_TIME_LIMIT_SECONDS),
+        String(timeLimitSeconds),
         "opencode",
         "run",
         "--agent",
@@ -225,8 +251,41 @@ interface QuestionRun {
     stats: RunStats;
 }
 
-async function runQuestion(host: HostInfo, project: string, prompt: string): Promise<QuestionRun> {
-    const run = await runInContainer(host, questionCommand(prompt), false, project, runComposeCaptured);
+let questionContainerCount = 0;
+
+// Removes the container by force, also while it runs. The abort can come before Docker made the
+// container or after it is gone, so a container that is not there is fine.
+async function removeQuestionContainer(containerName: string): Promise<void> {
+    const removal = await runCaptured("docker", ["rm", "-f", containerName]);
+    const isGone = removal.stderr.includes("No such container") || removal.stderr.includes("already in progress");
+    if (removal.status !== 0 && !isGone) {
+        info(`could not remove the container ${containerName}: ${removal.stderr.trim()}`);
+    }
+}
+
+// Ends the run when the signal aborts: nobody reads the answer, and the GPU is free for the next one.
+async function runQuestion(
+    host: HostInfo,
+    project: string,
+    prompt: string,
+    timeLimitSeconds: number,
+    signal: AbortSignal,
+): Promise<QuestionRun> {
+    questionContainerCount += 1;
+    const containerName = `${TOOL_NAME}-question-${process.pid}-${questionContainerCount}`;
+    const run = await runInContainer(
+        host,
+        questionCommand(prompt, timeLimitSeconds),
+        false,
+        project,
+        (context, args) => runComposeCaptured(context, args, signal),
+        containerName,
+    );
+    if (signal.aborted) {
+        // Stopping docker compose does not always stop its container.
+        await removeQuestionContainer(containerName);
+        throw new QuestionAbandonedError();
+    }
     return { run, answer: parseRunAnswer(run.stdout), stats: parseRunStats(run.stdout) };
 }
 
@@ -236,7 +295,14 @@ async function askExplore(
     question: string,
     hints: string | null,
     projectsDir: string,
+    arrivedAt: number,
+    signal: AbortSignal,
 ): Promise<ToolResult> {
+    const timeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
+    if (timeLimitSeconds === null) {
+        info("a question waited too long for the ones before it, so it was not asked");
+        return toolText("No answer: the local model was busy with other questions. Ask again later, or find the answer yourself.", true);
+    }
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     if (hints !== null) {
         info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
@@ -244,13 +310,14 @@ async function askExplore(
     const startedAt = Date.now();
     const prompt = explorePrompt(question, listProjectFiles(project), hints);
     let attempts = 1;
-    let questionRun = await runQuestion(host, project, prompt);
+    let questionRun = await runQuestion(host, project, prompt, timeLimitSeconds, signal);
     const firstTrySeconds = (Date.now() - startedAt) / 1000;
     const firstTryWasShort = firstTrySeconds < ASK_AGAIN_WITHIN_SECONDS;
-    if (firstTryWasShort && stoppedWithoutTrying(questionRun.run.status, questionRun.answer, questionRun.stats)) {
+    const secondTimeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
+    if (secondTimeLimitSeconds !== null && firstTryWasShort && stoppedWithoutTrying(questionRun.run.status, questionRun.answer, questionRun.stats)) {
         info("the model stopped without an answer and without searching; asking once more");
         attempts = 2;
-        questionRun = await runQuestion(host, project, prompt);
+        questionRun = await runQuestion(host, project, prompt, secondTimeLimitSeconds, signal);
     }
     const { run, answer, stats } = questionRun;
     const seconds = Math.round((Date.now() - startedAt) / 1000);
@@ -258,7 +325,7 @@ async function askExplore(
 
     let problem: string | null = null;
     if (run.status === TIMEOUT_EXIT_STATUS) {
-        problem = `the local model did not finish within ${QUESTION_TIME_LIMIT_SECONDS} seconds`;
+        problem = `the local model did not finish in time: a question may take ${QUESTION_TIME_LIMIT_SECONDS} seconds, less when it waited for another one`;
     } else if (answer.error !== null) {
         problem = `the local model stopped with an error: ${answer.error}`;
     } else if (answer.text === null) {
@@ -313,7 +380,7 @@ export function hintsOf(args: Record<string, unknown>): string | null {
     return hints;
 }
 
-async function callTool(params: unknown, host: HostInfo, config: HarnessConfig): Promise<RequestOutcome> {
+async function callTool(params: unknown, host: HostInfo, config: HarnessConfig, clientSignal: AbortSignal): Promise<RequestOutcome> {
     const projectsDir = config.projectsDir;
     if (!isRecord(params) || params.name !== EXPLORE_TOOL) {
         return { error: { code: INVALID_PARAMS, message: `unknown tool; this server has only ${EXPLORE_TOOL}` } };
@@ -326,14 +393,20 @@ async function callTool(params: unknown, host: HostInfo, config: HarnessConfig):
     const project = String(args.project);
     const question = String(args.question).trim();
     const hints = hintsOf(args);
+    const arrivedAt = Date.now();
+    const signal = AbortSignal.any([clientSignal, serverStop.signal]);
     try {
-        const result = await runQueued(async () => {
-            const toolResult = await askExplore(host, project, question, hints, projectsDir);
+        const result = await questionQueue.run(signal, async () => {
+            const toolResult = await askExplore(host, project, question, hints, projectsDir, arrivedAt, signal);
             await keepModelLoaded(config);
             return toolResult;
         });
         return { result };
     } catch (error) {
+        if (error instanceof QuestionAbandonedError) {
+            info(`stopped a question: ${error.message}`);
+            return { result: toolText(`No answer: ${error.message}.`, true) };
+        }
         // Docker is not running, the project is outside the projects folder, and the like.
         if (error instanceof HarnessError) {
             info(`no answer: ${error.what}`);
@@ -343,7 +416,13 @@ async function callTool(params: unknown, host: HostInfo, config: HarnessConfig):
     }
 }
 
-async function handleRequest(method: string, params: unknown, host: HostInfo, config: HarnessConfig): Promise<RequestOutcome> {
+async function handleRequest(
+    method: string,
+    params: unknown,
+    host: HostInfo,
+    config: HarnessConfig,
+    clientSignal: AbortSignal,
+): Promise<RequestOutcome> {
     if (method === "initialize") {
         let protocolVersion = PROTOCOL_VERSIONS[0];
         if (isRecord(params) && typeof params.protocolVersion === "string" && PROTOCOL_VERSIONS.includes(params.protocolVersion)) {
@@ -364,7 +443,7 @@ async function handleRequest(method: string, params: unknown, host: HostInfo, co
         return { result: { tools: [exploreToolDefinition(config.projectsDir)] } };
     }
     if (method === "tools/call") {
-        return callTool(params, host, config);
+        return callTool(params, host, config, clientSignal);
     }
     return { error: { code: METHOD_NOT_FOUND, message: `unknown method ${method}` } };
 }
@@ -414,7 +493,7 @@ async function handleHttp(request: Request, host: HostInfo, config: HarnessConfi
     }
 
     try {
-        const outcome = await handleRequest(message.method, message.params, host, config);
+        const outcome = await handleRequest(message.method, message.params, host, config, request.signal);
         return jsonResponse(200, { jsonrpc: "2.0", id, ...outcome });
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -461,28 +540,34 @@ export async function runMcp(host: HostInfo): Promise<number> {
     info("the answers of the local model go to the online LLM that asks; stop with Ctrl-C");
     process.stdout.write(`${startText()}\n`);
 
-    // Listens before the model loads, so that Ctrl-C during the load still unloads it afterwards.
+    // Listens before the model loads, so that a stop during the load still unloads it afterwards.
     const stopRequested = new Promise<void>((resolve) => {
-        process.once("SIGINT", () => {
-            stopping = true;
-            resolve();
-        });
+        for (const signalName of STOP_SIGNALS) {
+            process.once(signalName, () => {
+                serverStop.abort();
+                resolve();
+            });
+        }
     });
 
     if (config.model.serverKind === "ollama") {
         info(`loading the model ${config.model.name}; it stays loaded until Ctrl-C`);
         try {
-            await setOllamaKeepAlive(config, KEEP_ALIVE_FOREVER);
+            await setOllamaKeepAlive(config, KEEP_ALIVE_SECONDS);
         } catch (error) {
             server.stop(true);
             throw error;
         }
         info(`the model ${config.model.name} is loaded`);
+        const refreshTimer = setInterval(() => refreshKeepAlive(config), KEEP_ALIVE_REFRESH_MS);
+        serverStop.signal.addEventListener("abort", () => clearInterval(refreshTimer));
     }
 
     await stopRequested;
     info("stopping the MCP server");
     server.stop(true);
+    // The running question ends first: Ollama unloads a model only after its last request.
+    await Promise.race([questionQueue.whenIdle(), Bun.sleep(STOP_WAIT_MS)]);
     await unloadModel(config);
     return 0;
 }

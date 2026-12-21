@@ -31,9 +31,19 @@ export const runCommand: CommandRunner = (command, args, options = {}) => {
 };
 
 // Collects stdout and stderr without blocking, so a server keeps answering meanwhile.
-// stdin is closed: "opencode run" waits for an open stdin to end.
-export function runCaptured(command: string, args: string[], env?: Record<string, string>): Promise<CommandResult> {
+// stdin is closed: "opencode run" waits for an open stdin to end. An abort of the signal stops the
+// command.
+export function runCaptured(
+    command: string,
+    args: string[],
+    env?: Record<string, string>,
+    signal?: AbortSignal,
+): Promise<CommandResult> {
     return new Promise((resolve, reject) => {
+        if (signal !== undefined && signal.aborted) {
+            resolve({ status: 1, stdout: "", stderr: "stopped before the start" });
+            return;
+        }
         const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env });
         let stdout = "";
         let stderr = "";
@@ -45,8 +55,13 @@ export function runCaptured(command: string, args: string[], env?: Record<string
         child.stderr.on("data", (chunk: string) => {
             stderr += chunk;
         });
+        const stopChild = () => {
+            child.kill();
+        };
+        signal?.addEventListener("abort", stopChild);
         child.on("error", reject);
         child.on("close", (exitCode) => {
+            signal?.removeEventListener("abort", stopChild);
             resolve({ status: exitCode ?? 1, stdout, stderr });
         });
     });
