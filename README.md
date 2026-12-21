@@ -347,7 +347,10 @@ project file) and what the simple lines of the project's `.gitignore` name
 (`dist`, `/build/`, `app/logs`, `*.log`; lines with other wildcards are left
 out): a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
-finding nothing. Markdown files, such as `README.md`, `AGENTS.md` or
+finding nothing. When the project folder holds a file such as
+`composer.json`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
+`pom.xml` or a `.csproj`, the prompt also names the project's languages, so
+the agent searches the names and files of that language. Markdown files, such as `README.md`, `AGENTS.md` or
 `CLAUDE.md`, come first in that list, as documentation that can name the
 classes to look at. The agent reads them as data and answers from the code:
 OpenCode still takes no instructions from a project. When the agent gives

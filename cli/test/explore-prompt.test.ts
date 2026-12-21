@@ -119,3 +119,9 @@ test("explorePrompt lists documentation first, as pointers that the code must co
             "The project's other files (1):\nsrc/Service/VatCalculator.php",
     );
 });
+
+test("explorePrompt names the project's languages when a marker file is listed", () => {
+    const prompt = explorePrompt("q", { paths: ["go.mod", "main.go"], truncated: false }, null);
+    expect(prompt).toContain("The project is written in: Go (go.mod). Search for the names and files of that language.");
+    expect(explorePrompt("q", { paths: ["main.go"], truncated: false }, null)).not.toContain("written in");
+});

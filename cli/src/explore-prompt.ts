@@ -4,6 +4,7 @@
 // OrderPaidSubscriber.php before its first search.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { describeProjectLanguages } from "./project-languages.ts";
 
 // Enough for the files of a small or medium project; a larger one gets the first ones and a note.
 export const MAXIMUM_LISTED_FILES = 400;
@@ -189,6 +190,11 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     lines.push("The question is about this project's code, also when it sounds like a general question.");
     lines.push("Answer it from the files, not from what you know in general.");
     lines.push("");
+    const languages = describeProjectLanguages(files.paths);
+    if (languages !== null) {
+        lines.push(`The project is written in: ${languages}. Search for the names and files of that language.`);
+        lines.push("");
+    }
     if (files.paths.length === 0) {
         lines.push("The project's files could not be listed: find them with glob.");
         return lines.join("\n");
