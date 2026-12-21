@@ -1,5 +1,5 @@
-// Checks the syntax of each PHP, TypeScript or JavaScript file right after an
-// agent edits or writes it. A syntax error is added to the result of that tool
+// Checks the syntax of each PHP, TypeScript, JavaScript, Python, JSON, YAML or
+// shell file right after an agent edits or writes it. A syntax error is added to the result of that tool
 // call, so the agent reads it at once. A local model often skips a check that
 // only its instructions ask for; this one does not depend on the model.
 
@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { extname, resolve } from "node:path";
 
-// Both commands are part of the image: see opencode/Dockerfile.
+// Each command is part of the image: see opencode/Dockerfile.
 const lintCommandByExtension: Record<string, string> = {
     ".php": "php-lint",
     ".ts": "ts-lint",
@@ -19,6 +19,13 @@ const lintCommandByExtension: Record<string, string> = {
     ".jsx": "ts-lint",
     ".mjs": "ts-lint",
     ".cjs": "ts-lint",
+    ".py": "py-lint",
+    ".pyi": "py-lint",
+    ".json": "json-lint",
+    ".yaml": "yaml-lint",
+    ".yml": "yaml-lint",
+    ".sh": "sh-lint",
+    ".bash": "sh-lint",
 };
 
 const toolsThatChangeFiles = ["edit", "write"];

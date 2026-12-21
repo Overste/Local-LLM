@@ -1,0 +1,37 @@
+#!/bin/sh
+# Checks that JSON files are valid JSON. The build agent may call this without
+# asking. tsconfig.json and jsconfig.json may hold comments, which JSON does
+# not allow, so those two are not checked.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: json-lint <file.json> [<file.json> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  case "$(basename "$file")" in
+    tsconfig*.json | jsconfig*.json)
+      echo "Not checked: $file may hold comments"
+      continue
+      ;;
+  esac
+  if python3 -I -c '
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as source:
+    try:
+        json.load(source)
+    except json.JSONDecodeError as error:
+        print(f"{path}:{error.lineno}:{error.colno}: {error.msg}", file=sys.stderr)
+        sys.exit(1)
+' "$file"; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

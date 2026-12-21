@@ -16,6 +16,8 @@ RUN apt-get update \
         ripgrep \
         fd-find \
         php-cli \
+        python3 \
+        python3-yaml \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -45,6 +47,11 @@ RUN npm_config_before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
 
 COPY ts-lint /usr/local/bin/ts-lint
 RUN chmod 755 /usr/local/bin/ts-lint
+
+# Syntax checks for Python, JSON, YAML and shell scripts. The first three use
+# the python3 and python3-yaml packages installed above.
+COPY py-lint json-lint yaml-lint sh-lint /usr/local/bin/
+RUN chmod 755 /usr/local/bin/py-lint /usr/local/bin/json-lint /usr/local/bin/yaml-lint /usr/local/bin/sh-lint
 
 # Starts OpenCode only when its config, rules, agents and plugins are mounted.
 COPY require-harness /usr/local/bin/require-harness

@@ -1,0 +1,35 @@
+#!/bin/sh
+# Checks the syntax of shell scripts without running them. The build agent may
+# call this without asking. A script whose first line names bash, or whose name
+# ends in .bash, is read by bash; any other by sh, which knows less. bash reads
+# the file that BASH_ENV names before it starts, so that variable is removed.
+set -u
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: sh-lint <script.sh> [<script.sh> ...]" >&2
+  exit 2
+fi
+
+status=0
+for file in "$@"; do
+  # A name that starts with "-" would be read as an option.
+  case "$file" in
+    -*) file="./$file" ;;
+  esac
+
+  shell="sh"
+  case "$file" in
+    *.bash) shell="bash" ;;
+  esac
+  first_line="$(head -n 1 -- "$file" 2>/dev/null || true)"
+  case "$first_line" in
+    '#!'*bash*) shell="bash" ;;
+  esac
+
+  if env -u BASH_ENV -u ENV "$shell" -n "$file"; then
+    echo "No syntax errors detected in $file"
+  else
+    status=1
+  fi
+done
+exit "$status"

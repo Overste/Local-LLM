@@ -692,9 +692,20 @@ on your computer, those scripts run there, outside the container. Read the
 diff of both files first.
 
 **A syntax check after each edit.** The plugin `lint-after-edit.ts` in
-`opencode/config/plugins/` runs `php-lint` or `ts-lint` on each PHP,
-TypeScript or JavaScript file an agent edits or writes. When the file has a
-syntax error, the agent reads that error in the result of its edit. So the check does not depend on the model
+`opencode/config/plugins/` checks the syntax of each file an agent edits or
+writes, with a command from the image that only reads the file:
+
+| Files | Command |
+| --- | --- |
+| `.php` | `php-lint` |
+| `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` | `ts-lint` |
+| `.py`, `.pyi` | `py-lint` |
+| `.json`, except `tsconfig*.json` and `jsconfig*.json`, which may hold comments | `json-lint` |
+| `.yaml`, `.yml`, except a file with `{{`, such as a Helm template | `yaml-lint` |
+| `.sh`, `.bash`; with `bash -n` when the first line names bash, else `sh -n` | `sh-lint` |
+
+When the file has a syntax error, the agent reads that error in the result of
+its edit. The build agent may also run these commands itself without asking. So the check does not depend on the model
 remembering to run it. `verify` checks that it still reports an error, since a
 new OpenCode version can stop it without any message.
 
@@ -1373,7 +1384,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel` and `opencode` services |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
-| `opencode/` | OpenCode image, config template, `php-lint`, `ts-lint` and the ACP path bridge |
+| `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`) and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, and no whole-file overwrites |
 | `relay/` | The relay image |
