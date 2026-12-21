@@ -157,6 +157,32 @@ jobs:
         run: |
           dist/local-llm-linux-x64 up
           dist/local-llm-linux-x64 verify
+      # The default image above has no extra languages. This builds it with Go and Ruby, as the
+      # "languages" field of the config asks, and checks that their syntax checks run there.
+      - name: Build the image with Go and Ruby and run their syntax checks
+        env:
+          LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/languages.json
+        run: |
+          echo '{"languages": ["go", "ruby"]}' > "$RUNNER_TEMP/languages.json"
+          printf 'package main\n\nfunc main() {}\n' > "$HOME/projects-ci/good.go"
+          printf 'package main\nfunc main() {\n' > "$HOME/projects-ci/broken.go"
+          printf 'puts 1\n' > "$HOME/projects-ci/good.rb"
+          printf 'def x\n  1\n' > "$HOME/projects-ci/broken.rb"
+          dist/local-llm-linux-x64 exec go version
+          go_output="$(dist/local-llm-linux-x64 exec go-lint good.go)"
+          echo "$go_output"
+          grep -q "No syntax errors" <<<"$go_output"
+          ruby_output="$(dist/local-llm-linux-x64 exec rb-lint good.rb)"
+          echo "$ruby_output"
+          grep -q "No syntax errors" <<<"$ruby_output"
+          if dist/local-llm-linux-x64 exec go-lint broken.go; then
+            echo "go-lint passed a broken Go file"
+            exit 1
+          fi
+          if dist/local-llm-linux-x64 exec rb-lint broken.rb; then
+            echo "rb-lint passed a broken Ruby file"
+            exit 1
+          fi
       - name: Show diagnostics
         if: failure()
         run: |
