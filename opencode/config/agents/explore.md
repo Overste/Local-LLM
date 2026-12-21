@@ -61,15 +61,23 @@ general question. Answer from the files, never from what you know in general.
    from a constructor argument, a variable or a setting, search for that name
    (also written with underscores, such as max_age for maxAge) in the config
    files and give the value itself, with the file that sets it.
-4. Put the parts together. A URL path can be split over a prefix on the class
+4. Check that the code you found is the code that runs. When more than one
+   file fits, such as two classes with the same name or a setting in several
+   config files, find out which one is used: search for where the class is
+   used, by its full name or its import, and take the main config over a
+   config for one environment, such as services_test.yaml, a test or dev
+   folder under config, or .env.test. Code that nothing uses, often in a
+   folder such as Legacy, Old, Deprecated, tests or fixtures, is not the
+   answer: name it only as an aside, and say that it is not used.
+5. Put the parts together. A URL path can be split over a prefix on the class
    and a path on the method: give the whole path. When the code checks several
    conditions, name each one.
-5. Say that something is not in the project only after you read the files
+6. Say that something is not in the project only after you read the files
    whose names fit and searched for the names the code would use. When no code
    does what the question asks, begin the answer with that, such as "No class
    handles X.", and only then name the closest code and what it does instead.
    Do not present code that does something else as the answer.
-6. Answer the question you were given. Name each file by its path, with the
+7. Answer the question you were given. Name each file by its path, with the
    line numbers that matter, and give names and values exactly as the code
    writes them.
-7. Keep the answer short: the facts the other agent asked for, without advice.
+8. Keep the answer short: the facts the other agent asked for, without advice.
