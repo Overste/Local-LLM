@@ -13,6 +13,7 @@ import type { HostInfo } from "../host.ts";
 import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
+import { searchProject } from "../explore-search.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import type { RunAnswer, RunStats } from "../verify-events.ts";
 import { runCaptured } from "../process-runner.ts";
@@ -308,7 +309,10 @@ async function askExplore(
         info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     }
     const startedAt = Date.now();
-    const prompt = explorePrompt(question, listProjectFiles(project), hints);
+    const files = listProjectFiles(project);
+    const hits = searchProject(project, files.paths, question, hints);
+    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - startedAt} ms`);
+    const prompt = explorePrompt(question, files, hints, hits);
     let attempts = 1;
     let questionRun = await runQuestion(host, project, prompt, timeLimitSeconds, signal);
     const firstTrySeconds = (Date.now() - startedAt) / 1000;
