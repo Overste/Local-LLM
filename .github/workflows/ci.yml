@@ -63,6 +63,9 @@ jobs:
       # computer checks the same.
       - name: Run shellcheck
         run: bin/check.sh shellcheck
+      # Each question of the explore eval must accept its own right answer and refuse a wrong one.
+      - name: Test the questions of the explore eval
+        run: EVAL_ORACLE=1 bin/eval-explore-all.sh
 
   # actionlint finds mistakes in the workflows, zizmor security problems in them, such as an
   # expression that puts outside text into a script, or rights a job does not need. Both run from

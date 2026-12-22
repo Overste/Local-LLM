@@ -1,0 +1,9 @@
+{
+    "repository": {
+        "url": "https://github.com/symfony/demo.git",
+        "commit": "2057831c670e25acfd093d3bf07ed4646f0f37fd"
+    },
+    "exclude": [
+        "./.git"
+    ]
+}

@@ -1,0 +1,110 @@
+[
+    {
+        "id": "comment-notification",
+        "question": "Who gets an email when someone comments on a blog post, and which class sends it?",
+        "hints": "There is a CommentCreatedEvent class.",
+        "expect": ["CommentNotificationSubscriber", "author"],
+        "reject": [],
+        "source": "src/EventSubscriber/CommentNotificationSubscriber.php",
+        "reference": "The author of the post. CommentNotificationSubscriber::onCommentCreated in src/EventSubscriber/CommentNotificationSubscriber.php sends it on CommentCreatedEvent."
+    },
+    {
+        "id": "notification-sender",
+        "question": "From which email address are the comment notifications sent, and which file sets it?",
+        "hints": "CommentNotificationSubscriber gets the address in its constructor.",
+        "expect": ["anonymous@example\\.com", "services\\.yaml"],
+        "reject": [],
+        "source": "config/services.yaml",
+        "reference": "From anonymous@example.com, the parameter app.notifications.email_sender in config/services.yaml."
+    },
+    {
+        "id": "remember-me-duration",
+        "question": "How long does the login form's remember me option keep a user logged in?",
+        "hints": "Symfony security bundle.",
+        "expect": ["604[., ]?800|\\b(1|one|a) week|\\b(7|seven) days"],
+        "reject": [],
+        "source": "config/packages/security.yaml",
+        "reference": "One week: remember_me.lifetime is 604800 seconds in config/packages/security.yaml."
+    },
+    {
+        "id": "posts-per-page",
+        "question": "How many blog posts does one page of the blog show, and where is that number set?",
+        "hints": "PostRepository finds the latest posts.",
+        "expect": ["\\b(10|ten)\\b", "PAGE_SIZE"],
+        "reject": [],
+        "source": "src/Repository/PostRepository.php",
+        "reference": "10, the constant PostRepository::PAGE_SIZE in src/Repository/PostRepository.php."
+    },
+    {
+        "id": "post-edit-access",
+        "question": "Which class decides whether a user may edit a blog post, and what does it check?",
+        "hints": "Edit is one of the permissions on a Post.",
+        "expect": ["PostVoter", "author"],
+        "reject": [],
+        "source": "src/Security/PostVoter.php",
+        "reference": "PostVoter in src/Security/PostVoter.php: the user must be logged in and be the author of the post."
+    },
+    {
+        "id": "post-delete-route",
+        "question": "Which controller method deletes a blog post, and at which URL path?",
+        "hints": "There is an admin area for blog posts.",
+        "expect": ["BlogController", "/admin/post/\\{?[a-z:]+\\}?/delete"],
+        "reject": [],
+        "source": "src/Controller/Admin/BlogController.php",
+        "reference": "BlogController::delete in src/Controller/Admin/BlogController.php, at POST /admin/post/{id}/delete, behind the locale prefix."
+    },
+    {
+        "id": "comment-spam",
+        "question": "When is a comment refused as spam?",
+        "hints": "Comment entity with validation attributes.",
+        "expect": ["@|at[- ]sign", "isLegitComment"],
+        "reject": [],
+        "source": "src/Entity/Comment.php",
+        "reference": "When its text contains an @ character: Comment::isLegitComment in src/Entity/Comment.php then returns false."
+    },
+    {
+        "id": "tags-per-post",
+        "question": "How many tags can a blog post have at most?",
+        "hints": "Post entity with validation attributes.",
+        "expect": ["\\b(4|four)\\b"],
+        "reject": [],
+        "source": "src/Entity/Post.php",
+        "reference": "4, from the Assert\\Count constraint on the tags in src/Entity/Post.php."
+    },
+    {
+        "id": "mail-user-list",
+        "question": "How can I send the list of users to an email address from the command line?",
+        "hints": "There are a few console commands for users.",
+        "expect": ["app:list-users|app:users", "send-to"],
+        "reject": [],
+        "source": "src/Command/ListUsersCommand.php",
+        "reference": "php bin/console app:list-users --send-to=<address>, from src/Command/ListUsersCommand.php."
+    },
+    {
+        "id": "new-password-length",
+        "question": "How long must a new password be when a logged-in user changes it on the website?",
+        "hints": "UserController has a change password action.",
+        "expect": ["\\b(5|five)\\b", "\\b128\\b"],
+        "reject": [],
+        "source": "src/Form/ChangePasswordType.php",
+        "reference": "From 5 to 128 characters, the Length constraint on newPassword in src/Form/ChangePasswordType.php."
+    },
+    {
+        "id": "post-slug",
+        "question": "Where is the slug of a new blog post made, and from what?",
+        "hints": "The slug is part of a post's URL.",
+        "expect": ["PostType", "title"],
+        "reject": [],
+        "source": "src/Form/PostType.php",
+        "reference": "In the SUBMIT listener of src/Form/PostType.php, PostType makes it from the title with the slugger, in lower case."
+    },
+    {
+        "id": "password-reset-mail",
+        "question": "Which class sends the email with a link to reset a forgotten password?",
+        "hints": "SecurityController handles the login.",
+        "expect": ["\\b(no|not|none|nothing)\\b|n't"],
+        "reject": ["src/\\S*(Reset|Forgot)\\S*\\.php"],
+        "source": "",
+        "reference": "No class sends one: the project has no reset of a forgotten password. A logged-in user can only change it, in UserController::changePassword."
+    }
+]

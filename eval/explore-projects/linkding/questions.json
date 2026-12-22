@@ -1,0 +1,110 @@
+[
+    {
+        "id": "feed-item-limit",
+        "question": "How many bookmarks does an RSS feed return when the URL gives no limit?",
+        "hints": "The feeds are Django syndication feeds.",
+        "expect": ["\\b100\\b"],
+        "reject": [],
+        "source": "bookmarks/feeds.py",
+        "reference": "100, the default of the limit parameter in BaseBookmarksFeed.items in bookmarks/feeds.py."
+    },
+    {
+        "id": "background-retries",
+        "question": "How many times is a failed background task tried again, and how long is the wait before the first retry?",
+        "hints": "Background tasks run with Huey.",
+        "expect": ["\\b(5|five)\\b", "\\b60\\b|\\b(1|one|a) minute"],
+        "reject": [],
+        "source": "bookmarks/services/tasks.py",
+        "reference": "5 times. The task decorator in bookmarks/services/tasks.py multiplies the delay of 15 seconds by 4 on each failure, so the first retry waits 60 seconds."
+    },
+    {
+        "id": "favicon-refresh-age",
+        "question": "After how long is a saved favicon too old, so that it is loaded again?",
+        "hints": "Favicons are saved as files in a folder.",
+        "expect": ["86[., ]?400|\\b24 hours|\\b(1|one|a) day"],
+        "reject": [],
+        "source": "bookmarks/services/favicon_loader.py",
+        "reference": "After 1 day, max_file_age in bookmarks/services/favicon_loader.py."
+    },
+    {
+        "id": "preview-image-size",
+        "question": "What is the largest preview image that is downloaded, and which environment variable changes that?",
+        "hints": "Preview images are loaded by a service.",
+        "expect": ["5[., _]?242[., _]?880|\\b5 ?Mi?B", "LD_PREVIEW_MAX_SIZE"],
+        "reject": [],
+        "source": "bookmarks/settings/base.py",
+        "reference": "5242880 bytes (5 MiB), the default of LD_PREVIEW_MAX_SIZE in bookmarks/settings/base.py."
+    },
+    {
+        "id": "internal-hosts",
+        "question": "What stops a bookmark URL from making the server fetch a page on the internal network, and which setting allows such a host?",
+        "hints": "The website loader fetches pages of bookmarks.",
+        "expect": ["http_client", "LD_ALLOWED_INTERNAL_HOSTS"],
+        "reject": [],
+        "source": "bookmarks/services/http_client.py",
+        "reference": "bookmarks/services/http_client.py refuses to connect to an address that is not public. LD_ALLOWED_INTERNAL_HOSTS allows hosts."
+    },
+    {
+        "id": "duplicate-bookmark",
+        "question": "What happens when a user adds a URL that they already bookmarked?",
+        "hints": "Bookmarks are made in a service module.",
+        "expect": ["updat|merg|overwr", "create_bookmark|_merge_bookmark_data|query_existing|update_bookmark"],
+        "reject": [],
+        "source": "bookmarks/services/bookmarks.py",
+        "reference": "create_bookmark in bookmarks/services/bookmarks.py finds the existing bookmark, merges the new data into it and updates it, so there is no second one."
+    },
+    {
+        "id": "api-token-keywords",
+        "question": "Which words may stand before the token in the Authorization header of an API request?",
+        "hints": "The API uses Django REST framework.",
+        "expect": ["Bearer", "\\bToken\\b"],
+        "reject": [],
+        "source": "bookmarks/api/auth.py",
+        "reference": "Token and Bearer, the keywords of LinkdingTokenAuthentication in bookmarks/api/auth.py, in any case."
+    },
+    {
+        "id": "guest-landing-page",
+        "question": "Which page does a visitor who is not logged in see at the root URL, and which setting changes that?",
+        "hints": "There is a view for the root URL.",
+        "expect": ["landing_page", "shared", "login"],
+        "reject": [],
+        "source": "bookmarks/views/root.py",
+        "reference": "The login page by default. With landing_page in GlobalSettings set to shared_bookmarks, bookmarks/views/root.py redirects to the shared bookmarks."
+    },
+    {
+        "id": "session-length",
+        "question": "How long does a login session last by default, and which environment variable changes that?",
+        "hints": "Django settings.",
+        "expect": ["1[., _]?209[., _]?600|\\b(2|two) weeks|\\b(14|fourteen) days", "LD_SESSION_COOKIE_AGE"],
+        "reject": [],
+        "source": "bookmarks/settings/base.py",
+        "reference": "Two weeks, 1209600 seconds: the default of LD_SESSION_COOKIE_AGE in bookmarks/settings/base.py."
+    },
+    {
+        "id": "automatic-tags",
+        "question": "How does a new bookmark get tags that the user did not type?",
+        "hints": "Tags are set when a bookmark is saved.",
+        "expect": ["auto_tagging", "auto_tagging_rules|rules"],
+        "reject": [],
+        "source": "bookmarks/services/auto_tagging.py",
+        "reference": "get_tags in bookmarks/services/auto_tagging.py matches the URL with the auto_tagging_rules of the user's profile, and _update_bookmark_tags adds the tags it finds."
+    },
+    {
+        "id": "asset-upload-route",
+        "question": "At which URL path can an API client upload a file to a bookmark, and which class handles it?",
+        "hints": "The API uses routers of Django REST framework.",
+        "expect": ["BookmarkAssetViewSet", "api/bookmarks/\\S+/assets/upload"],
+        "reject": [],
+        "source": "bookmarks/api/routes.py",
+        "reference": "POST /api/bookmarks/<bookmark_id>/assets/upload/, handled by BookmarkAssetViewSet.upload in bookmarks/api/routes.py."
+    },
+    {
+        "id": "share-email",
+        "question": "Which function sends an email to other users when a bookmark is shared?",
+        "hints": "A bookmark has a shared field.",
+        "expect": ["\\b(no|not|none|nothing)\\b|n't"],
+        "reject": ["bookmarks/\\S*(mail|notif)\\S*\\.py"],
+        "source": "",
+        "reference": "No function does: the project sends no email. Sharing only sets the shared field, so the bookmark shows on the page of shared bookmarks."
+    }
+]
