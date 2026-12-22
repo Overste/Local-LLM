@@ -1,0 +1,110 @@
+[
+    {
+        "id": "bot-traffic",
+        "question": "What does the server answer when a bot sends a page view, and which environment variable turns that check off?",
+        "hints": "Page views come in at an API route.",
+        "expect": ["boop", "DISABLE_BOT_CHECK"],
+        "reject": [],
+        "source": "src/app/api/send/route.ts",
+        "reference": "It answers { beep: 'boop' } and saves nothing, in src/app/api/send/route.ts. DISABLE_BOT_CHECK turns the check off."
+    },
+    {
+        "id": "salt-rotation",
+        "question": "How often does the salt of visitor sessions change by default, and which environment variable changes that?",
+        "hints": "Session ids are hashes.",
+        "expect": ["month", "SALT_ROTATION"],
+        "reject": [],
+        "source": "src/lib/crypto.ts",
+        "reference": "Every month: getSalt in src/lib/crypto.ts uses the start of the month when SALT_ROTATION is not set."
+    },
+    {
+        "id": "login-session-lifetime",
+        "question": "How long does a login session that is stored in Redis last without use?",
+        "hints": "saveAuth stores the session.",
+        "expect": ["\\b(30|thirty) days|2[., _]?592[., _]?000"],
+        "reject": [],
+        "source": "src/lib/constants.ts",
+        "reference": "30 days, AUTH_SESSION_TTL in src/lib/constants.ts, and each request starts that time again."
+    },
+    {
+        "id": "two-factor-lockout",
+        "question": "After how many wrong two-factor codes is a user locked out, and for how long?",
+        "hints": "There is a folder for two-factor code.",
+        "expect": ["\\b(5|five)\\b", "\\b(15|fifteen)\\b"],
+        "reject": [],
+        "source": "src/lib/two-factor/rate-limit.ts",
+        "reference": "After 5 attempts, for 15 minutes: MAX_ATTEMPTS and LOCKOUT_MINUTES in src/lib/two-factor/rate-limit.ts."
+    },
+    {
+        "id": "api-key-format",
+        "question": "What does an API key look like, and is the key itself stored in the database?",
+        "hints": "Users can make API keys.",
+        "expect": ["umami_", "hash"],
+        "reject": [],
+        "source": "src/lib/api-key.ts",
+        "reference": "umami_ followed by 32 random characters, from generateApiKey in src/lib/api-key.ts. Only a hash of it is stored, with the first characters to show."
+    },
+    {
+        "id": "visit-timeout",
+        "question": "After how much time does a new visit start within the same session?",
+        "hints": "Sessions and visits have their own ids.",
+        "expect": ["1[., _]?800|\\b(30|thirty)[- ]minutes?"],
+        "reject": [],
+        "source": "src/lib/collection-session.ts",
+        "reference": "After 30 minutes: resolveCollectionSession in src/lib/collection-session.ts makes a new visit id when more than 1800 seconds passed."
+    },
+    {
+        "id": "batch-limit",
+        "question": "How many events can a client send in one batch request at most?",
+        "hints": "There is an API route for batches.",
+        "expect": ["\\b500\\b"],
+        "reject": [],
+        "source": "src/app/api/batch/route.ts",
+        "reference": "500, the max of the schema in src/app/api/batch/route.ts."
+    },
+    {
+        "id": "ignored-addresses",
+        "question": "How can the owner of a server keep visits from certain IP addresses out of the statistics, and what does such a visitor's request get as answer?",
+        "hints": "The check runs for each event.",
+        "expect": ["IGNORE_IP", "403|forbidden"],
+        "reject": [],
+        "source": "src/lib/detect.ts",
+        "reference": "Set IGNORE_IP to a list of addresses or CIDR ranges. hasBlockedIp in src/lib/detect.ts checks it, and the request gets 403 forbidden."
+    },
+    {
+        "id": "cloud-website-limit",
+        "question": "How many websites may a cloud account have on the free plan, and how many on the Pro plan?",
+        "hints": "Plans are part of the subscription.",
+        "expect": ["\\b(1|one)\\b", "\\b(20|twenty)\\b"],
+        "reject": [],
+        "source": "src/lib/subscription.ts",
+        "reference": "1 on the free plan and 20 on Pro: CLOUD_FREE_WEBSITE_LIMIT and CLOUD_PRO_WEBSITE_LIMIT in src/lib/subscription.ts."
+    },
+    {
+        "id": "short-link-visit",
+        "question": "Which file handles a visitor who opens a short link, and what does it do before it redirects?",
+        "hints": "Links have a slug.",
+        "expect": ["\\(collect\\)/q/", "event|click|record|track|api/send"],
+        "reject": [],
+        "source": "src/app/(collect)/q/[slug]/route.ts",
+        "reference": "src/app/(collect)/q/[slug]/route.ts: it finds the link by its slug and records the visit as an event through the POST of /api/send, then redirects to the link's URL."
+    },
+    {
+        "id": "manager-deletes-team",
+        "question": "Can a team manager delete the team? Name the code that decides it.",
+        "hints": "Teams have roles such as owner and manager.",
+        "expect": ["\\b(no|not|cannot|only)\\b|n't", "ROLE_PERMISSIONS|teamDelete|team:delete"],
+        "reject": ["^\\W*yes\\b"],
+        "source": "src/lib/constants.ts",
+        "reference": "No. ROLE_PERMISSIONS in src/lib/constants.ts gives teamDelete to the team owner and not to the manager, and canDeleteTeam in src/permissions/team.ts checks it."
+    },
+    {
+        "id": "slack-alert",
+        "question": "Which code sends a Slack message when the traffic of a website suddenly rises?",
+        "hints": "There is realtime data per website.",
+        "expect": ["\\b(no|not|none|nothing)\\b|n't"],
+        "reject": ["src/\\S*slack\\S*\\.tsx?"],
+        "source": "",
+        "reference": "No code does: the project sends no Slack messages and has no alerts about traffic. The realtime page only shows the current visitors."
+    }
+]

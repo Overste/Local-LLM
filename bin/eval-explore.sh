@@ -41,12 +41,16 @@
 #   EVAL_RESULTS       the results file, default out/explore-results.tsv
 #   EVAL_EXPLORE_SET   a folder with questions.json and an optional set.json,
 #                      default eval/explore. Copy eval/explore-template to
-#                      start a set for your own project. Without
+#                      start a set for your own project, or name one of the
+#                      existing projects in eval/explore-projects. Without
 #                      questions.json, the eval proposes questions from the
 #                      project's code, and stops so you can read them.
 # set.json, all fields optional:
 #   project            the project the questions are about, absolute or
 #                      relative to the set folder, default project
+#   repository         instead of project: the url and the full commit of a
+#                      public git repository, fetched once to
+#                      out/explore-projects/<name of the set folder>
 #   exclude            folders and files to leave out of the copy of the
 #                      project, as tar --exclude matches them, default none
 #   repeat             how often each question is asked, a number or auto,
@@ -128,7 +132,9 @@ function wilson_width(passed, total,    z, rate, denominator, margin, width) {
 # commit: the commit tells a change to the MCP server apart.
 if [ "${EVAL_REPORT:-0}" = 1 ]; then
   [ -s "$results_file" ] || die "no results in $results_file" "run bin/eval-explore.sh first, or set EVAL_RESULTS to your results file"
-  awk -F '\t' "$wilson_awk"'
+  # Prints the table of one set: each set has its own questions.
+  report_set() {
+    awk -F '\t' -v wanted_set="$1" "$wilson_awk"'
     # The median of values[1..count], after an insertion sort: the awk on macOS
     # has no sort function.
     function median(values, count,    i, j, value) {
@@ -172,6 +178,14 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       next
     }
     {
+      # A row from before the set column is about eval/explore.
+      set_name = "explore"
+      if ("set" in field && $field["set"] != "") {
+        set_name = $field["set"]
+      }
+      if (set_name != wanted_set) {
+        next
+      }
       question = $field["question"]
       column = $field["model"] " " $field["context"] " " $field["kv_cache"] " " $field["sampling"] " " $field["harness_commit"]
       # A row from before the hints column was asked without hints.
@@ -296,7 +310,31 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       }
       printf "\n"
     }' "$results_file"
-  echo
+  }
+
+  # The names of the sets in the results, in the order they were first asked.
+  mapfile -t reported_sets < <(awk -F '\t' '
+    NR == 1 {
+      for (i = 1; i <= NF; i++) {
+        field[$i] = i
+      }
+      next
+    }
+    {
+      set_name = "explore"
+      if ("set" in field && $field["set"] != "") {
+        set_name = $field["set"]
+      }
+      if (!(set_name in seen)) {
+        seen[set_name] = 1
+        print set_name
+      }
+    }' "$results_file")
+  for reported_set in "${reported_sets[@]}"; do
+    echo "Question set: $reported_set"
+    report_set "$reported_set"
+    echo
+  done
   echo "Columns: model, context, KV cache, sampling, harness commit, hints if given, project size"
   echo "(EVAL_SIZE). Cells: right answers of answers."
   echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
@@ -304,6 +342,10 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
   echo "that does not depend on the question, such as starting the container and OpenCode."
   exit 0
 fi
+
+# The name of the set in the results, such as explore or symfony-demo.
+[ -d "$set_dir" ] || die "no question set at $set_dir" "set EVAL_EXPLORE_SET to a folder with questions.json"
+set_name="$(basename "$(cd "$set_dir" && pwd)")"
 
 # The settings of the set, each with its default when set.json leaves it out
 # or does not exist.
@@ -313,14 +355,23 @@ if [ -f "$settings_file" ]; then
 fi
 jq -e '
   type == "object"
+  and (.repository == null or .project == null)
+  and (.repository == null or (
+    (.repository.url | type == "string" and startswith("https://"))
+    and (.repository.commit | type == "string" and test("^[0-9a-f]{40}$"))))
   and ((.project // "project") | type == "string" and length > 0)
   and ((.exclude // []) | type == "array" and all(.[]; type == "string" and length > 0))
   and ((.repeat // "auto") | . == "auto" or (type == "number" and . >= 1 and . == floor))
   and ((.propose.perKind // "auto") | . == "auto" or (type == "number" and . >= 1 and . == floor))
   and ((.propose.kinds // []) | type == "array" and all(.[]; type == "string"))' <<<"$settings_json" >/dev/null 2>&1 ||
-  die "$settings_file is not valid" "project must be a path, exclude a list of names, repeat and propose.perKind auto or whole numbers of 1 or more, propose.kinds a list of names; see eval/explore-template/README.md"
+  die "$settings_file is not valid" "project must be a path, or repository a url that starts with https:// and a commit of 40 characters, exclude a list of names, repeat and propose.perKind auto or whole numbers of 1 or more, propose.kinds a list of names; see eval/explore-template/README.md"
 project_setting="$(jq -r '.project // "project"' <<<"$settings_json")"
-if [[ "$project_setting" = /* ]]; then
+repository_url="$(jq -r '.repository.url // ""' <<<"$settings_json")"
+repository_commit="$(jq -r '.repository.commit // ""' <<<"$settings_json")"
+if [ -n "$repository_url" ]; then
+  # out/ is not in git, so the code of others does not get into this repo.
+  source_project_dir="$repo_root/out/explore-projects/$set_name"
+elif [[ "$project_setting" = /* ]]; then
   source_project_dir="$project_setting"
 else
   source_project_dir="$set_dir/$project_setting"
@@ -330,10 +381,32 @@ set_repeat="$(jq -r '.repeat // "auto"' <<<"$settings_json")"
 propose_per_kind="$(jq -r '.propose.perKind // "auto"' <<<"$settings_json")"
 propose_kinds="$(jq -r '(.propose.kinds // []) | join(",")' <<<"$settings_json")"
 
+# Fetches the one commit that the questions are about. A checkout of that commit
+# from an earlier run is used again, without the network.
+fetch_repository() {
+  local checked_out_commit=""
+  if [ -d "$source_project_dir/.git" ]; then
+    checked_out_commit="$(git -C "$source_project_dir" rev-parse --verify --quiet HEAD)" || checked_out_commit=""
+  fi
+  if [ "$checked_out_commit" = "$repository_commit" ]; then
+    return
+  fi
+  info "Fetching $repository_url at $repository_commit to $source_project_dir"
+  rm -rf "$source_project_dir"
+  git init --quiet "$source_project_dir"
+  git -C "$source_project_dir" fetch --quiet --depth 1 "$repository_url" "$repository_commit" ||
+    die "could not fetch $repository_url" "check your internet connection and run this again"
+  git -C "$source_project_dir" -c advice.detachedHead=false checkout --quiet FETCH_HEAD ||
+    die "could not check out $repository_commit" "check that there is room in $repo_root/out and run this again"
+}
+
 # Without questions.json, the set gets questions proposed from its project's
 # code, with answers taken from the code. The eval then stops, so you read them
 # first: drop what is dull and add a few of your own about how things work.
 if [ ! -f "$questions_file" ]; then
+  if [ -n "$repository_url" ]; then
+    fetch_repository
+  fi
   [ -d "$source_project_dir" ] ||
     die "no questions at $questions_file, and no project at $source_project_dir to propose them from" "set project in $settings_file, or copy eval/explore-template"
   need bun "install Bun from https://bun.sh, or run on Windows: bun cli/scripts/propose-explore-questions.ts <project> --output <set>/questions.json"
@@ -441,6 +514,9 @@ if [ "${EVAL_ORACLE:-0}" = 1 ]; then
       reason="the reference fails: $reference_problem"
     elif [ "$reference_source" = no ]; then
       reason="the reference does not name its source"
+    elif [ "$reference_source" = yes ] && [ -d "$source_project_dir" ] &&
+      [ ! -f "$source_project_dir/$(question_field "$question_id" source | jq -r '.')" ]; then
+      reason="the project has no such source file"
     elif [ "$wrong_result" = PASS ]; then
       reason="a wrong answer passes"
     fi
@@ -457,6 +533,9 @@ if [ "${EVAL_ORACLE:-0}" = 1 ]; then
   exit 0
 fi
 
+if [ -n "$repository_url" ]; then
+  fetch_repository
+fi
 [ -d "$source_project_dir" ] ||
   die "no project at $source_project_dir" "set project in $settings_file to your project's folder; in WSL a Windows folder is under /mnt/c/"
 
@@ -652,7 +731,7 @@ done
 overhead_seconds="$(awk -v first="${overhead_times[1]}" -v second="${overhead_times[2]}" 'BEGIN { printf "%.1f", (first + second) / 2000 }')"
 info "Fixed cost of a question: $overhead_seconds seconds"
 
-results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints\tsize\tproject_files')"
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints\tsize\tproject_files\tset')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -692,7 +771,7 @@ repeat_note="$repeat_setting time(s) each"
 if [ "$repeat_setting" = auto ]; then
   repeat_note="round after round until the 95% interval is at most $target_width points wide ($minimum_rounds to $maximum_rounds rounds)"
 fi
-info "Asking ${#question_ids[@]} question(s) $repeat_note of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note, project size $project_size ($project_files files)"
+info "Asking ${#question_ids[@]} question(s) $repeat_note about $set_name of $model_label, context $context_tokens, KV cache $kv_cache, $hints_note, project size $project_size ($project_files files)"
 printf '%-24s %3s %-6s %8s %6s %6s  %s\n' question try result seconds tools source reason
 
 # Each round asks every question once, so each question counts as often as the
@@ -757,10 +836,10 @@ for attempt in $(seq 1 "$maximum_rounds"); do
     reason="$(tr '\t\n' '  ' <<<"$reason")"
 
     printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" "$set_name" >>"$results_file"
   done
   rounds_asked="$attempt"
 

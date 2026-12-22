@@ -1085,10 +1085,29 @@ and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 `reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
 what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
 for a run with `EVAL_HINTS=1`), then `size` (`EVAL_SIZE`) and
-`project_files`, the number of files in the copy. The report has a column per
+`project_files`, the number of files in the copy, and `set`, the name of the
+folder with the questions. The report has a table per set, with a column per
 model, context, KV cache, sampling, harness commit, hints and size, so a
 change to the server gets a column of its own once it is committed. `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.
+
+The shop in `eval/explore` was made for this eval, and the instructions of the
+explore agent were improved with its questions, so its score can be too good.
+`eval/explore-projects` therefore holds 12 questions each about three existing
+projects: Symfony Demo (PHP), linkding (Python) and Umami (TypeScript). They are
+only for measuring: never change the agent to get one of these questions right.
+Measure the shop and the three projects with one command:
+
+```sh
+bin/eval-explore-all.sh                  # all four, then the report
+EVAL_REPEAT=2 bin/eval-explore-all.sh    # shorter: each question twice
+EVAL_ORACLE=1 bin/eval-explore-all.sh    # test the checks, without a model
+EVAL_EXPLORE_SET=eval/explore-projects/linkding bin/eval-explore.sh  # only one
+```
+
+The first run fetches the three projects from GitHub to
+`out/explore-projects/`, each at the commit its answers were checked against.
+Later runs use those copies. The report has a table per question set.
 
 To ask questions about your own project, copy `eval/explore-template` out of
 the repo, set `project` in its `set.json`, and name the folder in
@@ -1103,6 +1122,7 @@ questions of your own. The template's README explains each field.
 | Field | Default | What it does |
 |---|---|---|
 | `project` | `project` | The project the questions are about: an absolute path, or a path relative to the set folder. In WSL a Windows folder is under `/mnt/c/` |
+| `repository` | none | Instead of `project`: `url` and `commit` of a public git repository, fetched once to `out/explore-projects/` |
 | `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them, such as `./vendor` |
 | `repeat` | `auto` | How often each question is asked: `auto`, until the result is clear, or a number. `EVAL_REPEAT` wins over it |
 | `propose.perKind` | `auto` | The most proposed questions of each kind. `auto` proposes more for a project with more facts of that kind: the square root of their number, from 2 to 10, so 4 routes give 2 questions and 400 give 10 |
@@ -1490,10 +1510,12 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/check.sh` | Run the checks of CI on your own computer, in Docker |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
 | `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
+| `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
 | `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
+| `bin/eval-explore-all.sh` | Run `bin/eval-explore.sh` for the shop and the three existing projects |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 

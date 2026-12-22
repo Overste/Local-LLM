@@ -1,0 +1,9 @@
+{
+    "repository": {
+        "url": "https://github.com/sissbruecker/linkding.git",
+        "commit": "24b5ad6cc9bde497b5d1b1e86aed5a2fb7d25c2f"
+    },
+    "exclude": [
+        "./.git"
+    ]
+}

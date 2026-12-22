@@ -1,0 +1,9 @@
+{
+    "repository": {
+        "url": "https://github.com/umami-software/umami.git",
+        "commit": "4ec811d74d063710dc8f1785b629e8f02fe2c92b"
+    },
+    "exclude": [
+        "./.git"
+    ]
+}

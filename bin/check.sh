@@ -56,6 +56,7 @@ shell_scripts=(
   bin/check.sh
   bin/eval.sh
   bin/eval-explore.sh
+  bin/eval-explore-all.sh
   eval/check-lib.sh
   eval/tasks/*/check.sh
   tunnel/entrypoint.sh
