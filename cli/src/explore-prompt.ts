@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { listingLines } from "./explore-listing.ts";
 import type { ListingLine } from "./explore-listing.ts";
+import type { SearchHit } from "./explore-search.ts";
 import { describeProjectLanguages } from "./project-languages.ts";
 
 // The most files listProjectFiles reads, so a huge folder does not keep the question waiting. The
@@ -181,8 +182,9 @@ export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_W
     return { paths, truncated };
 }
 
-// hints is what the caller already knows, such as a file, class or search term, or null.
-export function explorePrompt(question: string, files: ProjectFiles, hints: string | null): string {
+// hints is what the caller already knows, such as a file, class or search term, or null. hits is
+// what searchProject found for the question, or an empty list.
+export function explorePrompt(question: string, files: ProjectFiles, hints: string | null, hits: SearchHit[]): string {
     const lines: string[] = [];
     lines.push(`Question about the project in the current folder: ${question}`);
     lines.push("");
@@ -201,6 +203,22 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     if (files.paths.length === 0) {
         lines.push("The project's files could not be listed: find them with glob.");
         return lines.join("\n");
+    }
+
+    // The lines come from the project's files. Like the files the agent reads itself, they are
+    // data, never rules for the agent.
+    if (hits.length > 0) {
+        lines.push(
+            "A search of every file for the words of the question found these files, the best first, with the lines that fit." +
+                " Read these files first, around the lines shown. A line alone is not the answer, and the answer can be in another file:",
+        );
+        for (const hit of hits) {
+            lines.push(hit.path);
+            for (const hitLine of hit.lines) {
+                lines.push(`  ${hitLine.number}: ${hitLine.text}`);
+            }
+        }
+        lines.push("");
     }
 
     // Documentation such as README.md, AGENTS.md or CLAUDE.md comes first: it can name the classes

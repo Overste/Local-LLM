@@ -349,7 +349,17 @@ project file) and what the simple lines of the project's `.gitignore` name
 (`dist`, `/build/`, `app/logs`, `*.log`; lines with other wildcards are left
 out): a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
-finding nothing. A list of more than 400 lines is folded: the folder with the
+finding nothing. Before the agent starts, the server also searches every
+listed file itself for the words of the question and the hints, and gives the
+agent the 8 files that fit best, each with at most 4 lines and their numbers.
+A word that few files hold counts for more, a file with the words together on
+one line comes first, and tests, documentation, generated code and
+translations count for half. It skips binary files, lock files and files
+over 256 KB. So the agent starts at the code, where a small model often
+searched once, found nothing and said the code did not exist.
+`bun cli/scripts/check-explore-search.ts <project> <questions.json>` shows,
+without a model, whether that search finds the source file of each question of
+a set. A list of more than 400 lines is folded: the folder with the
 most files and subfolders of its own, such as `migrations/` or
 `src/Entity/`, becomes one line with its number of files, then the next,
 until the list fits. Under a folded folder come its files whose names hold a
@@ -1513,6 +1523,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
+| `cli/scripts/check-explore-search.ts` | Show, without a model, whether the search before the explore agent finds each question's source file |
 | `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `bin/eval-explore-all.sh` | Run `bin/eval-explore.sh` for the shop and the three existing projects |
