@@ -353,7 +353,8 @@ finding nothing. Before the agent starts, the server also searches every
 listed file itself for the words of the question and the hints, and gives the
 agent the 8 files that fit best, each with at most 4 lines and their numbers.
 A word that few files hold counts for more, a file with the words together on
-one line comes first, and tests, documentation, generated code and
+one line comes first, a short file about the subject comes before a long one
+that mentions it once, and tests, documentation, generated code and
 translations count for half. It skips binary files, lock files and files
 over 256 KB. So the agent starts at the code, where a small model often
 searched once, found nothing and said the code did not exist.

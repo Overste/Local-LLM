@@ -26,6 +26,15 @@ const MAXIMUM_SEARCHED_BYTES = 64 * 1024 * 1024;
 // A file that scores less than this share of the best file is left out.
 const MINIMUM_SHARE_OF_BEST_SCORE = 0.3;
 
+// How the lines that hold a term count toward a file's score, as in the BM25 ranking of search
+// engines. More lines with the term count for more, but each one for less: with 1.2, a term on
+// many lines counts for at most 2.2 times a term on one line.
+const TERM_LINES_SATURATION = 1.2;
+
+// How much the length of a file counts, from 0, not at all, to 1, in full. A long file holds
+// most words somewhere, so a term in a long file says less than the same term in a short one.
+const LENGTH_NORMALIZATION = 0.5;
+
 // Tests, documentation, generated code and translations hold the same words as the code they are
 // about, but the answer should come from that code, so their score counts for half.
 const BESIDE_THE_CODE_FACTOR = 0.5;
@@ -140,20 +149,21 @@ interface FileMatch {
     pathTerms: string[];
     // Each line that holds a term, with the terms it holds.
     lines: { number: number; text: string; terms: string[] }[];
+    // The number of lines of the file.
+    lineCount: number;
 }
 
-function matchFile(filePath: string, terms: string[], text: string): FileMatch | null {
-    const lowerPath = filePath.toLowerCase();
+function matchFile(file: SearchedFile, terms: string[]): FileMatch | null {
+    const lowerPath = file.path.toLowerCase();
     const pathTerms = terms.filter((term) => lowerPath.includes(term));
-    const lowerText = text.toLowerCase();
-    const textTerms = terms.filter((term) => lowerText.includes(term));
+    const textTerms = terms.filter((term) => file.lowerText.includes(term));
     if (pathTerms.length === 0 && textTerms.length === 0) {
         return null;
     }
 
     const lines: FileMatch["lines"] = [];
+    const textLines = file.text.split("\n");
     if (textTerms.length > 0) {
-        const textLines = text.split("\n");
         for (let index = 0; index < textLines.length; index++) {
             const lowerLine = textLines[index].toLowerCase();
             const lineTerms = textTerms.filter((term) => lowerLine.includes(term));
@@ -162,7 +172,7 @@ function matchFile(filePath: string, terms: string[], text: string): FileMatch |
             }
         }
     }
-    return { path: filePath, terms: new Set([...pathTerms, ...textTerms]), pathTerms, lines };
+    return { path: file.path, terms: new Set([...pathTerms, ...textTerms]), pathTerms, lines, lineCount: textLines.length };
 }
 
 function sumOfWeights(terms: Iterable<string>, weights: Map<string, number>): number {
@@ -173,24 +183,21 @@ function sumOfWeights(terms: Iterable<string>, weights: Map<string, number>): nu
     return sum;
 }
 
-// Searches the files in paths, which are relative to projectDir as listProjectFiles gives them,
-// for the words of the question and the hints. Gives the files that fit best, best first, each
-// with its lines that fit best, in the order of the file.
-//
-// A term that few files hold counts for more than one that most files hold. A file's score is
-// the terms it holds, plus the terms in its path once more, plus the terms of its best line once
-// more: so a file with the words together on one line comes before a file that has them spread.
-export function searchProject(projectDir: string, paths: string[], question: string, hints: string | null): SearchHit[] {
-    const terms = searchTerms(question, hints);
-    if (terms.length === 0) {
-        return [];
-    }
+// A file the search reads: its path relative to the project folder, and its text.
+export interface SearchedFile {
+    path: string;
+    text: string;
+    // The text in lower case, made once: each question searches it again.
+    lowerText: string;
+}
 
-    const matches: FileMatch[] = [];
-    let searchedFiles = 0;
-    let searchedBytes = 0;
+// Reads the files in paths, which are relative to projectDir as listProjectFiles gives them.
+// Leaves out what the search skips: lock files, binary files and files that are too large.
+export function readSearchedFiles(projectDir: string, paths: string[]): SearchedFile[] {
+    const files: SearchedFile[] = [];
+    let readBytes = 0;
     for (const filePath of paths) {
-        if (searchedBytes > MAXIMUM_SEARCHED_BYTES) {
+        if (readBytes > MAXIMUM_SEARCHED_BYTES) {
             break;
         }
         if (isSkippedByName(filePath)) {
@@ -200,20 +207,61 @@ export function searchProject(projectDir: string, paths: string[], question: str
         if (text === null) {
             continue;
         }
-        searchedFiles += 1;
-        searchedBytes += text.length;
-        const match = matchFile(filePath, terms, text);
-        if (match !== null) {
-            matches.push(match);
+        readBytes += text.length;
+        files.push({ path: filePath, text, lowerText: text.toLowerCase() });
+    }
+    return files;
+}
+
+// What the text of a file adds to its score: for each term, its weight times a factor that grows
+// with the number of lines that hold the term and shrinks with the length of the file. The
+// factor is 1 for a term on one line of a file of average length.
+function textScore(match: FileMatch, weights: Map<string, number>, averageLineCount: number): number {
+    const linesWithTerm = new Map<string, number>();
+    for (const line of match.lines) {
+        for (const term of line.terms) {
+            linesWithTerm.set(term, (linesWithTerm.get(term) ?? 0) + 1);
         }
     }
+    const relativeLength = match.lineCount / averageLineCount;
+    const lengthPenalty = TERM_LINES_SATURATION * (1 - LENGTH_NORMALIZATION + LENGTH_NORMALIZATION * relativeLength);
+    let score = 0;
+    for (const [term, lineCount] of linesWithTerm) {
+        const factor = (lineCount * (TERM_LINES_SATURATION + 1)) / (lineCount + lengthPenalty);
+        score += (weights.get(term) ?? 0) * factor;
+    }
+    return score;
+}
+
+// Searches the files for the words of the question and the hints. Gives the files that fit
+// best, best first, each with its lines that fit best, in the order of the file.
+//
+// A term that few files hold counts for more than one that most files hold. A file's score is
+// what its text adds, see textScore, plus the terms in its path, plus the terms of its best
+// line: so a file with the words together on one line comes before a file that has them spread,
+// and a short file about the subject before a long one that mentions it.
+export function searchFiles(files: SearchedFile[], question: string, hints: string | null): SearchHit[] {
+    const terms = searchTerms(question, hints);
+    const matches: FileMatch[] = [];
+    let matchedLineCount = 0;
+    for (const file of files) {
+        const match = matchFile(file, terms);
+        if (match !== null) {
+            matches.push(match);
+            matchedLineCount += match.lineCount;
+        }
+    }
+    if (matches.length === 0) {
+        return [];
+    }
+    const averageLineCount = matchedLineCount / matches.length;
 
     // The weight of each term: high for a term that few of the searched files hold.
     const weights = new Map<string, number>();
     for (const term of terms) {
         const filesWithTerm = matches.filter((match) => match.terms.has(term)).length;
         if (filesWithTerm > 0) {
-            weights.set(term, Math.log(1 + searchedFiles / filesWithTerm));
+            weights.set(term, Math.log(1 + files.length / filesWithTerm));
         }
     }
 
@@ -222,7 +270,7 @@ export function searchProject(projectDir: string, paths: string[], question: str
         for (const line of match.lines) {
             bestLineScore = Math.max(bestLineScore, sumOfWeights(line.terms, weights));
         }
-        let score = sumOfWeights(match.terms, weights) + sumOfWeights(match.pathTerms, weights) + bestLineScore;
+        let score = textScore(match, weights, averageLineCount) + sumOfWeights(match.pathTerms, weights) + bestLineScore;
         if (isBesideTheCode(match.path)) {
             score *= BESIDE_THE_CODE_FACTOR;
         }
@@ -239,6 +287,11 @@ export function searchProject(projectDir: string, paths: string[], question: str
         hits.push({ path: match.path, lines: bestLines(match, weights) });
     }
     return hits;
+}
+
+// Reads the files in paths and searches them, see readSearchedFiles and searchFiles.
+export function searchProject(projectDir: string, paths: string[], question: string, hints: string | null): SearchHit[] {
+    return searchFiles(readSearchedFiles(projectDir, paths), question, hints);
 }
 
 // The lines of a file that hold the most of the question, in the order of the file.
