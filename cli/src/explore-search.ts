@@ -52,7 +52,7 @@ export interface SearchHit {
 }
 
 // A name that code writes as one word, such as pump_speed or SeatPlanner.
-const WHOLE_NAME_PATTERN = /[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[A-Za-z][a-z0-9]+[A-Z][A-Za-z0-9]*/g;
+export const WHOLE_NAME_PATTERN = /[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[A-Za-z][a-z0-9]+[A-Z][A-Za-z0-9]*/g;
 
 // uploaded -> upload, sending -> send, so the word also matches upload_file and send().
 function withoutEnding(word: string): string {
@@ -94,7 +94,7 @@ function isSkippedByName(filePath: string): boolean {
 }
 
 // True for a test, documentation, generated code or a translation.
-function isBesideTheCode(filePath: string): boolean {
+export function isBesideTheCode(filePath: string): boolean {
     const lowerPath = filePath.toLowerCase();
     const segments = lowerPath.split("/");
     const fileName = segments[segments.length - 1];

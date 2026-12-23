@@ -357,9 +357,8 @@ one line comes first, and tests, documentation, generated code and
 translations count for half. It skips binary files, lock files and files
 over 256 KB. So the agent starts at the code, where a small model often
 searched once, found nothing and said the code did not exist.
-`bun cli/scripts/check-explore-search.ts <project> <questions.json>` shows,
-without a model, whether that search finds the source file of each question of
-a set. A list of more than 400 lines is folded: the folder with the
+`bin/eval-explore-search.sh` measures that search without a model, see
+[Measuring the search](#measuring-the-search). A list of more than 400 lines is folded: the folder with the
 most files and subfolders of its own, such as `migrations/` or
 `src/Entity/`, becomes one line with its number of files, then the next,
 until the list fits. Under a folded folder come its files whose names hold a
@@ -1127,6 +1126,34 @@ The first run fetches the three projects from GitHub to
 `out/explore-projects/`, each at the commit its answers were checked against.
 Later runs use those copies. The report has a table per question set.
 
+### Measuring the search
+
+What the search before the agent does not find, a small model rarely finds
+after it. `bin/eval-explore-search.sh` measures that search alone, without a
+model, Docker or `local-llm`, in about a minute:
+
+```sh
+bin/eval-explore-search.sh                # three projects, 100 questions each
+bin/eval-explore-search.sh healthchecks   # only this one
+EVAL_VERBOSE=1 bin/eval-explore-search.sh # the place of the file for each question
+```
+
+It asks the subjects of the last commits of three more projects, BookStack
+(PHP), Healthchecks (Python) and Excalidraw (TypeScript), and counts how often
+a file that the commit changed is the first hit, among the first three, and
+among all 8. These projects are for improving the search: change
+`cli/src/explore-search.ts`, measure here, and keep what helps. The three
+projects of `eval/explore-projects` stay only for measuring.
+`eval/explore-search/README.md` says how the questions are made and what makes
+them easier than real ones.
+
+For a question set of `bin/eval-explore.sh`, the same measurement also shows
+whether a line with a fact of the answer is among the lines the search shows:
+
+```sh
+bun cli/scripts/measure-explore-search.ts eval/explore/project --questions eval/explore/questions.json --verbose
+```
+
 To ask questions about your own project, copy `eval/explore-template` out of
 the repo, set `project` in its `set.json`, and name the folder in
 `EVAL_EXPLORE_SET`. The first run finds no `questions.json`, so it proposes
@@ -1529,12 +1556,14 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
 | `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
 | `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
+| `eval/explore-search/` | Three more open-source projects, to improve the search before the explore agent with |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
-| `cli/scripts/check-explore-search.ts` | Show, without a model, whether the search before the explore agent finds each question's source file |
+| `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search before the explore agent finds the files of an answer |
 | `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `bin/eval-explore-all.sh` | Run `bin/eval-explore.sh` for the shop and the three existing projects |
+| `bin/eval-explore-search.sh` | Measure the search before the explore agent on three more projects, without a model |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 
