@@ -1014,6 +1014,7 @@ bin/eval-explore.sh vat-germany refunds  # only these
 EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
 EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
 EVAL_HINTS=1 bin/eval-explore.sh        # pass each question's hints
+EVAL_HINTS=source bin/eval-explore.sh   # name the file and lines of each answer
 EVAL_SIZE=l bin/eval-explore.sh         # the project about 100 times larger
 ```
 
@@ -1024,6 +1025,12 @@ repo. `bun run generate` builds the agents, plugins and other container files
 into the CLI: the eval runs it itself when `LOCAL_LLM_BIN` runs
 `cli/src/main.ts`, but run it after each `git pull` for your own use. In WSL, the CLI has
 its own config: run `bun cli/src/main.ts setup` there once.
+
+`EVAL_HINTS=source` shows how much a better search can gain. Each question
+then names its `source` file and up to three lines in it that hold the
+expected facts, so the model only has to read. Compare its column with the
+one without hints: the difference is what the search loses, and what still
+fails with the source given is not solved by a better search.
 
 The eval starts its own `local-llm mcp` and stops it with Ctrl-C at the end,
 so stop your own one first: both use port 8765. With Ollama it waits until the
@@ -1094,7 +1101,8 @@ or `ERROR` when the server gave no answer), `seconds` as the client waited,
 and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 `reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
 what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
-for a run with `EVAL_HINTS=1`), then `size` (`EVAL_SIZE`) and
+for a run with `EVAL_HINTS=1`, `source` for one with `EVAL_HINTS=source`),
+then `size` (`EVAL_SIZE`) and
 `project_files`, the number of files in the copy, and `set`, the name of the
 folder with the questions. The report has a table per set, with a column per
 model, context, KV cache, sampling, harness commit, hints and size, so a

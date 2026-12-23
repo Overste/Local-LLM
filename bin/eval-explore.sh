@@ -9,6 +9,7 @@
 #   EVAL_REPEAT=3 bin/eval-explore.sh            each question three times
 #                                                (default: until the result is clear)
 #   EVAL_HINTS=1 bin/eval-explore.sh             pass each question's hints
+#   EVAL_HINTS=source bin/eval-explore.sh        name the file and lines of each answer
 #   EVAL_SIZE=l bin/eval-explore.sh              the project made about 100 times larger
 #   EVAL_ORACLE=1 bin/eval-explore.sh            test the checks, without a model
 #   EVAL_REPORT=1 bin/eval-explore.sh            a table of the results so far
@@ -27,7 +28,11 @@
 #                      percentage points, default 20, such as 60-80%
 #   EVAL_MAX_REPEAT    with auto: the most rounds, default 10
 #   EVAL_HINTS         1 passes the hints of each question that has them to
-#                      explore_code, as an online LLM can; default 0, none
+#                      explore_code, as an online LLM can; default 0, none.
+#                      source passes, instead of those hints, the question's
+#                      source file and the lines in it that hold the answer.
+#                      The model then only has to read: its score is the most
+#                      that a better search can reach
 #   EVAL_SIZE          the size of the project: s as it is (default), m with
 #                      about 300 files added, l with about 3,000, see
 #                      cli/src/explore-grow.ts. The questions stay the same, so
@@ -192,6 +197,9 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       if ("hints" in field && $field["hints"] == "yes") {
         column = column " hints"
       }
+      if ("hints" in field && $field["hints"] == "source") {
+        column = column " source-given"
+      }
       # A row from before the size column was asked about the project as it is.
       size = "s"
       if ("size" in field && $field["size"] != "") {
@@ -336,7 +344,8 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
     echo
   done
   echo "Columns: model, context, KV cache, sampling, harness commit, hints if given, project size"
-  echo "(EVAL_SIZE). Cells: right answers of answers."
+  echo "(EVAL_SIZE). source-given: the question named the file and lines of its answer"
+  echo "(EVAL_HINTS=source). Cells: right answers of answers."
   echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
   echo "Overhead seconds: the median time of a question that needs no work, the part of each answer"
   echo "that does not depend on the question, such as starting the container and OpenCode."
@@ -461,6 +470,33 @@ hints_problem() {
     | join(", ")' "$questions_file"
 }
 
+# How many lines of its source file the hint of EVAL_HINTS=source names at most.
+maximum_source_hint_lines=3
+
+# Prints the hint of EVAL_HINTS=source: the question's source file and the lines
+# in it that hold most of the expected patterns, or the file alone when no line
+# holds one. Prints nothing for a question without a source file.
+source_hint() {
+  local question_id="$1" searched_project_dir="$2" source line_numbers
+  source="$(question_field "$question_id" source | jq -r '. // ""')"
+  if [ -z "$source" ] || [ ! -f "$searched_project_dir/$source" ]; then
+    return
+  fi
+  line_numbers="$(jq -r --arg id "$question_id" --rawfile content "$searched_project_dir/$source" \
+    --argjson maximum "$maximum_source_hint_lines" '
+    (.[] | select(.id == $id) | .expect) as $patterns
+    | [$content | split("\n") | to_entries[]
+       | .value as $line
+       | {number: (.key + 1), matched: ([$patterns[] | select(. as $pattern | $line | test($pattern; "i"))] | length)}
+       | select(.matched > 0)]
+    | sort_by(-.matched) | .[0:$maximum] | map(.number) | sort | map(tostring) | join(", ")' "$questions_file")"
+  if [ -z "$line_numbers" ]; then
+    printf 'The answer is in the file %s.\n' "$source"
+  else
+    printf 'The answer is in the file %s, at or near line(s) %s.\n' "$source" "$line_numbers"
+  fi
+}
+
 # Prints yes when the answer names the question's source file, no when it does
 # not, and n/a for a question without one, such as one about code that does not
 # exist.
@@ -572,8 +608,8 @@ else
 fi
 kv_cache="${EVAL_KV_CACHE:-n/a}"
 use_hints="${EVAL_HINTS:-0}"
-[[ "$use_hints" =~ ^[01]$ ]] ||
-  die "EVAL_HINTS must be 0 or 1, got '$use_hints'" "for example: EVAL_HINTS=1 bin/eval-explore.sh"
+[[ "$use_hints" =~ ^(0|1|source)$ ]] ||
+  die "EVAL_HINTS must be 0, 1 or source, got '$use_hints'" "for example: EVAL_HINTS=1 bin/eval-explore.sh"
 project_size="${EVAL_SIZE:-s}"
 [[ "$project_size" =~ ^[sml]$ ]] ||
   die "EVAL_SIZE must be s, m or l, got '$project_size'" "for example: EVAL_SIZE=l bin/eval-explore.sh"
@@ -766,6 +802,9 @@ hints_note="without hints"
 if [ "$use_hints" = 1 ]; then
   hints_column=yes
   hints_note="with the hints of each question that has them"
+elif [ "$use_hints" = source ]; then
+  hints_column=source
+  hints_note="with the file and lines of each answer as the hint"
 fi
 repeat_note="$repeat_setting time(s) each"
 if [ "$repeat_setting" = auto ]; then
@@ -784,6 +823,8 @@ for attempt in $(seq 1 "$maximum_rounds"); do
     hints=""
     if [ "$use_hints" = 1 ]; then
       hints="$(question_field "$question_id" hints | jq -r '. // ""')"
+    elif [ "$use_hints" = source ]; then
+      hints="$(source_hint "$question_id" "$project_dir")"
     fi
     answer_count=$((answer_count + 1))
     attempt_dir="$runs_dir/$question_id.$attempt"
