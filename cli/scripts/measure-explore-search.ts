@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { listProjectFiles } from "../src/explore-prompt.ts";
-import { searchProject } from "../src/explore-search.ts";
+import { readSearchedFiles, searchFiles } from "../src/explore-search.ts";
 import { GIT_LOG_FORMAT, holdsCodeName, mineQuestions, parseGitLog, questionsFromSet } from "../src/explore-search-questions.ts";
 import type { SearchQuestion } from "../src/explore-search-questions.ts";
 import { formatShare, lineIsShown, placeOfGoldFile, scoreOfPlaces } from "../src/explore-search-score.ts";
@@ -120,7 +120,8 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
         questionsWithPatterns: 0,
         linesShown: 0,
     };
-    const files = listProjectFiles(projectDir);
+    // Read once: each question searches the same files.
+    const files = readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
     for (const question of questions) {
         if (question.goldFiles.length === 0) {
             continue;
@@ -129,7 +130,7 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
         if (options.useHints) {
             hints = question.hints;
         }
-        const hits = searchProject(projectDir, files.paths, question.question, hints);
+        const hits = searchFiles(files, question.question, hints);
         const place = placeOfGoldFile(
             hits.map((hit) => hit.path),
             question.goldFiles,

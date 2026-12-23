@@ -2,7 +2,15 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "bun:test";
-import { MAXIMUM_HIT_FILES, MAXIMUM_LINES_PER_FILE, MAXIMUM_LINE_CHARACTERS, searchProject, searchTerms } from "../src/explore-search.ts";
+import {
+    MAXIMUM_HIT_FILES,
+    MAXIMUM_LINES_PER_FILE,
+    MAXIMUM_LINE_CHARACTERS,
+    readSearchedFiles,
+    searchFiles,
+    searchProject,
+    searchTerms,
+} from "../src/explore-search.ts";
 
 // Writes the files of a project and returns its folder and their paths, sorted.
 function makeProject(files: Record<string, string | Buffer>): { projectDir: string; paths: string[] } {
@@ -140,4 +148,42 @@ test("searchProject puts code before generated code and translations with the sa
     });
     const hits = searchProject(projectDir, paths, "What is the pump speed?", null);
     expect(hits[0].path).toBe("src/control.ts");
+});
+
+// Lines of filler code that hold no word of a question about the pump.
+function fillerLines(count: number): string {
+    const lines: string[] = [];
+    for (let index = 0; index < count; index++) {
+        lines.push(`valve_${index} = open_valve(${index})`);
+    }
+    return lines.join("\n");
+}
+
+test("searchProject puts a short file about the subject before a long file that mentions it once", () => {
+    const { projectDir, paths } = makeProject({
+        "src/a_long.py": `${fillerLines(300)}\nset_pump_speed(40)\n`,
+        "src/b_short.py": "PUMP_SPEED = 40\n\ndef set_pump_speed(speed):\n    pump.speed = speed\n",
+    });
+    const hits = searchProject(projectDir, paths, "How is the pump speed set?", null);
+    expect(hits.map((hit) => hit.path)).toEqual(["src/b_short.py", "src/a_long.py"]);
+});
+
+test("searchProject puts a file that holds a word on several lines before one of the same length that holds it once", () => {
+    const { projectDir, paths } = makeProject({
+        "src/a_once.py": `start_pump()\n${fillerLines(9)}\n`,
+        "src/b_often.py": `start_pump()\nstop_pump()\npump_speed = 40\ncheck_pump()\n${fillerLines(6)}\n`,
+    });
+    const hits = searchProject(projectDir, paths, "What does the pump do?", null);
+    expect(hits.map((hit) => hit.path)).toEqual(["src/b_often.py", "src/a_once.py"]);
+});
+
+test("searchFiles searches files that were read before, with the same result as searchProject", () => {
+    const { projectDir, paths } = makeProject({
+        "src/pump.py": "import os\n\nPUMP_SPEED = 40\n",
+        "src/valve.py": "def open_valve():\n    pass\n",
+        "yarn.lock": "pump@1.0.0:\n",
+    });
+    const files = readSearchedFiles(projectDir, paths);
+    expect(files.map((file) => file.path)).toEqual(["src/pump.py", "src/valve.py"]);
+    expect(searchFiles(files, "How fast does the pump run?", null)).toEqual(searchProject(projectDir, paths, "How fast does the pump run?", null));
 });
