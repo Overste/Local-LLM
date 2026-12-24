@@ -5,10 +5,12 @@ import { composeFileArgs, runCompose, type ComposeContext } from "../docker.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
+    endpointAnswers,
     portInUse,
     unreachableEndpointError,
     waitForEndpoint,
 } from "../model-server.ts";
+import { startStoppedOllamaContainer } from "../ollama-container.ts";
 import { HarnessError, info } from "../output.ts";
 import { prepareRun } from "../prepare.ts";
 import { runCommand } from "../process-runner.ts";
@@ -87,6 +89,10 @@ export async function runUp(host: HostInfo): Promise<void> {
         await checkPortFree(context, tunnelArgs);
         info(`starting the tunnel to ${config.tunnel.sshHost}`);
         runComposeOrThrow(context, [...tunnelArgs, "up", "-d", "--build", "tunnel"]);
+    }
+
+    if (config.tunnel === null && !(await endpointAnswers(config))) {
+        startStoppedOllamaContainer(config, runCommand);
     }
 
     info("starting the relay and the proxy");

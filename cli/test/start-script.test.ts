@@ -96,3 +96,42 @@ testOnUnix("the start script uses the config in the folder around the checkout",
     expect(otherResult.status).toBe(1);
     expect(otherResult.stderr).toContain(otherHome);
 });
+
+function git(folder: string, args: string[]): void {
+    const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+    const result = spawnSync("git", ["-C", folder, ...identity, ...args], { encoding: "utf8" });
+    if (result.status !== 0) {
+        throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+    }
+}
+
+testOnUnix("update pulls the new version and starts it, and stops when local work is in the way", () => {
+    // The checkout is the remote; its up prints a line instead of starting Docker.
+    fs.writeFileSync(path.join(checkoutDir, ".gitignore"), "cli/src/generated/\n");
+    git(checkoutDir, ["init", "--quiet"]);
+    git(checkoutDir, ["add", "-A"]);
+    git(checkoutDir, ["commit", "--quiet", "-m", "old"]);
+    const cloneDir = path.join(tempDir, "clone");
+    git(tempDir, ["clone", "--quiet", checkoutDir, cloneDir]);
+    const upPath = path.join("cli", "src", "commands", "up.ts");
+    fs.writeFileSync(
+        path.join(checkoutDir, upPath),
+        'export async function runUp(): Promise<void> {\n    console.log("the new up runs");\n}\n' +
+            'export function runtimeOtherNote(): string {\n    return "";\n}\n',
+    );
+    git(checkoutDir, ["commit", "--quiet", "-am", "new"]);
+
+    const env = { ...process.env, LOCAL_LLM_HOME: tempDir, LOCAL_LLM_NO_UPDATE_CHECK: "1" };
+    const script = path.join(cloneDir, "bin", "local-llm");
+    fs.appendFileSync(path.join(cloneDir, upPath), "\n// local work\n");
+    const refused = spawnSync(script, ["update"], { encoding: "utf8", env });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("git pull failed");
+    expect(refused.stdout).not.toContain("the new up runs");
+
+    git(cloneDir, ["checkout", "--quiet", "--", "."]);
+    const updated = spawnSync(script, ["update"], { encoding: "utf8", env });
+    expect(updated.status).toBe(0);
+    expect(updated.stderr).toContain("updated from");
+    expect(updated.stdout).toContain("the new up runs");
+});

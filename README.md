@@ -265,6 +265,12 @@ runs on Windows. The other steps work the same in PowerShell.
 
 5. Run `local-llm setup`, with the model server on this machine (`here`).
 
+When you stop the container yourself, `unless-stopped` keeps it stopped, also
+after a restart of Docker. `local-llm up` starts it again when nothing answers
+at the model's port, and one stopped container of the image `ollama/ollama`
+publishes that port on `127.0.0.1` only. It never creates, changes or removes a
+container.
+
 The models stay in the `ollama_ollama-models` volume.
 `docker compose down -v` in that folder removes the container and the models.
 
@@ -551,7 +557,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | Command | Does |
 |---|---|
 | `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
-| `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase` |
+| `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
@@ -559,6 +565,7 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
 | `mcp` | Starts an MCP server on `127.0.0.1:8765` that lets an online LLM ask the local model about a project. See [Online LLMs over MCP](#online-llms-over-mcp) |
 | `config` | Prints the loaded config as JSON |
+| `update` | For a [run from source](#run-from-source): `git pull --ff-only`, then `up` with the new version. Changes nothing when local work is in the way |
 | `version` | Prints the version |
 
 ## Configuration
@@ -1591,7 +1598,8 @@ local-llm setup
 ```
 
 It embeds the container files at each start, so after a `git pull` the next
-command uses the new agents, plugins and images.
+command uses the new agents, plugins and images. `local-llm update` does the
+pull and then runs `up`.
 
 To keep everything in one folder, clone into a folder in it and name that
 folder at the first `setup`:

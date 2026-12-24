@@ -3,6 +3,7 @@ import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
 import { runSetup } from "./commands/setup.ts";
 import { runUp } from "./commands/up.ts";
+import { runUpdate } from "./commands/update.ts";
 import { runVerify } from "./commands/verify.ts";
 import { loadConfig } from "./config.ts";
 import { TOOL_NAME, TOOL_VERSION } from "./constants.ts";
@@ -14,6 +15,7 @@ const USAGE = `usage: ${TOOL_NAME} <command>
 
 commands:
   up       start the relay and the proxy, and build the Ollama model
+           (starts a stopped Ollama container first)
   opencode start OpenCode in this terminal
   acp      start OpenCode for an editor, over ACP
   exec     run a command in the OpenCode container
@@ -24,6 +26,7 @@ commands:
   setup    ask the questions, save the config, then run up and verify
            (--yes takes the answers setup finds on this machine and asks nothing)
   new-project  make a new project folder with a git repository
+  update   for a run from source: git pull, then up with the new version
   version  print the version`;
 
 async function dispatch(command: string | undefined, args: string[]): Promise<number> {
@@ -72,6 +75,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
             return 2;
         }
         return runNewProject(currentHost(), args[0] ?? null);
+    }
+    if (command === "update") {
+        if (args.length > 0) {
+            process.stderr.write(`${USAGE}\n`);
+            return 2;
+        }
+        return runUpdate();
     }
     if (command === "version") {
         process.stdout.write(`${TOOL_VERSION}\n`);
