@@ -67,3 +67,32 @@ testOnUnix("the start script passes on the exit code of the CLI", () => {
 
     expect(result.status).toBe(2);
 });
+
+testOnUnix("the start script uses the config in the folder around the checkout", () => {
+    const configDir = path.join(tempDir, "config", "local-llm");
+    fs.mkdirSync(configDir, { recursive: true });
+    const config = {
+        projectsDir: path.join(tempDir, "projects"),
+        model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 32768, ollamaBase: "gemma4:e4b" },
+        tunnel: null,
+        rulesFile: null,
+        timeZone: "UTC",
+    };
+    fs.writeFileSync(path.join(configDir, "config.json"), JSON.stringify(config));
+
+    const env = { ...process.env };
+    delete env.LOCAL_LLM_HOME;
+    const result = spawnSync(path.join(checkoutDir, "bin", "local-llm"), ["config"], { encoding: "utf8", env });
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout).projectsDir).toBe(config.projectsDir);
+
+    // A folder the user names wins, also when it holds no config yet.
+    const otherHome = path.join(tempDir, "other");
+    const otherResult = spawnSync(path.join(checkoutDir, "bin", "local-llm"), ["config"], {
+        encoding: "utf8",
+        env: { ...env, LOCAL_LLM_HOME: otherHome },
+    });
+    expect(otherResult.status).toBe(1);
+    expect(otherResult.stderr).toContain(otherHome);
+});

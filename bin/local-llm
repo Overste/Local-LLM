@@ -6,6 +6,13 @@
 # From source, the CLI holds the agents, plugins and other container files only
 # after they are embedded in it. This script does that at each start, so the
 # files always belong to the checkout, also right after a git pull.
+# A checkout can lie in one folder with everything else of this tool:
+#   <folder>/repo      the checkout, under any name
+#   <folder>/config    the config
+#   <folder>/data      the files for the containers
+#   <folder>/projects  the projects folder
+# When <folder> holds a config, the CLI uses it. Before that, run setup with
+# LOCAL_LLM_HOME=<folder>.
 # It runs on Linux, macOS or WSL and needs Bun.
 
 set -euo pipefail
@@ -22,6 +29,11 @@ while [ -L "$script_path" ]; do
   fi
 done
 repo_root="$(cd "$(dirname "$script_path")/.." && pwd)"
+
+parent_folder="$(dirname "$repo_root")"
+if [ -z "${LOCAL_LLM_HOME:-}" ] && [ -f "$parent_folder/config/local-llm/config.json" ]; then
+  export LOCAL_LLM_HOME="$parent_folder"
+fi
 
 if ! command -v bun >/dev/null 2>&1; then
   printf "error: 'bun' is not installed\n  fix: install Bun from https://bun.sh\n" >&2

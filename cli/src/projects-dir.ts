@@ -1,5 +1,5 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
-import { ignoresCase, pathFor } from "./host.ts";
+import { ignoresCase, pathFor, toolHomeDir } from "./host.ts";
 import type { HostInfo } from "./host.ts";
 import { HarnessError } from "./output.ts";
 
@@ -371,6 +371,8 @@ export function checkProjectsDir(projectsDir: string, context: ProjectsDirContex
 // can hold the tool itself, such as a clone of its repository that it runs from.
 const SUGGESTED_PROJECTS_FOLDER_NAMES = ["Projects", "llm-projects", "local-llm-projects"];
 const LAST_SUGGESTED_PROJECTS_FOLDER_NAME = "local-llm-projects";
+// The projects folder that setup offers in the folder LOCAL_LLM_HOME names.
+const PROJECTS_FOLDER_NAME_IN_TOOL_HOME = "projects";
 
 function sameFolder(first: string, second: string, host: HostInfo): boolean {
     return comparable(normalizePath(first, host), host) === comparable(normalizePath(second, host), host);
@@ -379,8 +381,16 @@ function sameFolder(first: string, second: string, host: HostInfo): boolean {
 // The first suggested folder that may be the projects folder and is not the refused one.
 export function suggestedProjectsDir(context: ProjectsDirContext, refusedFolder: string | null): string {
     const hostPath = pathFor(context.host);
+    const candidates: string[] = [];
+    const toolHome = toolHomeDir(context.host);
+    if (toolHome !== null) {
+        candidates.push(hostPath.join(toolHome, PROJECTS_FOLDER_NAME_IN_TOOL_HOME));
+    }
     for (const name of SUGGESTED_PROJECTS_FOLDER_NAMES) {
-        const candidate = hostPath.join(context.host.homeDir, name);
+        candidates.push(hostPath.join(context.host.homeDir, name));
+    }
+
+    for (const candidate of candidates) {
         if (refusedFolder !== null && sameFolder(candidate, refusedFolder, context.host)) {
             continue;
         }

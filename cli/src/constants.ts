@@ -16,3 +16,5 @@ export const DEFAULT_OPENAI_COMPATIBLE_PORT = 1234;
 export const DEFAULT_CONTEXT_TOKENS = 32768;
 export const CONTAINER_PROJECTS_DIR_ON_WINDOWS = "/projects";
 export const CONFIG_OVERRIDE_VARIABLE = "LOCAL_LLM_CONFIG_OVERRIDE";
+// Names one folder that holds the config, the data and the projects of this tool.
+export const HOME_VARIABLE = "LOCAL_LLM_HOME";
