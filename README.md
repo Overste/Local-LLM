@@ -570,6 +570,15 @@ the plugins. Put the rules of one project in your coding rules as well.
 | Linux | `$XDG_CONFIG_HOME/local-llm/config.json`, by default `~/.config/local-llm/config.json` |
 | macOS | `~/Library/Application Support/local-llm/config.json` |
 | Windows | `%APPDATA%\local-llm\config.json` |
+| Any, with `LOCAL_LLM_HOME` set | `config/local-llm/config.json` in that folder |
+
+`LOCAL_LLM_HOME` names one folder for everything of this tool: the config goes
+into its `config` folder, the files for the containers into `data`, and `setup`
+offers its `projects` folder as the projects folder. Set it for each start,
+also in the config of your editor, or the tool looks in the default place. It
+does not move an existing config: move the folders yourself, or run `setup`
+again. A run from source finds that folder itself when it lies around the
+checkout, see [Run from source](#run-from-source).
 
 | Field | Holds |
 |---|---|
@@ -1583,6 +1592,19 @@ local-llm setup
 
 It embeds the container files at each start, so after a `git pull` the next
 command uses the new agents, plugins and images.
+
+To keep everything in one folder, clone into a folder in it and name that
+folder at the first `setup`:
+
+```sh
+mkdir -p ~/local-llm-home && cd ~/local-llm-home
+git clone https://github.com/Overste/Local-LLM repo
+ln -s "$PWD/repo/bin/local-llm" ~/.local/bin/local-llm
+LOCAL_LLM_HOME="$PWD" local-llm setup
+```
+
+After that, `bin/local-llm` finds `config/local-llm/config.json` next to the
+checkout and needs no `LOCAL_LLM_HOME`.
 
 ### Development
 

@@ -177,6 +177,12 @@ test("setup suggests another folder when ~/Projects holds the tool, such as a cl
     const context: ProjectsDirContext = { host: linuxHost, toolPaths: ["/home/ann/Projects/Local-LLM"] };
     expect(suggestedProjectsDir(context, null)).toBe("/home/ann/llm-projects");
 });
+test("setup suggests projects/ in the folder LOCAL_LLM_HOME names, next to the config and the clone", () => {
+    const host = { ...linuxHost, env: { ...linuxHost.env, LOCAL_LLM_HOME: "/mnt/e/tool" } };
+    const toolPaths = ["/mnt/e/tool/config/local-llm", "/mnt/e/tool/data/local-llm", "/mnt/e/tool/repo"];
+    expect(suggestedProjectsDir({ host, toolPaths }, null)).toBe("/mnt/e/tool/projects");
+    expect(checkProjectsDir("/mnt/e/tool", { host, toolPaths }).length).toBeGreaterThan(0);
+});
 test("the suggestion after a refusal is never the refused folder", () => {
     expect(suggestedProjectsDir(windowsContext, "c:\\users\\ann\\projects")).toBe("C:\\Users\\ann\\llm-projects");
 });
