@@ -1132,9 +1132,10 @@ Measure the shop and the three projects with one command:
 
 ```sh
 bin/eval-explore-all.sh                  # all four, then the report
+bin/eval-explore-all.sh linkding umami   # only these; the shop is explore
+EVAL_HINTS="0 source" bin/eval-explore-all.sh   # without hints, then with the source named
 EVAL_REPEAT=2 bin/eval-explore-all.sh    # shorter: each question twice
 EVAL_ORACLE=1 bin/eval-explore-all.sh    # test the checks, without a model
-EVAL_EXPLORE_SET=eval/explore-projects/linkding bin/eval-explore.sh  # only one
 ```
 
 The first run fetches the three projects from GitHub to
