@@ -670,8 +670,8 @@ reads a long file in parts.
 The agents in `opencode/config/agents/` shape how OpenCode works, the same on
 every machine. They are embedded in the executable and written to the data
 folder on every run, not read from this repo. A change in
-`opencode/config/agents/` applies after `bun run generate` and a run from
-source, or after a new build. Edits in the data folder are overwritten on the
+`opencode/config/agents/` applies at the next run of `bin/local-llm`, or after
+a new build. Edits in the data folder are overwritten on the
 next run.
 
 | Agent | What it does |
@@ -896,9 +896,11 @@ depend on what the model chooses to do, and a model that fails one is still
 worth an eval. Run the full `verify` yourself after you change the agents or
 plugins.
 
-It calls the executable named by `LOCAL_LLM_BIN`, by default `local-llm`. The
-variable may hold a command with arguments, split on spaces, such as
-`bun cli/src/main.ts`.
+It runs the CLI of this repository from source, through `bin/local-llm`, which
+needs [Bun](https://bun.sh). So the agents and plugins always belong to the
+commit in the results. To measure another one, such as a released executable,
+name it in `LOCAL_LLM_BIN`. The variable may hold a command with arguments,
+split on spaces.
 
 To compare another model without changing your config, name its settings in an
 override file. `eval/qwen3.8.json` holds
@@ -1018,13 +1020,9 @@ EVAL_HINTS=source bin/eval-explore.sh   # name the file and lines of each answer
 EVAL_SIZE=l bin/eval-explore.sh         # the project about 100 times larger
 ```
 
-To measure the server of your own checkout, as after a change to it, run it
-from source: `cd cli && bun install && bun run generate`, then set
-`LOCAL_LLM_BIN="bun cli/src/main.ts"` and run the eval from the root of the
-repo. `bun run generate` builds the agents, plugins and other container files
-into the CLI: the eval runs it itself when `LOCAL_LLM_BIN` runs
-`cli/src/main.ts`, but run it after each `git pull` for your own use. In WSL, the CLI has
-its own config: run `bun cli/src/main.ts setup` there once.
+The eval measures the server of your own checkout, see
+[Run from source](#run-from-source). In WSL, the CLI has its own config: run
+`bin/local-llm setup` there once.
 
 `EVAL_HINTS=source` shows how much a better search can gain. Each question
 then names its `source` file and up to three lines in it that hold the
@@ -1552,6 +1550,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
 | `eval/` | The tasks for `bin/eval.sh`, each a prompt, a small project, a check and a correct solution, and settings to compare |
+| `bin/local-llm` | Run the CLI from source, with the container files of the checkout |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `bin/check.sh` | Run the checks of CI on your own computer, in Docker |
 | `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
@@ -1571,7 +1570,23 @@ and run `ollama create autocomplete -f Modelfile`.
 The executable carries the files the containers need, and writes them to a
 folder per version in your data folder on every run.
 
-Development needs [Bun](https://bun.sh):
+### Run from source
+
+To follow `main` instead of the releases, link `bin/local-llm` into a folder
+on your `PATH`, once, from the root of the repo. It needs
+[Bun](https://bun.sh) and works on Linux, macOS and WSL:
+
+```sh
+ln -s "$PWD/bin/local-llm" ~/.local/bin/local-llm
+local-llm setup
+```
+
+It embeds the container files at each start, so after a `git pull` the next
+command uses the new agents, plugins and images.
+
+### Development
+
+Development needs Bun:
 
 ```sh
 cd cli

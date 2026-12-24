@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs the CLI from this checkout, for those who follow main instead of the
+# releases:
+#   ln -s "$PWD/bin/local-llm" ~/.local/bin/local-llm     once, from the repo
+#   local-llm <command>
+# From source, the CLI holds the agents, plugins and other container files only
+# after they are embedded in it. This script does that at each start, so the
+# files always belong to the checkout, also right after a git pull.
+# It runs on Linux, macOS or WSL and needs Bun.
+
+set -euo pipefail
+
+# Follows symbolic links, so a link in ~/.local/bin finds the checkout. A loop,
+# because readlink -f does not exist on older versions of macOS.
+script_path="${BASH_SOURCE[0]}"
+while [ -L "$script_path" ]; do
+  link_target="$(readlink "$script_path")"
+  if [[ "$link_target" = /* ]]; then
+    script_path="$link_target"
+  else
+    script_path="$(dirname "$script_path")/$link_target"
+  fi
+done
+repo_root="$(cd "$(dirname "$script_path")/.." && pwd)"
+
+if ! command -v bun >/dev/null 2>&1; then
+  printf "error: 'bun' is not installed\n  fix: install Bun from https://bun.sh\n" >&2
+  exit 1
+fi
+
+# An editor reads ACP messages from stdout, so nothing else may go there.
+bun "$repo_root/cli/scripts/generate-assets.ts" >/dev/null
+
+# exec: a signal such as Ctrl-C must reach the CLI itself, which then unloads the
+# model.
+exec bun "$repo_root/cli/src/main.ts" "$@"

@@ -8,9 +8,11 @@
 #   EVAL_ORACLE=1 bin/eval.sh    test the checks, without a model
 #   EVAL_REPORT=1 bin/eval.sh    a table of the results so far, without a model
 # Settings, all optional:
-#   LOCAL_LLM_BIN      the CLI, default local-llm. It may hold a command with
-#                      arguments, for example "bun cli/src/main.ts". It is split
-#                      on spaces, so a path with spaces is not supported.
+#   LOCAL_LLM_BIN      the CLI, default bin/local-llm of this repository, which
+#                      needs Bun. Set it to measure another one, such as a
+#                      released executable. It may hold a command with
+#                      arguments. It is split on spaces, so a path with spaces
+#                      is not supported.
 #   EVAL_REPEAT        how often each task runs, default 1
 #   EVAL_TIMEOUT       seconds before the agent is stopped, default 900
 #   EVAL_KV_CACHE      the KV cache type of the model server, for the kv_cache
@@ -191,11 +193,15 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
   exit 0
 fi
 
-read -r -a local_llm <<<"${LOCAL_LLM_BIN:-local-llm}"
-need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable, or to run from this repository: LOCAL_LLM_BIN=\"bun cli/src/main.ts\" $0"
-# Run from source, the CLI holds the agents, plugins and other container files
-# only after "bun run generate". Without it, the eval would measure the ones of
-# an older checkout.
+# Without LOCAL_LLM_BIN, the CLI and its container files come from this checkout,
+# so they belong to the harness commit in the results.
+local_llm=("$repo_root/bin/local-llm")
+if [ -n "${LOCAL_LLM_BIN:-}" ]; then
+  read -r -a local_llm <<<"$LOCAL_LLM_BIN"
+fi
+need "${local_llm[0]}" "set LOCAL_LLM_BIN to the local-llm executable, or leave it out to run the CLI of this repository"
+# bin/local-llm embeds the container files itself. "bun cli/src/main.ts" does
+# not, and would measure the ones of an older checkout.
 if [ "${local_llm[0]}" = bun ] && [[ "${local_llm[1]:-}" == *cli/src/main.ts ]]; then
   info "Building the container files into the CLI: bun run generate"
   (cd "$repo_root/cli" && bun run --silent generate >/dev/null) ||

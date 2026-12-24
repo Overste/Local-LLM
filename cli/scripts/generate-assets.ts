@@ -65,6 +65,10 @@ const output = [
     "",
 ].join("\n");
 
+// bin/local-llm runs this at each start, also while another local-llm starts. A rename replaces
+// the file at once, so the other one never reads half a file.
+const temporaryPath = `${outputPath}.${process.pid}.tmp`;
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-fs.writeFileSync(outputPath, output);
+fs.writeFileSync(temporaryPath, output);
+fs.renameSync(temporaryPath, outputPath);
 console.log(`Embedded ${relativePaths.length} files in ${outputPath}`);
