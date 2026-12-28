@@ -339,7 +339,7 @@ one-off prompt.
 
 An online LLM, such as Claude Code, can hand a question about a project to
 the local model. The local model reads the files, and the online LLM gets
-only the answer, which saves its tokens. `local-llm mcp` starts an MCP server
+the answer and the code that fits the question best, which saves its tokens. `local-llm mcp` starts an MCP server
 at `http://127.0.0.1:8765/mcp` that runs until Ctrl-C. Start it in your own
 terminal: the Claude desktop app gives the programs it starts their own copy
 of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
@@ -347,7 +347,12 @@ of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
 The server has one tool, `explore_code`, with a project folder, a question
 and optional `hints`: what the online LLM already knows, such as a file or
 class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
-for at most 4 minutes, and returns the agent's last text. With the question
+for at most 4 minutes, and returns the agent's last text. After that text
+it returns, as a second text, the code that the server's own search found
+for the question, at most 16,000 characters with file paths and line numbers.
+The server read that code from the files itself, so the online LLM can check
+the answer against it: a small model often names the right file and then
+gives a wrong value from it. With the question
 it gives the agent the names of the project's files, without
 hidden folders, dependencies and build output (such as `vendor`,
 `node_modules`, `target`, `__pycache__`, and `bin` and `obj` next to a .NET
@@ -1122,8 +1127,12 @@ and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
 what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
 for a run with `EVAL_HINTS=1`, `source` for one with `EVAL_HINTS=source`),
 then `size` (`EVAL_SIZE`) and
-`project_files`, the number of files in the copy, and `set`, the name of the
-folder with the questions. The report has a table per set, with a column per
+`project_files`, the number of files in the copy, `set`, the name of the
+folder with the questions, and `code_holds_answer`: `yes` when the code that
+came with the answer holds each expected pattern, so the online LLM can still
+find a fact that the local model got wrong. Only the model's own text is
+judged for `result`; the code is saved as `found-code.txt` next to
+`answer.txt`. The report has a table per set, with a column per
 model, context, KV cache, sampling, harness commit, hints and size, so a
 change to the server gets a column of its own once it is committed. `EVAL_KV_CACHE` and
 `EVAL_RESULTS` work as in `bin/eval.sh`.

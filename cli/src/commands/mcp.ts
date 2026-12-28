@@ -12,8 +12,9 @@ import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
 import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
-import { explorePrompt, listProjectFiles } from "../explore-prompt.ts";
-import { searchProject } from "../explore-search.ts";
+import { explorePrompt, foundCodeLines, LEFT_OUT_MARK, listProjectFiles } from "../explore-prompt.ts";
+import { MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../explore-search.ts";
+import type { SearchHit } from "../explore-search.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import type { RunAnswer, RunStats } from "../verify-events.ts";
 import { runCaptured } from "../process-runner.ts";
@@ -156,14 +157,16 @@ function exploreToolDefinition(projectsDir: string): Record<string, unknown> {
     const description = [
         "Asks a local model on this computer to explore a project's code and answer one question about it.",
         "It runs a read-only agent that searches and reads the files itself, so the files it reads do not enter your context.",
+        `After the answer it returns the code that a search for the words of your question found, at most ${MAXIMUM_SHOWN_CHARACTERS} characters.`,
+        "The tool read that code from the files itself, so it is what the files hold.",
         "Use it for questions that need many files: where something is defined or called, how a feature works across classes,",
         "which config value a piece of code uses.",
         "Ask about one thing per call: a question that asks several things at once can take more than 4 minutes, and then fails.",
         "Split a wide question into several calls, such as which classes handle an upload, and then where the upload is stored.",
         "Ask for file paths and line numbers.",
         "A question takes 1 to 4 minutes, and the model answers one question at a time.",
-        "The answer can be wrong or incomplete: read the files it names before you rely on them.",
-        "When it returns an error, find the answer yourself.",
+        "The answer can be wrong or incomplete: check it against the code that comes with it, or read the files it names, before you rely on it.",
+        "When it returns an error, find the answer yourself, starting with that code.",
         `The project must be inside ${projectsDir}.`,
     ].join(" ");
     return {
@@ -189,6 +192,31 @@ function exploreToolDefinition(projectsDir: string): Record<string, unknown> {
 
 function toolText(text: string, isError: boolean): ToolResult {
     return { content: [{ type: "text", text }], isError };
+}
+
+// The code that the search found, for the one who asked, or null when it found none. A small
+// model often names the right file and then gives a wrong value from it. The one who asked cannot
+// see that in the answer, but can in the code, which the tool read from the files itself.
+export function foundCodeText(project: string, hits: SearchHit[]): string | null {
+    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
+    if (hitsWithCode.length === 0) {
+        return null;
+    }
+    const note =
+        `(${TOOL_NAME}: the code below is not chosen by the local model. A search for the words of your question found it in ${project},` +
+        " and the tool read it from the files itself. Check the answer against it, or start with it when there is no answer." +
+        ` Each line starts with its line number, and ${LEFT_OUT_MARK} stands for lines that are left out.)`;
+    return [note, ...foundCodeLines(hitsWithCode)].join("\n");
+}
+
+// The found code goes in a text of its own, after the answer: bin/eval-explore.sh judges the first
+// text, which is what the model wrote.
+function toolTextWithCode(text: string, isError: boolean, foundCode: string | null): ToolResult {
+    const result = toolText(text, isError);
+    if (foundCode !== null) {
+        result.content.push({ type: "text", text: foundCode });
+    }
+    return result;
 }
 
 // Without --title, OpenCode first asks the model to name the session. A local model server answers
@@ -313,6 +341,7 @@ async function askExplore(
     const hits = searchProject(project, files.paths, question, hints);
     info(`the search before the model found ${hits.length} file(s) in ${Date.now() - startedAt} ms`);
     const prompt = explorePrompt(question, files, hints, hits);
+    const foundCode = foundCodeText(project, hits);
     let attempts = 1;
     let questionRun = await runQuestion(host, project, prompt, timeLimitSeconds, signal);
     const firstTrySeconds = (Date.now() - startedAt) / 1000;
@@ -337,11 +366,11 @@ async function askExplore(
     }
     if (problem !== null || answer.text === null) {
         info(`no answer after ${seconds} s: ${problem}`);
-        return { ...toolText(`No answer: ${problem}. Find the answer yourself.`, true), _meta: runMeta };
+        return { ...toolTextWithCode(`No answer: ${problem}. Find the answer yourself.`, true, foundCode), _meta: runMeta };
     }
 
     info(`answered in ${seconds} s`);
-    return { ...toolText(`${answer.text}\n\n${pathNote(project, projectsDir, host)}`, false), _meta: runMeta };
+    return { ...toolTextWithCode(`${answer.text}\n\n${pathNote(project, projectsDir, host)}`, false, foundCode), _meta: runMeta };
 }
 
 // Returns what is wrong with the arguments of a tool call, or null.
