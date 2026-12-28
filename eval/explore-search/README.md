@@ -41,6 +41,32 @@ therefore counts the questions with a code name apart from the ones in plain
 words: the second number is closer to what someone asks who has not seen the
 code.
 
+## Questions in plain words
+
+A commit subject is written by someone who knows the code, and often shares
+its words. Someone who asks `explore_code` a question has not seen the code:
+"After how long without activity is a user logged out?" shares no word with
+`'lifetime' => env('SESSION_LIFETIME', 120)`. So each project also has a
+`questions.json` with 12 such questions, in the format of
+`eval/explore/questions.json`: the `source` is the file to find, and `expect`
+holds the facts of the answer. They avoid the names the code uses, and most
+ask for a number or a time that one line of the code sets.
+
+`explore_code` asks the local model which words the code for a question may
+hold, and searches for those too (`cli/src/explore-words.ts`). To measure that
+without a model, `extra-words.json` holds the words that `gemma4:e4b`
+(`gemma-4-E4B-it`, Q4_K_M, with llama.cpp) gave for each of these questions
+and for the ones of `eval/explore`. The eval prints the table twice: with the
+words of the question only, and with those extra words. The extra words never
+change the files that the words of the question give, at most 8. They add at
+most 3 files after those. So `top 1` and `top 3` hardly differ between the two
+tables, and `shown`, `right code` and `facts` say what the extra words add.
+
+To ask another model, remove `extra-words.json` and run
+`EVAL_SEARCH_ASK_MODEL=1 bin/eval-explore-search.sh`: it asks the model of
+your `local-llm` config, about 2 seconds per question on a GPU, and writes the
+file again.
+
 ## Running it
 
 ```sh

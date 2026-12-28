@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ping-body-size",
+    "question": "How much of the body of an incoming ping request is stored?",
+    "expect": [
+      "PING_BODY_LIMIT",
+      "10000"
+    ],
+    "reject": [],
+    "source": "hc/settings.py",
+    "reference": "hc/settings.py sets PING_BODY_LIMIT to 10000 bytes, or to the environment variable of that name."
+  },
+  {
+    "id": "email-retries",
+    "question": "How many times does the app try to send an email before it gives up?",
+    "expect": [
+      "MAX_TRIES",
+      "\\b3\\b"
+    ],
+    "reject": [],
+    "source": "hc/lib/emails.py",
+    "reference": "EmailThread in hc/lib/emails.py tries MAX_TRIES = 3 times, and waits a second between tries."
+  },
+  {
+    "id": "over-limit-days",
+    "question": "How many days may an account stay above the limits of its plan?",
+    "expect": [
+      "OVER_LIMIT_GRACE",
+      "\\b31\\b"
+    ],
+    "reject": [],
+    "source": "hc/accounts/models.py",
+    "reference": "hc/accounts/models.py sets OVER_LIMIT_GRACE to 31 days."
+  },
+  {
+    "id": "new-check-down",
+    "question": "After how much time without a signal is a new check reported as down, if the user changes nothing?",
+    "expect": [
+      "DEFAULT_TIMEOUT",
+      "DEFAULT_GRACE"
+    ],
+    "reject": [],
+    "source": "hc/api/models.py",
+    "reference": "hc/api/models.py gives a check DEFAULT_TIMEOUT of 1 day and DEFAULT_GRACE of 1 hour, so after 1 day and 1 hour."
+  },
+  {
+    "id": "sign-in-link",
+    "question": "How long does the sign-in link that is sent by email stay valid?",
+    "expect": [
+      "check_token",
+      "3600"
+    ],
+    "reject": [],
+    "source": "hc/accounts/models.py",
+    "reference": "Profile.check_token in hc/accounts/models.py accepts a token for max_age=3600 seconds, one hour."
+  },
+  {
+    "id": "sign-in-emails-per-hour",
+    "question": "How many sign-in emails can be requested for one address per hour?",
+    "expect": [
+      "authorize_login_email",
+      "\\b10\\b"
+    ],
+    "reject": [],
+    "source": "hc/api/models.py",
+    "reference": "TokenBucket.authorize_login_email in hc/api/models.py allows 10 per 3600 seconds."
+  },
+  {
+    "id": "telegram-per-minute",
+    "question": "How many messages may go to one Telegram chat per minute?",
+    "expect": [
+      "authorize_telegram",
+      "\\b6\\b"
+    ],
+    "reject": [],
+    "source": "hc/api/models.py",
+    "reference": "TokenBucket.authorize_telegram in hc/api/models.py allows 6 per 60 seconds."
+  },
+  {
+    "id": "unused-accounts",
+    "question": "When are accounts removed whose owner never logged in?",
+    "expect": [
+      "pruneusers",
+      "\\b30\\b"
+    ],
+    "reject": [],
+    "source": "hc/accounts/management/commands/pruneusers.py",
+    "reference": "The command pruneusers in hc/accounts/management/commands/pruneusers.py removes accounts that were made more than 30 days ago, never logged in and have no team."
+  },
+  {
+    "id": "pings-kept",
+    "question": "How many received pings are kept for one check on a standard account?",
+    "expect": [
+      "ping_log_limit",
+      "\\b100\\b"
+    ],
+    "reject": [],
+    "source": "hc/accounts/models.py",
+    "reference": "Profile.ping_log_limit in hc/accounts/models.py is 100 by default."
+  },
+  {
+    "id": "longest-run-time",
+    "question": "What is the longest time between the start and the end of a job that still counts as its run time?",
+    "expect": [
+      "MAX_DURATION",
+      "\\b72\\b"
+    ],
+    "reject": [],
+    "source": "hc/api/models.py",
+    "reference": "hc/api/models.py sets MAX_DURATION to 72 hours."
+  },
+  {
+    "id": "emergency-repeat",
+    "question": "For how long is an emergency notification through Pushover repeated?",
+    "expect": [
+      "PUSHOVER_EMERGENCY_EXPIRATION",
+      "86400"
+    ],
+    "reject": [],
+    "source": "hc/settings.py",
+    "reference": "hc/settings.py sets PUSHOVER_EMERGENCY_EXPIRATION to 86400 seconds, with a retry every PUSHOVER_EMERGENCY_RETRY_DELAY = 300 seconds."
+  },
+  {
+    "id": "checks-per-account",
+    "question": "How many checks can a new account have?",
+    "expect": [
+      "check_limit",
+      "\\b20\\b"
+    ],
+    "reject": [],
+    "source": "hc/accounts/models.py",
+    "reference": "Profile.check_limit in hc/accounts/models.py is 20 by default."
+  }
+]

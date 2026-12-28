@@ -13,8 +13,9 @@ import type { HostInfo } from "../host.ts";
 import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, foundCodeLines, LEFT_OUT_MARK, listProjectFiles } from "../explore-prompt.ts";
-import { MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../explore-search.ts";
+import { MAXIMUM_EXTRA_SHOWN_CHARACTERS, MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../explore-search.ts";
 import type { SearchHit } from "../explore-search.ts";
+import { askExtraWords } from "../explore-words.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import type { RunAnswer, RunStats } from "../verify-events.ts";
 import { runCaptured } from "../process-runner.ts";
@@ -157,7 +158,7 @@ function exploreToolDefinition(projectsDir: string): Record<string, unknown> {
     const description = [
         "Asks a local model on this computer to explore a project's code and answer one question about it.",
         "It runs a read-only agent that searches and reads the files itself, so the files it reads do not enter your context.",
-        `After the answer it returns the code that a search for the words of your question found, at most ${MAXIMUM_SHOWN_CHARACTERS} characters.`,
+        `After the answer it returns the code that a search for the words of your question found, at most ${MAXIMUM_SHOWN_CHARACTERS + MAXIMUM_EXTRA_SHOWN_CHARACTERS} characters.`,
         "The tool read that code from the files itself, so it is what the files hold.",
         "Use it for questions that need many files: where something is defined or called, how a feature works across classes,",
         "which config value a piece of code uses.",
@@ -318,28 +319,59 @@ async function runQuestion(
     return { run, answer: parseRunAnswer(run.stdout), stats: parseRunStats(run.stdout) };
 }
 
+// The words that the model proposes to search for besides the words of the question. A model
+// that does not answer costs only these words, so that is reported and the search goes on.
+async function extraSearchWords(config: HarnessConfig, question: string, hints: string | null, signal: AbortSignal): Promise<string[]> {
+    const startedAt = Date.now();
+    try {
+        const words = await askExtraWords(config, question, hints, signal);
+        info(`the model proposed ${words.length} extra search word(s) in ${Date.now() - startedAt} ms`);
+        return words;
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            info(`searching without extra words: ${error.what}`);
+            return [];
+        }
+        throw error;
+    }
+}
+
+function busyResult(): ToolResult {
+    info("a question waited too long for the ones before it, so it was not asked");
+    return toolText("No answer: the local model was busy with other questions. Ask again later, or find the answer yourself.", true);
+}
+
 async function askExplore(
     host: HostInfo,
+    config: HarnessConfig,
     project: string,
     question: string,
     hints: string | null,
-    projectsDir: string,
     arrivedAt: number,
     signal: AbortSignal,
 ): Promise<ToolResult> {
-    const timeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
-    if (timeLimitSeconds === null) {
-        info("a question waited too long for the ones before it, so it was not asked");
-        return toolText("No answer: the local model was busy with other questions. Ask again later, or find the answer yourself.", true);
+    const projectsDir = config.projectsDir;
+    if (questionTimeLimitSeconds(Date.now() - arrivedAt) === null) {
+        return busyResult();
     }
     info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     if (hints !== null) {
         info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
     }
     const startedAt = Date.now();
+    const extraWords = await extraSearchWords(config, question, hints, signal);
+    if (signal.aborted) {
+        throw new QuestionAbandonedError();
+    }
+    const searchStartedAt = Date.now();
     const files = listProjectFiles(project);
-    const hits = searchProject(project, files.paths, question, hints);
-    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - startedAt} ms`);
+    const hits = searchProject(project, files.paths, question, hints, extraWords);
+    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - searchStartedAt} ms`);
+    // The extra words took some of the time that the client waits.
+    const timeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
+    if (timeLimitSeconds === null) {
+        return busyResult();
+    }
     const prompt = explorePrompt(question, files, hints, hits);
     const foundCode = foundCodeText(project, hits);
     let attempts = 1;
@@ -430,7 +462,7 @@ async function callTool(params: unknown, host: HostInfo, config: HarnessConfig, 
     const signal = AbortSignal.any([clientSignal, serverStop.signal]);
     try {
         const result = await questionQueue.run(signal, async () => {
-            const toolResult = await askExplore(host, project, question, hints, projectsDir, arrivedAt, signal);
+            const toolResult = await askExplore(host, config, project, question, hints, arrivedAt, signal);
             await keepModelLoaded(config);
             return toolResult;
         });

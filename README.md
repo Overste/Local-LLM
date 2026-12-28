@@ -349,7 +349,7 @@ and optional `hints`: what the online LLM already knows, such as a file or
 class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
 for at most 4 minutes, and returns the agent's last text. After that text
 it returns, as a second text, the code that the server's own search found
-for the question, at most 16,000 characters with file paths and line numbers.
+for the question, at most 19,000 characters with file paths and line numbers.
 The server read that code from the files itself, so the online LLM can check
 the answer against it: a small model often names the right file and then
 gives a wrong value from it. With the question
@@ -368,6 +368,15 @@ numbers, and at most 16,000 characters together. It finds where a function
 starts and ends by its indentation (`cli/src/explore-passages.ts`), so it
 needs no parser per language. A longer function is shown in part, below its
 first line and that of its class.
+A question such as "How long is a visitor remembered?" shares no word with
+code that says `SESSION_LIFETIME`. So the server first asks the model, in one
+short request without tools, which words the code for the question may hold
+(`cli/src/explore-words.ts`), and searches a second time with those words
+added. That second search never changes the 8 files above, because a guessed
+word that many files hold would push the right file out. It adds at most 3
+files that the first search did not give, with one piece of code each and at
+most 3,000 characters together. When the model does not answer within 30
+seconds, there are no such files.
 A word that few files hold counts for more, a file with the words together on
 one line comes first, a short file about the subject comes before a long one
 that mentions it once, and tests, documentation, generated code and
@@ -1172,7 +1181,11 @@ It asks the subjects of the last commits of three more projects, BookStack
 (PHP), Healthchecks (Python) and Excalidraw (TypeScript), and counts how often
 a file that the commit changed is the first hit, among the first three, and
 among all 8, and how often the code shown holds a line that the commit
-changed. These projects are for improving the search: change
+changed. Then it asks 12 questions in plain words about each project, the way
+someone asks who has not seen the code, once with the words of the question
+only and once with the extra words that a model proposed
+(`eval/explore-search/extra-words.json`). The column `shown` counts the files
+that those extra words add as well. These projects are for improving the search: change
 `cli/src/explore-search.ts`, measure here, and keep what helps. The three
 projects of `eval/explore-projects` stay only for measuring.
 `eval/explore-search/README.md` says how the questions are made and what makes

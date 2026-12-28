@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "bun:test";
 import {
+    MAXIMUM_EXTRA_HIT_FILES,
+    MAXIMUM_EXTRA_SHOWN_CHARACTERS,
     MAXIMUM_HIT_FILES,
     MAXIMUM_LINE_CHARACTERS,
     MAXIMUM_PASSAGE_LINES,
@@ -155,6 +157,60 @@ test("searchProject shows the start of a file that it found by its name alone", 
         { path: "notes/empty-pump.txt", lines: [] },
         { path: "notes/pump.txt", lines: [{ number: 1, text: "40" }] },
     ]);
+});
+
+test("searchProject adds the files that only the extra words find after the files of the question", () => {
+    const { projectDir, paths } = makeProject({
+        "src/a.py": "rpm = 40\n",
+        "src/b.py": "pump = 1\n",
+        "src/c.py": "x = 0\n",
+    });
+    const hitsOfQuestion = searchProject(projectDir, paths, "How fast does the pump run?", null);
+    expect(hitsOfQuestion.map((hit) => hit.path)).toEqual(["src/b.py"]);
+
+    const hits = searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm", "pump"]);
+    expect(hits).toEqual([...hitsOfQuestion, { path: "src/a.py", lines: [{ number: 1, text: "rpm = 40" }] }]);
+});
+
+test("searchProject keeps the files of the question as they are when extra words find other files", () => {
+    const files: Record<string, string> = {};
+    for (let index = 0; index < MAXIMUM_HIT_FILES + 2; index++) {
+        files[`src/part${index}.py`] = "pump = 1\n";
+    }
+    for (let index = 0; index < MAXIMUM_EXTRA_HIT_FILES + 2; index++) {
+        files[`src/speed${index}.py`] = "rpm = 40\n";
+    }
+    const { projectDir, paths } = makeProject(files);
+    const hitsOfQuestion = searchProject(projectDir, paths, "How fast does the pump run?", null);
+    expect(hitsOfQuestion.length).toBe(MAXIMUM_HIT_FILES);
+
+    const hits = searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm"]);
+    expect(hits.slice(0, MAXIMUM_HIT_FILES)).toEqual(hitsOfQuestion);
+    expect(hits.slice(MAXIMUM_HIT_FILES).map((hit) => hit.path)).toEqual(["src/speed0.py", "src/speed1.py", "src/speed2.py"]);
+});
+
+test("searchProject shows at most MAXIMUM_EXTRA_SHOWN_CHARACTERS of the files that the extra words add", () => {
+    const longFunction = ["def set_rpm():"];
+    for (let index = 0; index < 50; index++) {
+        longFunction.push(`    rpm_${index} = "${"x".repeat(10)}"`);
+    }
+    const files: Record<string, string> = { "src/a.py": "pump = 1\n" };
+    for (let index = 0; index < MAXIMUM_EXTRA_HIT_FILES; index++) {
+        files[`src/speed${index}.py`] = `${longFunction.join("\n")}\n`;
+    }
+    const { projectDir, paths } = makeProject(files);
+    const hits = searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm"]);
+    expect(hits.map((hit) => hit.path)).toEqual(["src/a.py", "src/speed0.py", "src/speed1.py", "src/speed2.py"]);
+    let extraCharacters = 0;
+    for (const hit of hits.slice(1)) {
+        for (const line of hit.lines) {
+            extraCharacters += line.text.length;
+        }
+    }
+    // Two of the three functions fit, the third file is named without code.
+    expect(hits[1].lines.length).toBe(51);
+    expect(hits[3].lines.length).toBe(0);
+    expect(extraCharacters).toBeLessThanOrEqual(MAXIMUM_EXTRA_SHOWN_CHARACTERS);
 });
 
 test("searchProject uses the hints as well", () => {

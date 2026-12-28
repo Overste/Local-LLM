@@ -2,12 +2,18 @@
 # Measures, without a model, how well the search that runs before the explore
 # agent finds the files of an answer, on the projects in eval/explore-search.
 # The questions are the subjects of each project's last commits, and the files
-# to find are the ones each commit changed. See eval/explore-search/README.md.
+# to find are the ones each commit changed. After that it asks the questions in
+# plain words of each project's questions.json, without and with the extra
+# search words that a model proposed for them. See eval/explore-search/README.md.
 #   bin/eval-explore-search.sh                 all projects
 #   bin/eval-explore-search.sh healthchecks    only this project
 # Settings, all optional:
 #   EVAL_SEARCH_QUESTIONS  the most questions per project, default 100
 #   EVAL_VERBOSE           1 prints the place of the file for each question
+#   EVAL_SEARCH_ASK_MODEL  1 asks the model of your local-llm config for the
+#                          extra words of each question that
+#                          eval/explore-search/extra-words.json does not hold
+#                          yet, and saves them there
 # These projects are for improving the search. The ones in
 # eval/explore-projects are only for measuring.
 
@@ -45,6 +51,10 @@ maximum_questions="${EVAL_SEARCH_QUESTIONS:-100}"
 verbose="${EVAL_VERBOSE:-0}"
 [[ "$verbose" =~ ^[01]$ ]] ||
   die "EVAL_VERBOSE must be 0 or 1, got '$verbose'" "for example: EVAL_VERBOSE=1 bin/eval-explore-search.sh"
+
+ask_model="${EVAL_SEARCH_ASK_MODEL:-0}"
+[[ "$ask_model" =~ ^[01]$ ]] ||
+  die "EVAL_SEARCH_ASK_MODEL must be 0 or 1, got '$ask_model'" "for example: EVAL_SEARCH_ASK_MODEL=1 bin/eval-explore-search.sh"
 
 set_names=("$@")
 if [ ${#set_names[@]} -eq 0 ]; then
@@ -92,3 +102,29 @@ if [ "$verbose" = 1 ]; then
 fi
 info "Asking at most $maximum_questions commit subjects of each of ${#project_dirs[@]} project(s)"
 bun "$repo_root/cli/scripts/measure-explore-search.ts" "${project_dirs[@]}" "${measure_args[@]}"
+
+# The questions in plain words, for the projects that have them.
+question_dirs=()
+question_args=()
+for index in "${!set_names[@]}"; do
+  questions_file="$sets_dir/${set_names[$index]}/questions.json"
+  if [ -f "$questions_file" ]; then
+    question_dirs+=("${project_dirs[$index]}")
+    question_args+=(--questions "$questions_file")
+  fi
+done
+if [ ${#question_dirs[@]} -eq 0 ]; then
+  exit 0
+fi
+if [ "$verbose" = 1 ]; then
+  question_args+=(--verbose)
+fi
+words_args=(--extra-words "$sets_dir/extra-words.json")
+if [ "$ask_model" = 1 ]; then
+  words_args+=(--ask-model)
+fi
+echo
+info "Asking the questions in plain words of ${#question_dirs[@]} project(s), with the words of the question only"
+bun "$repo_root/cli/scripts/measure-explore-search.ts" "${question_dirs[@]}" "${question_args[@]}" | sed '/^Cells:/,$d'
+info "The same questions, with the extra search words of a model"
+bun "$repo_root/cli/scripts/measure-explore-search.ts" "${question_dirs[@]}" "${question_args[@]}" "${words_args[@]}"

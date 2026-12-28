@@ -1,0 +1,134 @@
+[
+  {
+    "id": "zoom-in-limit",
+    "question": "How far can the user zoom in at most?",
+    "expect": [
+      "MAX_ZOOM",
+      "\\b30\\b"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets MAX_ZOOM to 30, which is 3000%."
+  },
+  {
+    "id": "shown-as-away",
+    "question": "After how long without input is someone in a shared room shown as away?",
+    "expect": [
+      "IDLE_THRESHOLD",
+      "60_?000"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets IDLE_THRESHOLD to 60_000 milliseconds."
+  },
+  {
+    "id": "shared-picture-size",
+    "question": "How big may a picture be that is added in a live session?",
+    "expect": [
+      "FILE_UPLOAD_MAX_BYTES",
+      "4 \\* 1024 \\* 1024|4 MiB"
+    ],
+    "reject": [],
+    "source": "excalidraw-app/app_constants.ts",
+    "reference": "excalidraw-app/app_constants.ts sets FILE_UPLOAD_MAX_BYTES to 4 MiB."
+  },
+  {
+    "id": "erased-shapes-kept",
+    "question": "How long are erased shapes kept before they are dropped from a shared drawing?",
+    "expect": [
+      "DELETED_ELEMENT_TIMEOUT",
+      "24 \\* 60 \\* 60 \\* 1000|1 day"
+    ],
+    "reject": [],
+    "source": "excalidraw-app/app_constants.ts",
+    "reference": "excalidraw-app/app_constants.ts sets DELETED_ELEMENT_TIMEOUT to 24 * 60 * 60 * 1000 milliseconds, 1 day."
+  },
+  {
+    "id": "whole-drawing-sent",
+    "question": "How often is the whole drawing sent to the other people in a room?",
+    "expect": [
+      "SYNC_FULL_SCENE_INTERVAL_MS",
+      "20000"
+    ],
+    "reject": [],
+    "source": "excalidraw-app/app_constants.ts",
+    "reference": "excalidraw-app/app_constants.ts sets SYNC_FULL_SCENE_INTERVAL_MS to 20000 milliseconds."
+  },
+  {
+    "id": "saved-in-browser",
+    "question": "How long does the app wait before it saves the drawing in the browser?",
+    "expect": [
+      "SAVE_TO_LOCAL_STORAGE_TIMEOUT",
+      "\\b300\\b"
+    ],
+    "reject": [],
+    "source": "excalidraw-app/app_constants.ts",
+    "reference": "excalidraw-app/app_constants.ts sets SAVE_TO_LOCAL_STORAGE_TIMEOUT to 300 milliseconds."
+  },
+  {
+    "id": "laser-fade",
+    "question": "How fast does the trail of the laser pointer fade?",
+    "expect": [
+      "DECAY_TIME",
+      "\\b1000\\b"
+    ],
+    "reject": [],
+    "source": "packages/excalidraw/laserTrails.ts",
+    "reference": "packages/excalidraw/laserTrails.ts uses DECAY_TIME = 1000 milliseconds and DECAY_LENGTH = 50."
+  },
+  {
+    "id": "grid-spacing",
+    "question": "How far apart are the lines of the grid when the user turns it on?",
+    "expect": [
+      "DEFAULT_GRID_SIZE",
+      "\\b20\\b"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets DEFAULT_GRID_SIZE to 20."
+  },
+  {
+    "id": "key-strength",
+    "question": "How strong is the key that protects a shared drawing?",
+    "expect": [
+      "ENCRYPTION_KEY_BITS",
+      "\\b128\\b"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets ENCRYPTION_KEY_BITS to 128."
+  },
+  {
+    "id": "export-sizes",
+    "question": "In which sizes can a drawing be saved as a picture?",
+    "expect": [
+      "EXPORT_SCALES",
+      "1, 2, 3"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets EXPORT_SCALES to [1, 2, 3]."
+  },
+  {
+    "id": "new-text-size",
+    "question": "How big are the letters of new text?",
+    "expect": [
+      "DEFAULT_FONT_SIZE",
+      "\\b20\\b"
+    ],
+    "reject": [],
+    "source": "packages/common/src/constants.ts",
+    "reference": "packages/common/src/constants.ts sets DEFAULT_FONT_SIZE to 20."
+  },
+  {
+    "id": "room-id-length",
+    "question": "How long is the id of a room for working together?",
+    "expect": [
+      "ROOM_ID_BYTES",
+      "\\b10\\b"
+    ],
+    "reject": [],
+    "source": "excalidraw-app/app_constants.ts",
+    "reference": "excalidraw-app/app_constants.ts sets ROOM_ID_BYTES to 10."
+  }
+]

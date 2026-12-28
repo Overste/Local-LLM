@@ -220,7 +220,10 @@ function wholeReply(toolCall: ToolCall | null): Response {
 
 async function answerChat(request: Request): Promise<Response> {
     const chatRequest = (await request.json()) as ChatRequest;
-    if (JSON.stringify(chatRequest.messages).includes(SLOW_QUESTION)) {
+    // Only the agent's requests offer tools. The request for extra search words, which holds the
+    // question too, gets its text at once.
+    const offersTools = (chatRequest.tools ?? []).length > 0;
+    if (offersTools && JSON.stringify(chatRequest.messages).includes(SLOW_QUESTION)) {
         console.log("fake-model: a slow answer");
         await Bun.sleep(SLOW_ANSWER_MS);
         return wholeReply(null);
