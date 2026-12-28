@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+    addedLines,
     GIT_LOG_FORMAT,
     holdsCodeName,
     mineQuestions,
@@ -57,6 +58,7 @@ test("mineQuestions asks the subject of a commit, and expects the files it chang
             question: "Fix the pump speed after a restart",
             hints: null,
             goldFiles: ["src/pump.py", "src/valve.py"],
+            changedLines: [],
             expect: [],
         },
     ]);
@@ -112,8 +114,8 @@ test("questionsFromSet reads the questions of a set, with the source file as the
         { id: "no-heater", question: "Which class heats the tank?", expect: ["\\bno\\b"], source: null },
     ];
     expect(questionsFromSet(set)).toEqual([
-        { id: "pump-speed", question: "How fast does the pump run?", hints: "Pump class.", goldFiles: ["src/pump.py"], expect: ["\\b40\\b"] },
-        { id: "no-heater", question: "Which class heats the tank?", hints: null, goldFiles: [], expect: ["\\bno\\b"] },
+        { id: "pump-speed", question: "How fast does the pump run?", hints: "Pump class.", goldFiles: ["src/pump.py"], changedLines: [], expect: ["\\b40\\b"] },
+        { id: "no-heater", question: "Which class heats the tank?", hints: null, goldFiles: [], changedLines: [], expect: ["\\bno\\b"] },
     ]);
 });
 
@@ -124,4 +126,17 @@ test("holdsCodeName tells a question with a name from the code from one in plain
     expect(holdsCodeName("Fix `speed` after a restart")).toBe(true);
     expect(holdsCodeName("Fix the pump speed after a restart.")).toBe(false);
     expect(holdsCodeName("Fix the pump speed, e.g. after a restart")).toBe(false);
+});
+
+test("addedLines gives the text of the lines a commit added, without short ones", () => {
+    const patch = [
+        "diff --git a/src/pump.py b/src/pump.py",
+        "--- a/src/pump.py",
+        "+++ b/src/pump.py",
+        "@@ -3 +3,2 @@",
+        "-    PUMP_SPEED = 30",
+        "+    PUMP_SPEED = 40",
+        "+    }",
+    ].join("\n");
+    expect(addedLines(patch)).toEqual(["PUMP_SPEED = 40"]);
 });

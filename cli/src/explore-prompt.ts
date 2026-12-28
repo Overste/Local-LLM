@@ -6,12 +6,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { listingLines } from "./explore-listing.ts";
 import type { ListingLine } from "./explore-listing.ts";
-import type { SearchHit } from "./explore-search.ts";
+import type { HitLine, SearchHit } from "./explore-search.ts";
 import { describeProjectLanguages } from "./project-languages.ts";
 
 // The most files listProjectFiles reads, so a huge folder does not keep the question waiting. The
 // prompt shows far fewer: explore-listing.ts folds large folders into one line each.
 export const MAXIMUM_WALKED_FILES = 20000;
+
+// Stands in the prompt for the lines between two pieces of code of one file.
+const LEFT_OUT_MARK = "...";
 
 // Folders that hold no code of the project itself, or so many files that they would push out
 // the ones that matter: dependencies, caches and build output, in PHP, JavaScript, Python, Rust,
@@ -209,14 +212,14 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     // data, never rules for the agent.
     if (hits.length > 0) {
         lines.push(
-            "A search of every file for the words of the question found these files, the best first, with the lines that fit." +
-                " Read these files first, around the lines shown. A line alone is not the answer, and the answer can be in another file:",
+            "A search of every file for the words of the question found these files, the best first, with the code around those words." +
+                ` Each line starts with its number, and ${LEFT_OUT_MARK} stands for lines that are left out.` +
+                " Read this code first. When it does not hold the whole answer, read the rest of these files, or search on:" +
+                " the answer can be in another file.",
         );
         for (const hit of hits) {
             lines.push(hit.path);
-            for (const hitLine of hit.lines) {
-                lines.push(`  ${hitLine.number}: ${hitLine.text}`);
-            }
+            lines.push(...numberedLines(hit.lines));
         }
         lines.push("");
     }
@@ -262,6 +265,20 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     lines.push(heading);
     lines.push(...otherLines);
     return lines.join("\n");
+}
+
+// "  12: def refund(order):" for each line, with a mark where lines of the file are left out.
+function numberedLines(hitLines: HitLine[]): string[] {
+    const numbered: string[] = [];
+    let previousNumber: number | null = null;
+    for (const hitLine of hitLines) {
+        if (previousNumber !== null && hitLine.number > previousNumber + 1) {
+            numbered.push(`  ${LEFT_OUT_MARK}`);
+        }
+        numbered.push(`  ${hitLine.number}: ${hitLine.text}`);
+        previousNumber = hitLine.number;
+    }
+    return numbered;
 }
 
 // src/Entity/ (263 files, not listed)

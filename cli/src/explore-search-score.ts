@@ -2,7 +2,7 @@
 // holds the answer is the first hit, among the first three, and among all hits.
 
 import { MAXIMUM_HIT_FILES } from "./explore-search.ts";
-import type { SearchHit } from "./explore-search.ts";
+import type { SearchedFile, SearchHit } from "./explore-search.ts";
 
 export interface SearchScore {
     // The questions that name at least one file to find.
@@ -62,12 +62,39 @@ export function formatShare(passed: number, total: number): string {
     return `${passed}/${total} ${Math.round((100 * passed) / total)}% (${interval.low}-${interval.high}%)`;
 }
 
-// True when a line that the search shows of this file holds one of the expected patterns, so the
-// explore agent sees a fact of the answer before it reads a file.
-export function lineIsShown(hit: SearchHit, expectPatterns: string[]): boolean {
-    for (const pattern of expectPatterns) {
+// The text that the search shows: the path of each file and its lines.
+function shownText(hits: SearchHit[]): string {
+    const lines: string[] = [];
+    for (const hit of hits) {
+        lines.push(hit.path);
+        for (const line of hit.lines) {
+            lines.push(line.text);
+        }
+    }
+    return lines.join("\n");
+}
+
+// How many of the facts of an answer the shown code holds. A fact is an expected pattern of the
+// question set.
+export function countShownFacts(hits: SearchHit[], factPatterns: string[]): number {
+    const text = shownText(hits);
+    return factPatterns.filter((pattern) => new RegExp(pattern, "i").test(text)).length;
+}
+
+// The facts that a file of the project holds, in its path or its text. An answer can also need a
+// fact that no file holds as such: a URL path in two parts, or a number of minutes that the code
+// writes in seconds. No search can show those.
+export function factsInFiles(files: SearchedFile[], factPatterns: string[]): string[] {
+    return factPatterns.filter((pattern) => {
         const expression = new RegExp(pattern, "i");
-        if (hit.lines.some((line) => expression.test(line.text))) {
+        return files.some((file) => expression.test(file.path) || expression.test(file.text));
+    });
+}
+
+// True when the shown code of a gold file holds one of the changed lines.
+export function changedLineIsShown(hits: SearchHit[], goldFiles: string[], changedLines: string[]): boolean {
+    for (const hit of hits) {
+        if (goldFiles.includes(hit.path) && hit.lines.some((line) => changedLines.includes(line.text.trim()))) {
             return true;
         }
     }

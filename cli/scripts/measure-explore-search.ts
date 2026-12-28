@@ -9,15 +9,16 @@
 //   bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--hints] [--verbose]
 //       Asks the questions of a question set, and looks for the source file of each.
 //
-// --verbose prints the place of the file for each question.
+// --verbose prints the place of the file for each question, and whether the right code is shown.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { listProjectFiles } from "../src/explore-prompt.ts";
 import { readSearchedFiles, searchFiles } from "../src/explore-search.ts";
-import { GIT_LOG_FORMAT, holdsCodeName, mineQuestions, parseGitLog, questionsFromSet } from "../src/explore-search-questions.ts";
+import type { SearchedFile, SearchHit } from "../src/explore-search.ts";
+import { addedLines, GIT_LOG_FORMAT, holdsCodeName, mineQuestions, parseGitLog, questionsFromSet } from "../src/explore-search-questions.ts";
 import type { SearchQuestion } from "../src/explore-search-questions.ts";
-import { formatShare, lineIsShown, placeOfGoldFile, scoreOfPlaces } from "../src/explore-search-score.ts";
+import { changedLineIsShown, countShownFacts, factsInFiles, formatShare, placeOfGoldFile, scoreOfPlaces } from "../src/explore-search-score.ts";
 
 const USAGE = [
     "usage: bun scripts/measure-explore-search.ts <project>... [--maximum <n>] [--verbose]",
@@ -99,6 +100,21 @@ function readGitLog(projectDir: string, maximumCommits: number): string {
     return log.stdout;
 }
 
+// Fills in the lines that the commit of each question added and that the gold files still hold.
+function addChangedLines(projectDir: string, questions: SearchQuestion[], files: SearchedFile[]): void {
+    const textOfFile = new Map(files.map((file) => [file.path, file.text]));
+    for (const question of questions) {
+        const showArguments = ["-C", projectDir, "show", "--format=", "--unified=0", "--no-color", question.id, "--", ...question.goldFiles];
+        const patch = spawnSync("git", showArguments, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+        if (patch.status !== 0) {
+            fail(`could not read commit ${question.id} of ${projectDir}: ${patch.stderr.trim()}`);
+        }
+        const goldText = question.goldFiles.map((file) => textOfFile.get(file) ?? "").join("\n");
+        const goldLines = new Set(goldText.split("\n").map((line) => line.trim()));
+        question.changedLines = addedLines(patch.stdout).filter((line) => goldLines.has(line));
+    }
+}
+
 // What the search did for the questions of one project.
 interface ProjectResult {
     name: string;
@@ -106,9 +122,25 @@ interface ProjectResult {
     places: (number | null)[];
     placesWithCodeName: (number | null)[];
     placesInPlainWords: (number | null)[];
-    // Of the questions with expected patterns and a gold file among the hits.
-    questionsWithPatterns: number;
-    linesShown: number;
+    // The questions with changed lines or with facts, so it is known what the right code is.
+    questionsWithKnownCode: number;
+    rightCodeShown: number;
+    // The facts of all answers together that the project's files hold, and how many of them the
+    // search shows.
+    facts: number;
+    factsShown: number;
+    // The size of the code shown for each question.
+    shownCharacters: number[];
+}
+
+function countCharacters(hits: SearchHit[]): number {
+    let characters = 0;
+    for (const hit of hits) {
+        for (const line of hit.lines) {
+            characters += line.text.length;
+        }
+    }
+    return characters;
 }
 
 function measureProject(name: string, projectDir: string, questions: SearchQuestion[], options: Options): ProjectResult {
@@ -117,11 +149,17 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
         places: [],
         placesWithCodeName: [],
         placesInPlainWords: [],
-        questionsWithPatterns: 0,
-        linesShown: 0,
+        questionsWithKnownCode: 0,
+        rightCodeShown: 0,
+        facts: 0,
+        factsShown: 0,
+        shownCharacters: [],
     };
     // Read once: each question searches the same files.
     const files = readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
+    if (options.questionsFile === null) {
+        addChangedLines(projectDir, questions, files);
+    }
     for (const question of questions) {
         if (question.goldFiles.length === 0) {
             continue;
@@ -142,40 +180,62 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
             result.placesInPlainWords.push(place);
         }
 
-        let lineNote = "";
+        result.shownCharacters.push(countCharacters(hits));
+
+        let codeNote = "";
+        let isKnown = false;
+        let isShown = false;
+        if (question.changedLines.length > 0) {
+            isKnown = true;
+            isShown = changedLineIsShown(hits, question.goldFiles, question.changedLines);
+        }
         if (question.expect.length > 0) {
-            result.questionsWithPatterns += 1;
-            let shown = false;
-            if (place !== null) {
-                shown = lineIsShown(hits[place - 1], question.expect);
-            }
-            if (shown) {
-                result.linesShown += 1;
-                lineNote = "  line shown";
-            }
+            const facts = factsInFiles(files, question.expect);
+            const shownFacts = countShownFacts(hits, facts);
+            result.facts += facts.length;
+            result.factsShown += shownFacts;
+            isKnown = true;
+            isShown = place !== null && shownFacts === facts.length;
+            codeNote = `  ${shownFacts}/${facts.length} facts`;
+        }
+        if (isKnown) {
+            result.questionsWithKnownCode += 1;
+        }
+        if (isShown) {
+            result.rightCodeShown += 1;
+            codeNote += "  right code";
         }
         if (options.verbose) {
             let placeNote = "not found";
             if (place !== null) {
                 placeNote = `place ${place}`;
             }
-            console.log(`${result.name}  ${question.id.padEnd(26)} ${placeNote.padEnd(9)}${lineNote}  ${question.question}`);
+            console.log(`${result.name}  ${question.id.padEnd(26)} ${placeNote.padEnd(9)}${codeNote}  ${question.question}`);
         }
     }
     return result;
 }
 
+function median(numbers: number[]): number {
+    const sorted = [...numbers].sort((first, second) => first - second);
+    return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
 function printTable(results: ProjectResult[]): void {
-    const rows: string[][] = [["project", "top 1", "top 3", "top 8", "top 8, code name", "top 8, plain words", "line shown"]];
+    const rows: string[][] = [["project", "top 1", "top 3", "top 8", "top 8, code name", "top 8, plain words", "right code", "facts", "characters"]];
     const addRow = (name: string, selected: ProjectResult[]): void => {
         const score = scoreOfPlaces(selected.flatMap((result) => result.places));
         const withCodeName = scoreOfPlaces(selected.flatMap((result) => result.placesWithCodeName));
         const inPlainWords = scoreOfPlaces(selected.flatMap((result) => result.placesInPlainWords));
-        let linesShown = 0;
-        let questionsWithPatterns = 0;
+        let questionsWithKnownCode = 0;
+        let rightCodeShown = 0;
+        let facts = 0;
+        let factsShown = 0;
         for (const result of selected) {
-            linesShown += result.linesShown;
-            questionsWithPatterns += result.questionsWithPatterns;
+            questionsWithKnownCode += result.questionsWithKnownCode;
+            rightCodeShown += result.rightCodeShown;
+            facts += result.facts;
+            factsShown += result.factsShown;
         }
         rows.push([
             name,
@@ -184,7 +244,9 @@ function printTable(results: ProjectResult[]): void {
             formatShare(score.top8, score.questions),
             formatShare(withCodeName.top8, withCodeName.questions),
             formatShare(inPlainWords.top8, inPlainWords.questions),
-            formatShare(linesShown, questionsWithPatterns),
+            formatShare(rightCodeShown, questionsWithKnownCode),
+            formatShare(factsShown, facts),
+            String(median(selected.flatMap((result) => result.shownCharacters))),
         ]);
     };
     for (const result of results) {
@@ -203,7 +265,10 @@ function printTable(results: ProjectResult[]): void {
     console.log("Cells: questions with a file of the answer at that place, of the questions asked, and the 95% interval.");
     console.log("top 8 counts each question with such a file among the hits: the search gives at most 8 files.");
     console.log("code name: the question holds a name as the code writes it, such as pump_speed or pump.py.");
-    console.log("line shown: a line the search shows of that file holds a fact of the answer; only for a question set.");
+    console.log("right code: for a commit, the search shows a line that the commit changed; for a question set, it shows");
+    console.log("a file of the answer and every fact of the answer that the project's files hold.");
+    console.log("facts: of the facts of all answers that the project's files hold, how many the search shows.");
+    console.log("characters: the median size of the code shown for a question.");
 }
 
 const options = parseOptions(process.argv.slice(2));

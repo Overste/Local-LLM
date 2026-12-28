@@ -137,16 +137,18 @@ test("explorePrompt folds the largest folders of a large project and says how to
     );
 });
 
-test("explorePrompt shows the lines that a search found, before the file list", () => {
+test("explorePrompt shows the code that a search found, with a mark for the lines left out, before the file list", () => {
     const hits = [
         { path: "src/pump.py", lines: [{ number: 3, text: "PUMP_SPEED = 40" }, { number: 9, text: "return PUMP_SPEED" }] },
         { path: "src/pump_test_data.py", lines: [] },
     ];
     const prompt = explorePrompt("How fast does the pump run?", { paths: ["src/pump.py"], truncated: false }, null, hits);
     expect(prompt).toContain(
-        "A search of every file for the words of the question found these files, the best first, with the lines that fit." +
-            " Read these files first, around the lines shown. A line alone is not the answer, and the answer can be in another file:\n" +
-            "src/pump.py\n  3: PUMP_SPEED = 40\n  9: return PUMP_SPEED\nsrc/pump_test_data.py\n\n" +
+        "A search of every file for the words of the question found these files, the best first, with the code around those words." +
+            " Each line starts with its number, and ... stands for lines that are left out." +
+            " Read this code first. When it does not hold the whole answer, read the rest of these files, or search on:" +
+            " the answer can be in another file.\n" +
+            "src/pump.py\n  3: PUMP_SPEED = 40\n  ...\n  9: return PUMP_SPEED\nsrc/pump_test_data.py\n\n" +
             "The project's files (1):",
     );
 });

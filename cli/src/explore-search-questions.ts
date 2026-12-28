@@ -31,6 +31,8 @@ const BACKTICKS_PATTERN = /`[^`]+`/;
 
 const QUESTION_ID_CHARACTERS = 8;
 
+const MINIMUM_CHANGED_LINE_CHARACTERS = 12;
+
 export interface Commit {
     hash: string;
     subject: string;
@@ -45,6 +47,9 @@ export interface SearchQuestion {
     // The files a good search finds, relative to the project folder. Empty for a question about
     // code that does not exist.
     goldFiles: string[];
+    // The text of the lines that the commit added to the gold files, without the white space around
+    // it. Empty for a question that does not come from a commit.
+    changedLines: string[];
     // Patterns of the facts in the answer, as in questions.json. Empty when they are not known.
     expect: string[];
 }
@@ -106,9 +111,25 @@ export function mineQuestions(commits: Commit[], projectPaths: string[], maximum
             continue;
         }
         askedQuestions.add(question);
-        questions.push({ id: commit.hash.slice(0, QUESTION_ID_CHARACTERS), question, hints: null, goldFiles, expect: [] });
+        questions.push({ id: commit.hash.slice(0, QUESTION_ID_CHARACTERS), question, hints: null, goldFiles, changedLines: [], expect: [] });
     }
     return questions;
+}
+
+// The text of the lines that a commit added, from the output of "git show --unified=0". A line of
+// a few characters, such as a closing bracket, is left out: it occurs everywhere.
+export function addedLines(patch: string): string[] {
+    const lines: string[] = [];
+    for (const line of patch.split("\n")) {
+        if (!line.startsWith("+") || line.startsWith("+++ ")) {
+            continue;
+        }
+        const text = line.slice(1).trim();
+        if (text.length >= MINIMUM_CHANGED_LINE_CHARACTERS) {
+            lines.push(text);
+        }
+    }
+    return lines;
 }
 
 // One question of a questions.json, as far as the search needs it.
@@ -132,7 +153,7 @@ export function questionsFromSet(set: SetQuestion[]): SearchQuestion[] {
         if (entry.hints !== undefined && entry.hints !== null && entry.hints !== "") {
             hints = entry.hints;
         }
-        questions.push({ id: entry.id, question: entry.question, hints, goldFiles, expect: entry.expect ?? [] });
+        questions.push({ id: entry.id, question: entry.question, hints, goldFiles, changedLines: [], expect: entry.expect ?? [] });
     }
     return questions;
 }

@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { formatShare, lineIsShown, placeOfGoldFile, scoreOfPlaces, wilsonInterval } from "../src/explore-search-score.ts";
+import {
+    changedLineIsShown,
+    countShownFacts,
+    factsInFiles,
+    formatShare,
+    placeOfGoldFile,
+    scoreOfPlaces,
+    wilsonInterval,
+} from "../src/explore-search-score.ts";
 
 test("placeOfGoldFile gives the place of the first expected file among the hits, counted from 1", () => {
     expect(placeOfGoldFile(["src/valve.py", "src/pump.py", "src/tank.py"], ["src/tank.py", "src/pump.py"])).toBe(2);
@@ -32,8 +40,20 @@ test("formatShare of no questions is a dash", () => {
     expect(formatShare(0, 0)).toBe("-");
 });
 
-test("lineIsShown is true when a shown line holds an expected pattern, whatever its case", () => {
-    const hit = { path: "src/pump.py", lines: [{ number: 3, text: "PUMP_SPEED = 40" }] };
-    expect(lineIsShown(hit, ["pump_speed", "\\b99\\b"])).toBe(true);
-    expect(lineIsShown(hit, ["\\b99\\b"])).toBe(false);
+const PUMP_HIT = { path: "src/pump.py", lines: [{ number: 3, text: "    PUMP_SPEED = 40" }] };
+
+test("countShownFacts counts the patterns that the shown lines or their paths hold, whatever their case", () => {
+    expect(countShownFacts([PUMP_HIT], ["pump_speed", "src/pump", "\\b99\\b"])).toBe(2);
+    expect(countShownFacts([], ["pump_speed"])).toBe(0);
+});
+
+test("factsInFiles leaves out a pattern that no file holds", () => {
+    const files = [{ path: "src/pump.py", text: "PUMP_SPEED = 40\n", lowerText: "pump_speed = 40\n" }];
+    expect(factsInFiles(files, ["pump_speed", "src/pump", "\\b99\\b"])).toEqual(["pump_speed", "src/pump"]);
+});
+
+test("changedLineIsShown is true only for a changed line in a gold file", () => {
+    expect(changedLineIsShown([PUMP_HIT], ["src/pump.py"], ["PUMP_SPEED = 40"])).toBe(true);
+    expect(changedLineIsShown([PUMP_HIT], ["src/pump.py"], ["PUMP_SPEED = 50"])).toBe(false);
+    expect(changedLineIsShown([PUMP_HIT], ["src/valve.py"], ["PUMP_SPEED = 40"])).toBe(false);
 });
