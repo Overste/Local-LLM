@@ -19,11 +19,11 @@ test("placeOfGoldFile gives nothing when no expected file is among the hits", ()
 });
 
 test("scoreOfPlaces counts the questions with an expected file at place 1, in the first 3 and in the first 8", () => {
-    expect(scoreOfPlaces([1, 2, 3, 4, 8, 9, null])).toEqual({ questions: 7, top1: 1, top3: 3, top8: 5 });
+    expect(scoreOfPlaces([1, 2, 3, 4, 8, 9, null])).toEqual({ questions: 7, top1: 1, top3: 3, top8: 5, shown: 6 });
 });
 
 test("scoreOfPlaces of no questions is all zero", () => {
-    expect(scoreOfPlaces([])).toEqual({ questions: 0, top1: 0, top3: 0, top8: 0 });
+    expect(scoreOfPlaces([])).toEqual({ questions: 0, top1: 0, top3: 0, top8: 0, shown: 0 });
 });
 
 test("wilsonInterval gives the 95% interval of a share in whole percents, as bin/eval-explore.sh does", () => {

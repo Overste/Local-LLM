@@ -23,6 +23,13 @@ export const MAXIMUM_PASSAGE_LINES = 60;
 // characters showed the right code hardly more often, and 12,000 less often.
 export const MAXIMUM_SHOWN_CHARACTERS = 16000;
 
+// The most files that only the extra words find. They come after the files that the words of
+// the question find, see searchFiles.
+export const MAXIMUM_EXTRA_HIT_FILES = 3;
+
+// The most characters of code shown for those extra files together, one piece of code of each.
+export const MAXIMUM_EXTRA_SHOWN_CHARACTERS = 3000;
+
 // A longer line is cut off: a minified or generated line would fill the prompt.
 export const MAXIMUM_LINE_CHARACTERS = 160;
 
@@ -48,6 +55,10 @@ const LENGTH_NORMALIZATION = 0.5;
 // Tests, documentation, generated code and translations hold the same words as the code they are
 // about, but the answer should come from that code, so their score counts for half.
 const BESIDE_THE_CODE_FACTOR = 0.5;
+
+// An extra word is a guess of the model at what the code says, so it counts for less than a
+// word of the question.
+const EXTRA_TERM_FACTOR = 0.75;
 
 // Files that package managers and build tools write. They hold many names and no answers.
 const SKIPPED_NAME_ENDINGS = [".lock", "-lock.json", "-lock.yaml", ".min.js", ".min.css", ".map", ".snap"];
@@ -248,12 +259,18 @@ function textScore(match: FileMatch, weights: Map<string, number>, averageLineCo
 // Searches the files for the words of the question and the hints. Gives the files that fit
 // best, best first, each with its pieces of code that fit best, in the order of the file.
 //
+// The best files for a list of terms, best first, and the weight each term had.
+interface RankedFiles {
+    matches: FileMatch[];
+    weights: Map<string, number>;
+}
+
 // A term that few files hold counts for more than one that most files hold. A file's score is
 // what its text adds, see textScore, plus the terms in its path, plus the terms of its best
 // line: so a file with the words together on one line comes before a file that has them spread,
-// and a short file about the subject before a long one that mentions it.
-export function searchFiles(files: SearchedFile[], question: string, hints: string | null): SearchHit[] {
-    const terms = searchTerms(question, hints);
+// and a short file about the subject before a long one that mentions it. extraTerms are the
+// terms among terms that count for less, see EXTRA_TERM_FACTOR.
+function rankFiles(files: SearchedFile[], terms: string[], extraTerms: string[]): RankedFiles {
     const matches: FileMatch[] = [];
     let matchedLineCount = 0;
     for (const file of files) {
@@ -263,17 +280,21 @@ export function searchFiles(files: SearchedFile[], question: string, hints: stri
             matchedLineCount += match.lineCount;
         }
     }
+    const weights = new Map<string, number>();
     if (matches.length === 0) {
-        return [];
+        return { matches: [], weights };
     }
     const averageLineCount = matchedLineCount / matches.length;
 
     // The weight of each term: high for a term that few of the searched files hold.
-    const weights = new Map<string, number>();
     for (const term of terms) {
         const filesWithTerm = matches.filter((match) => match.terms.has(term)).length;
         if (filesWithTerm > 0) {
-            weights.set(term, Math.log(1 + files.length / filesWithTerm));
+            let weight = Math.log(1 + files.length / filesWithTerm);
+            if (extraTerms.includes(term)) {
+                weight *= EXTRA_TERM_FACTOR;
+            }
+            weights.set(term, weight);
         }
     }
 
@@ -298,12 +319,40 @@ export function searchFiles(files: SearchedFile[], question: string, hints: stri
         }
         bestMatches.push(match);
     }
-    return hitsWithCode(bestMatches, weights);
+    return { matches: bestMatches, weights };
+}
+
+// The files that hold the words of the question and the hints, best first, with their code.
+//
+// extraWords are words that the code may use for what the question asks, see explore-words.ts.
+// They never change what the words of the question find: a guessed word that many files hold
+// would push the right file out. A second search, with the extra words added, only adds the
+// best files that the first one did not give, after those.
+export function searchFiles(files: SearchedFile[], question: string, hints: string | null, extraWords: string[] = []): SearchHit[] {
+    const questionTerms = searchTerms(question, hints);
+    const byQuestion = rankFiles(files, questionTerms, []);
+    const hits = hitsWithCode(byQuestion.matches, byQuestion.weights, MAXIMUM_PASSAGES_PER_FILE, MAXIMUM_SHOWN_CHARACTERS);
+
+    const extraTerms = searchTerms(extraWords.join(" "), null).filter((term) => !questionTerms.includes(term));
+    if (extraTerms.length === 0) {
+        return hits;
+    }
+    const byAllWords = rankFiles(files, [...questionTerms, ...extraTerms], extraTerms);
+    const pathsOfHits = hits.map((hit) => hit.path);
+    const extraMatches = byAllWords.matches.filter((match) => !pathsOfHits.includes(match.path)).slice(0, MAXIMUM_EXTRA_HIT_FILES);
+    const extraHits = hitsWithCode(extraMatches, byAllWords.weights, 1, MAXIMUM_EXTRA_SHOWN_CHARACTERS);
+    return [...hits, ...extraHits];
 }
 
 // Reads the files in paths and searches them, see readSearchedFiles and searchFiles.
-export function searchProject(projectDir: string, paths: string[], question: string, hints: string | null): SearchHit[] {
-    return searchFiles(readSearchedFiles(projectDir, paths), question, hints);
+export function searchProject(
+    projectDir: string,
+    paths: string[],
+    question: string,
+    hints: string | null,
+    extraWords: string[] = [],
+): SearchHit[] {
+    return searchFiles(readSearchedFiles(projectDir, paths), question, hints, extraWords);
 }
 
 // A piece of code that can be shown, with the terms its lines hold.
@@ -339,8 +388,13 @@ function bestPassages(match: FileMatch, weights: Map<string, number>): Passage[]
 }
 
 // The files with the code to show of each. The best piece of every file comes before the second
-// piece of any, until MAXIMUM_SHOWN_CHARACTERS is reached.
-function hitsWithCode(matches: FileMatch[], weights: Map<string, number>): SearchHit[] {
+// piece of any, until maximumCharacters is reached.
+function hitsWithCode(
+    matches: FileMatch[],
+    weights: Map<string, number>,
+    maximumPassagesPerFile: number,
+    maximumCharacters: number,
+): SearchHit[] {
     const files = matches.map((match) => ({
         path: match.path,
         textLines: match.text.split("\n"),
@@ -348,7 +402,7 @@ function hitsWithCode(matches: FileMatch[], weights: Map<string, number>): Searc
         shownIndexes: new Set<number>(),
     }));
     let shownCharacters = 0;
-    for (let round = 0; round < MAXIMUM_PASSAGES_PER_FILE; round++) {
+    for (let round = 0; round < maximumPassagesPerFile; round++) {
         for (const file of files) {
             if (round >= file.passages.length) {
                 continue;
@@ -363,7 +417,7 @@ function hitsWithCode(matches: FileMatch[], weights: Map<string, number>): Searc
                     }
                 }
             }
-            if (shownCharacters + newCharacters > MAXIMUM_SHOWN_CHARACTERS) {
+            if (shownCharacters + newCharacters > maximumCharacters) {
                 continue;
             }
             shownCharacters += newCharacters;

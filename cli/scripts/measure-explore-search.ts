@@ -7,22 +7,32 @@
 //       history, and looks for the files each commit changed. At most n questions per project,
 //       default 100.
 //   bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--hints] [--verbose]
-//       Asks the questions of a question set, and looks for the source file of each.
+//       Asks the questions of a question set, and looks for the source file of each. For several
+//       projects, give --questions once for each project, in the same order.
 //
 // --verbose prints the place of the file for each question, and whether the right code is shown.
+// --extra-words <words.json> also searches for the words that the file gives for a question:
+//     the words a model proposed, as explore_code asks them, see src/explore-words.ts.
+// --ask-model, with --extra-words, asks the model of the local-llm config for the words of each
+//     question that the file does not hold yet, and saves them in the file.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { loadConfig } from "../src/config.ts";
+import { currentHost } from "../src/host.ts";
+import { HarnessError } from "../src/output.ts";
 import { listProjectFiles } from "../src/explore-prompt.ts";
 import { readSearchedFiles, searchFiles } from "../src/explore-search.ts";
 import type { SearchedFile, SearchHit } from "../src/explore-search.ts";
 import { addedLines, GIT_LOG_FORMAT, holdsCodeName, mineQuestions, parseGitLog, questionsFromSet } from "../src/explore-search-questions.ts";
 import type { SearchQuestion } from "../src/explore-search-questions.ts";
+import { askExtraWords } from "../src/explore-words.ts";
 import { changedLineIsShown, countShownFacts, factsInFiles, formatShare, placeOfGoldFile, scoreOfPlaces } from "../src/explore-search-score.ts";
 
 const USAGE = [
     "usage: bun scripts/measure-explore-search.ts <project>... [--maximum <n>] [--verbose]",
     "       bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--hints] [--verbose]",
+    "       both take: [--extra-words <words.json> [--ask-model]]",
 ].join("\n");
 
 const DEFAULT_MAXIMUM_QUESTIONS = 100;
@@ -31,8 +41,12 @@ const COMMITS_READ_PER_QUESTION = 10;
 
 interface Options {
     projectDirs: string[];
-    questionsFile: string | null;
+    // Empty, or one file for each project, in the order of projectDirs.
+    questionsFiles: string[];
     useHints: boolean;
+    // The file with the extra words of each question, see --extra-words, or null.
+    extraWordsFile: string | null;
+    askModel: boolean;
     verbose: boolean;
     maximumQuestions: number;
 }
@@ -43,11 +57,13 @@ function fail(message: string): never {
 }
 
 function parseOptions(args: string[]): Options {
-    const options: Options = { projectDirs: [], questionsFile: null, useHints: false, verbose: false, maximumQuestions: DEFAULT_MAXIMUM_QUESTIONS };
+    const options: Options = { projectDirs: [], questionsFiles: [], useHints: false, extraWordsFile: null, askModel: false, verbose: false, maximumQuestions: DEFAULT_MAXIMUM_QUESTIONS };
     for (let index = 0; index < args.length; index++) {
         const argument = args[index];
         if (argument === "--hints") {
             options.useHints = true;
+        } else if (argument === "--ask-model") {
+            options.askModel = true;
         } else if (argument === "--verbose") {
             options.verbose = true;
         } else if (argument === "--questions") {
@@ -55,7 +71,13 @@ function parseOptions(args: string[]): Options {
             if (args[index] === undefined) {
                 fail(USAGE);
             }
-            options.questionsFile = args[index];
+            options.questionsFiles.push(args[index]);
+        } else if (argument === "--extra-words") {
+            index += 1;
+            if (args[index] === undefined) {
+                fail(USAGE);
+            }
+            options.extraWordsFile = args[index];
         } else if (argument === "--maximum") {
             index += 1;
             const maximum = Number(args[index]);
@@ -72,8 +94,11 @@ function parseOptions(args: string[]): Options {
     if (options.projectDirs.length === 0) {
         fail(USAGE);
     }
-    if (options.questionsFile !== null && options.projectDirs.length !== 1) {
-        fail(`--questions takes one project\n${USAGE}`);
+    if (options.askModel && options.extraWordsFile === null) {
+        fail(`--ask-model needs --extra-words, the file to save the words in\n${USAGE}`);
+    }
+    if (options.questionsFiles.length > 0 && options.questionsFiles.length !== options.projectDirs.length) {
+        fail(`give --questions once for each project\n${USAGE}`);
     }
     return options;
 }
@@ -143,7 +168,49 @@ function countCharacters(hits: SearchHit[]): number {
     return characters;
 }
 
-function measureProject(name: string, projectDir: string, questions: SearchQuestion[], options: Options): ProjectResult {
+// The extra words of each question, by the text of the question.
+type ExtraWords = Record<string, string[]>;
+
+function readExtraWords(options: Options): ExtraWords {
+    if (options.extraWordsFile === null || !existsSync(options.extraWordsFile)) {
+        return {};
+    }
+    return JSON.parse(readFileSync(options.extraWordsFile, "utf8"));
+}
+
+// One question with its words on each line, so a change to the file is easy to read.
+function formatExtraWords(extraWords: ExtraWords): string {
+    const lines = Object.entries(extraWords).map(([question, words]) => `  ${JSON.stringify(question)}: ${JSON.stringify(words)}`);
+    return `{\n${lines.join(",\n")}\n}\n`;
+}
+
+// Asks the model for the words of each question that extraWords does not hold yet, and saves
+// them after each answer: a model on a CPU takes seconds per question.
+async function askMissingWords(questions: SearchQuestion[], extraWords: ExtraWords, wordsFile: string): Promise<void> {
+    try {
+        const config = loadConfig(currentHost());
+        for (const question of questions) {
+            if (extraWords[question.question] !== undefined) {
+                continue;
+            }
+            extraWords[question.question] = await askExtraWords(config, question.question, null, new AbortController().signal);
+            writeFileSync(wordsFile, formatExtraWords(extraWords));
+        }
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            fail(`could not ask the model for extra words: ${error.what}`);
+        }
+        throw error;
+    }
+}
+
+function measureProject(
+    name: string,
+    projectDir: string,
+    questions: SearchQuestion[],
+    options: Options,
+    extraWords: ExtraWords,
+): ProjectResult {
     const result: ProjectResult = {
         name,
         places: [],
@@ -157,7 +224,7 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
     };
     // Read once: each question searches the same files.
     const files = readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
-    if (options.questionsFile === null) {
+    if (options.questionsFiles.length === 0) {
         addChangedLines(projectDir, questions, files);
     }
     for (const question of questions) {
@@ -168,7 +235,7 @@ function measureProject(name: string, projectDir: string, questions: SearchQuest
         if (options.useHints) {
             hints = question.hints;
         }
-        const hits = searchFiles(files, question.question, hints);
+        const hits = searchFiles(files, question.question, hints, extraWords[question.question] ?? []);
         const place = placeOfGoldFile(
             hits.map((hit) => hit.path),
             question.goldFiles,
@@ -222,7 +289,7 @@ function median(numbers: number[]): number {
 }
 
 function printTable(results: ProjectResult[]): void {
-    const rows: string[][] = [["project", "top 1", "top 3", "top 8", "top 8, code name", "top 8, plain words", "right code", "facts", "characters"]];
+    const rows: string[][] = [["project", "top 1", "top 3", "top 8", "shown", "top 8, code name", "top 8, plain words", "right code", "facts", "characters"]];
     const addRow = (name: string, selected: ProjectResult[]): void => {
         const score = scoreOfPlaces(selected.flatMap((result) => result.places));
         const withCodeName = scoreOfPlaces(selected.flatMap((result) => result.placesWithCodeName));
@@ -242,6 +309,7 @@ function printTable(results: ProjectResult[]): void {
             formatShare(score.top1, score.questions),
             formatShare(score.top3, score.questions),
             formatShare(score.top8, score.questions),
+            formatShare(score.shown, score.questions),
             formatShare(withCodeName.top8, withCodeName.questions),
             formatShare(inPlainWords.top8, inPlainWords.questions),
             formatShare(rightCodeShown, questionsWithKnownCode),
@@ -263,7 +331,8 @@ function printTable(results: ProjectResult[]): void {
     }
     console.log("");
     console.log("Cells: questions with a file of the answer at that place, of the questions asked, and the 95% interval.");
-    console.log("top 8 counts each question with such a file among the hits: the search gives at most 8 files.");
+    console.log("top 8 counts each question with such a file among the first 8 files shown: the words of the question give at most 8.");
+    console.log("shown counts each question with such a file among all files shown, so also the ones that only the extra words find.");
     console.log("code name: the question holds a name as the code writes it, such as pump_speed or pump.py.");
     console.log("right code: for a commit, the search shows a line that the commit changed; for a question set, it shows");
     console.log("a file of the answer and every fact of the answer that the project's files hold.");
@@ -272,19 +341,25 @@ function printTable(results: ProjectResult[]): void {
 }
 
 const options = parseOptions(process.argv.slice(2));
+const extraWords = readExtraWords(options);
 const results: ProjectResult[] = [];
-for (const projectDir of options.projectDirs) {
+for (let index = 0; index < options.projectDirs.length; index++) {
+    const projectDir = options.projectDirs[index];
     let questions: SearchQuestion[];
     // A question set is named after its folder, such as explore, and a project after its own.
     let name = path.basename(path.resolve(projectDir));
-    if (options.questionsFile !== null) {
-        name = path.basename(path.dirname(path.resolve(options.questionsFile)));
-        questions = questionsFromSet(JSON.parse(readFileSync(options.questionsFile, "utf8")));
+    if (options.questionsFiles.length > 0) {
+        const questionsFile = options.questionsFiles[index];
+        name = path.basename(path.dirname(path.resolve(questionsFile)));
+        questions = questionsFromSet(JSON.parse(readFileSync(questionsFile, "utf8")));
     } else {
         const commits = parseGitLog(readGitLog(projectDir, options.maximumQuestions * COMMITS_READ_PER_QUESTION));
         questions = mineQuestions(commits, listProjectFiles(projectDir).paths, options.maximumQuestions);
     }
-    results.push(measureProject(name, projectDir, questions, options));
+    if (options.askModel && options.extraWordsFile !== null) {
+        await askMissingWords(questions, extraWords, options.extraWordsFile);
+    }
+    results.push(measureProject(name, projectDir, questions, options, extraWords));
 }
 if (options.verbose) {
     console.log("");

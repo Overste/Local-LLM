@@ -10,8 +10,12 @@ export interface SearchScore {
     // Of those, the questions with such a file as the first hit.
     top1: number;
     top3: number;
-    // The search gives at most 8 files, so this counts each question with such a file among them.
+    // The words of the question give at most 8 files, so without extra words this counts each
+    // question with such a file among the hits.
     top8: number;
+    // The questions with such a file among all hits, so also the files that only the extra words
+    // find, which come after the others.
+    shown: number;
 }
 
 // The place of the first hit that is one of the gold files, counted from 1, or null when none is.
@@ -24,11 +28,12 @@ export function placeOfGoldFile(hitPaths: string[], goldFiles: string[]): number
 }
 
 export function scoreOfPlaces(places: (number | null)[]): SearchScore {
-    const score: SearchScore = { questions: places.length, top1: 0, top3: 0, top8: 0 };
+    const score: SearchScore = { questions: places.length, top1: 0, top3: 0, top8: 0, shown: 0 };
     for (const place of places) {
         if (place === null) {
             continue;
         }
+        score.shown += 1;
         if (place <= 1) {
             score.top1 += 1;
         }

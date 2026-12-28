@@ -1,0 +1,134 @@
+[
+  {
+    "id": "page-versions-kept",
+    "question": "How many old versions of a page are kept?",
+    "expect": [
+      "revision_limit",
+      "\\b100\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/app.php",
+    "reference": "app/Config/app.php sets revision_limit to 100, or to REVISION_LIMIT."
+  },
+  {
+    "id": "deleted-items-days",
+    "question": "After how many days are deleted books and pages removed for good?",
+    "expect": [
+      "recycle_bin_lifetime",
+      "\\b30\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/app.php",
+    "reference": "app/Config/app.php sets recycle_bin_lifetime to 30 days, or to RECYCLE_BIN_LIFETIME."
+  },
+  {
+    "id": "largest-upload",
+    "question": "How large may a file be that a user attaches?",
+    "expect": [
+      "upload_limit",
+      "\\b50\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/app.php",
+    "reference": "app/Config/app.php sets upload_limit to 50 megabytes, or to FILE_UPLOAD_SIZE_LIMIT."
+  },
+  {
+    "id": "logged-out-after",
+    "question": "After how long without activity is a user logged out?",
+    "expect": [
+      "lifetime",
+      "\\b120\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/session.php",
+    "reference": "app/Config/session.php sets lifetime to 120 minutes, or to SESSION_LIFETIME."
+  },
+  {
+    "id": "reset-link-valid",
+    "question": "How long is the link in a forgotten-password email valid?",
+    "expect": [
+      "expire",
+      "\\b60\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/auth.php",
+    "reference": "app/Config/auth.php sets passwords.users.expire to 60 minutes."
+  },
+  {
+    "id": "api-requests-per-minute",
+    "question": "How many requests per minute may one user send to the API?",
+    "expect": [
+      "requests_per_minute",
+      "\\b180\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/api.php",
+    "reference": "app/Config/api.php sets requests_per_minute to 180, or to API_REQUESTS_PER_MIN."
+  },
+  {
+    "id": "guest-exports",
+    "question": "How many exports per minute may a visitor start who is not logged in?",
+    "expect": [
+      "exports",
+      "\\b4\\b"
+    ],
+    "reject": [],
+    "source": "app/App/Providers/RouteServiceProvider.php",
+    "reference": "configureRateLimiting in app/App/Providers/RouteServiceProvider.php allows a guest 4 exports per minute, and a user 10."
+  },
+  {
+    "id": "api-token-end-date",
+    "question": "When does a new API token stop working if the user gives no end date?",
+    "expect": [
+      "defaultExpiry",
+      "addYears\\(100\\)|100 years"
+    ],
+    "reject": [],
+    "source": "app/Api/ApiToken.php",
+    "reference": "ApiToken::defaultExpiry in app/Api/ApiToken.php gives a date 100 years from now."
+  },
+  {
+    "id": "thumbnail-remembered",
+    "question": "How long is the place of a resized picture remembered?",
+    "expect": [
+      "THUMBNAIL_CACHE_TIME",
+      "604_?800|1 week"
+    ],
+    "reject": [],
+    "source": "app/Uploads/ImageResizer.php",
+    "reference": "ImageResizer in app/Uploads/ImageResizer.php caches the path for THUMBNAIL_CACHE_TIME = 604_800 seconds, one week."
+  },
+  {
+    "id": "wrong-logins",
+    "question": "How many wrong passwords may someone enter before they have to wait?",
+    "expect": [
+      "maxAttempts",
+      "\\b5\\b"
+    ],
+    "reject": [],
+    "source": "app/Access/Controllers/ThrottlesLogins.php",
+    "reference": "ThrottlesLogins::maxAttempts in app/Access/Controllers/ThrottlesLogins.php returns 5, and decayMinutes returns 1."
+  },
+  {
+    "id": "pdf-time",
+    "question": "How many seconds may the making of a PDF with an own command take?",
+    "expect": [
+      "pdf_command_timeout",
+      "\\b15\\b"
+    ],
+    "reject": [],
+    "source": "app/Config/exports.php",
+    "reference": "app/Config/exports.php sets pdf_command_timeout to 15 seconds, or to EXPORT_PDF_COMMAND_TIMEOUT."
+  },
+  {
+    "id": "invite-valid",
+    "question": "How long can a new user use the invitation they got by email?",
+    "expect": [
+      "expiryTime",
+      "336|two weeks"
+    ],
+    "reject": [],
+    "source": "app/Access/UserInviteService.php",
+    "reference": "UserInviteService in app/Access/UserInviteService.php sets expiryTime to 336 hours, two weeks."
+  }
+]
