@@ -1,17 +1,27 @@
 // Searches a project for the words of a question before the explore agent starts, so the agent
-// begins with the files and lines that hold them. A small local model searched once or twice, for
+// begins with the files that hold them and the code around those words. A small local model searched once or twice, for
 // a phrase the code does not use, and then answered that the code did not exist. A plain search
 // over every file does not give up, and it costs no model time.
 
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { questionWords } from "./explore-listing.ts";
+import { passageAround, splitIndentedLines } from "./explore-passages.ts";
+import type { LineRange } from "./explore-passages.ts";
 
 // The most files the search gives, best first.
 export const MAXIMUM_HIT_FILES = 8;
 
-// The most lines shown of one file.
-export const MAXIMUM_LINES_PER_FILE = 4;
+// The most pieces of code shown of one file.
+export const MAXIMUM_PASSAGES_PER_FILE = 3;
+
+// The most lines of one piece of code. A longer function is shown in part, see passageAround.
+export const MAXIMUM_PASSAGE_LINES = 60;
+
+// The most characters of code shown for all files together: roughly 5,000 tokens, which leaves
+// most of a context of 32,000 tokens for the agent's own reading. On eval/explore-search, 24,000
+// characters showed the right code hardly more often, and 12,000 less often.
+export const MAXIMUM_SHOWN_CHARACTERS = 16000;
 
 // A longer line is cut off: a minified or generated line would fill the prompt.
 export const MAXIMUM_LINE_CHARACTERS = 160;
@@ -57,6 +67,7 @@ export interface HitLine {
 export interface SearchHit {
     // Relative to the project folder.
     path: string;
+    // The pieces of code that fit best, in the order of the file.
     lines: HitLine[];
 }
 
@@ -143,12 +154,13 @@ function readSearchableText(absolutePath: string): string | null {
 // What the search found in one file, before the files are compared.
 interface FileMatch {
     path: string;
+    text: string;
     // The terms the file holds, in its text or its path.
     terms: Set<string>;
     // The terms its path holds.
     pathTerms: string[];
     // Each line that holds a term, with the terms it holds.
-    lines: { number: number; text: string; terms: string[] }[];
+    lines: { number: number; terms: string[] }[];
     // The number of lines of the file.
     lineCount: number;
 }
@@ -168,11 +180,11 @@ function matchFile(file: SearchedFile, terms: string[]): FileMatch | null {
             const lowerLine = textLines[index].toLowerCase();
             const lineTerms = textTerms.filter((term) => lowerLine.includes(term));
             if (lineTerms.length > 0) {
-                lines.push({ number: index + 1, text: textLines[index], terms: lineTerms });
+                lines.push({ number: index + 1, terms: lineTerms });
             }
         }
     }
-    return { path: file.path, terms: new Set([...pathTerms, ...textTerms]), pathTerms, lines, lineCount: textLines.length };
+    return { path: file.path, text: file.text, terms: new Set([...pathTerms, ...textTerms]), pathTerms, lines, lineCount: textLines.length };
 }
 
 function sumOfWeights(terms: Iterable<string>, weights: Map<string, number>): number {
@@ -234,7 +246,7 @@ function textScore(match: FileMatch, weights: Map<string, number>, averageLineCo
 }
 
 // Searches the files for the words of the question and the hints. Gives the files that fit
-// best, best first, each with its lines that fit best, in the order of the file.
+// best, best first, each with its pieces of code that fit best, in the order of the file.
 //
 // A term that few files hold counts for more than one that most files hold. A file's score is
 // what its text adds, see textScore, plus the terms in its path, plus the terms of its best
@@ -279,14 +291,14 @@ export function searchFiles(files: SearchedFile[], question: string, hints: stri
     // The sort keeps the order of the file list for files with the same score.
     scored.sort((first, second) => second.score - first.score);
 
-    const hits: SearchHit[] = [];
+    const bestMatches: FileMatch[] = [];
     for (const { match, score } of scored.slice(0, MAXIMUM_HIT_FILES)) {
         if (score < scored[0].score * MINIMUM_SHARE_OF_BEST_SCORE) {
             break;
         }
-        hits.push({ path: match.path, lines: bestLines(match, weights) });
+        bestMatches.push(match);
     }
-    return hits;
+    return hitsWithCode(bestMatches, weights);
 }
 
 // Reads the files in paths and searches them, see readSearchedFiles and searchFiles.
@@ -294,12 +306,74 @@ export function searchProject(projectDir: string, paths: string[], question: str
     return searchFiles(readSearchedFiles(projectDir, paths), question, hints);
 }
 
-// The lines of a file that hold the most of the question, in the order of the file.
-function bestLines(match: FileMatch, weights: Map<string, number>): HitLine[] {
-    const scoredLines = match.lines.map((line) => ({ line, score: sumOfWeights(line.terms, weights) }));
-    // The sort keeps the order of the file for lines with the same score.
-    scoredLines.sort((first, second) => second.score - first.score);
-    const chosen = scoredLines.slice(0, MAXIMUM_LINES_PER_FILE).map((scoredLine) => scoredLine.line);
-    chosen.sort((first, second) => first.number - second.number);
-    return chosen.map((line) => ({ number: line.number, text: line.text.trim().slice(0, MAXIMUM_LINE_CHARACTERS) }));
+// A piece of code that can be shown, with the terms its lines hold.
+interface Passage {
+    ranges: LineRange[];
+    terms: Set<string>;
+}
+
+// The pieces of code around the lines that hold a term, the ones that hold the most of the
+// question first.
+function bestPassages(match: FileMatch, weights: Map<string, number>): Passage[] {
+    const lines = splitIndentedLines(match.text);
+    // Lines in the same function lead to the same piece of code.
+    const passages = new Map<string, Passage>();
+    for (const line of match.lines) {
+        const ranges = passageAround(lines, line.number - 1, MAXIMUM_PASSAGE_LINES);
+        const main = ranges[ranges.length - 1];
+        const key = `${main.first}-${main.last}`;
+        const passage = passages.get(key) ?? { ranges, terms: new Set<string>() };
+        for (const term of line.terms) {
+            passage.terms.add(term);
+        }
+        passages.set(key, passage);
+    }
+    const scoredPassages = [...passages.values()].map((passage) => ({ passage, score: sumOfWeights(passage.terms, weights) }));
+    // The sort keeps the order of the file for passages with the same score.
+    scoredPassages.sort((first, second) => second.score - first.score);
+    return scoredPassages.slice(0, MAXIMUM_PASSAGES_PER_FILE).map((scoredPassage) => scoredPassage.passage);
+}
+
+// The files with the code to show of each. The best piece of every file comes before the second
+// piece of any, until MAXIMUM_SHOWN_CHARACTERS is reached.
+function hitsWithCode(matches: FileMatch[], weights: Map<string, number>): SearchHit[] {
+    const files = matches.map((match) => ({
+        path: match.path,
+        textLines: match.text.split("\n"),
+        passages: bestPassages(match, weights),
+        shownIndexes: new Set<number>(),
+    }));
+    let shownCharacters = 0;
+    for (let round = 0; round < MAXIMUM_PASSAGES_PER_FILE; round++) {
+        for (const file of files) {
+            if (round >= file.passages.length) {
+                continue;
+            }
+            const newIndexes: number[] = [];
+            let newCharacters = 0;
+            for (const range of file.passages[round].ranges) {
+                for (let index = range.first; index <= range.last; index++) {
+                    if (!file.shownIndexes.has(index)) {
+                        newIndexes.push(index);
+                        newCharacters += shownText(file.textLines[index]).length;
+                    }
+                }
+            }
+            if (shownCharacters + newCharacters > MAXIMUM_SHOWN_CHARACTERS) {
+                continue;
+            }
+            shownCharacters += newCharacters;
+            for (const index of newIndexes) {
+                file.shownIndexes.add(index);
+            }
+        }
+    }
+    return files.map((file) => {
+        const indexes = [...file.shownIndexes].sort((first, second) => first - second);
+        return { path: file.path, lines: indexes.map((index) => ({ number: index + 1, text: shownText(file.textLines[index]) })) };
+    });
+}
+
+function shownText(line: string): string {
+    return line.trimEnd().slice(0, MAXIMUM_LINE_CHARACTERS);
 }

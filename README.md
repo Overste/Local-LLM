@@ -357,7 +357,12 @@ out): a small model
 then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
 finding nothing. Before the agent starts, the server also searches every
 listed file itself for the words of the question and the hints, and gives the
-agent the 8 files that fit best, each with at most 4 lines and their numbers.
+agent the 8 files that fit best with the code itself: of each file at most 3
+whole functions, classes or config sections of at most 60 lines, with line
+numbers, and at most 16,000 characters together. It finds where a function
+starts and ends by its indentation (`cli/src/explore-passages.ts`), so it
+needs no parser per language. A longer function is shown in part, below its
+first line and that of its class.
 A word that few files hold counts for more, a file with the words together on
 one line comes first, a short file about the subject comes before a long one
 that mentions it once, and tests, documentation, generated code and
@@ -1157,14 +1162,15 @@ EVAL_VERBOSE=1 bin/eval-explore-search.sh # the place of the file for each quest
 It asks the subjects of the last commits of three more projects, BookStack
 (PHP), Healthchecks (Python) and Excalidraw (TypeScript), and counts how often
 a file that the commit changed is the first hit, among the first three, and
-among all 8. These projects are for improving the search: change
+among all 8, and how often the code shown holds a line that the commit
+changed. These projects are for improving the search: change
 `cli/src/explore-search.ts`, measure here, and keep what helps. The three
 projects of `eval/explore-projects` stay only for measuring.
 `eval/explore-search/README.md` says how the questions are made and what makes
 them easier than real ones.
 
-For a question set of `bin/eval-explore.sh`, the same measurement also shows
-whether a line with a fact of the answer is among the lines the search shows:
+For a question set of `bin/eval-explore.sh`, the same measurement shows how
+many facts of the answers are in the code the search shows:
 
 ```sh
 bun cli/scripts/measure-explore-search.ts eval/explore/project --questions eval/explore/questions.json --verbose

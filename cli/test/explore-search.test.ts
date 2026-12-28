@@ -4,8 +4,9 @@ import path from "node:path";
 import { expect, test } from "bun:test";
 import {
     MAXIMUM_HIT_FILES,
-    MAXIMUM_LINES_PER_FILE,
     MAXIMUM_LINE_CHARACTERS,
+    MAXIMUM_PASSAGE_LINES,
+    MAXIMUM_SHOWN_CHARACTERS,
     readSearchedFiles,
     searchFiles,
     searchProject,
@@ -35,13 +36,13 @@ test("searchTerms gives the words of the question without endings, and whole nam
     ]);
 });
 
-test("searchProject finds the line that holds a word of the question, with its number", () => {
+test("searchProject shows a short file that holds a word of the question whole, with line numbers", () => {
     const { projectDir, paths } = makeProject({
         "src/pump.py": "import os\n\nPUMP_SPEED = 40\n",
         "src/valve.py": "def open_valve():\n    pass\n",
     });
     expect(searchProject(projectDir, paths, "How fast does the pump run?", null)).toEqual([
-        { path: "src/pump.py", lines: [{ number: 3, text: "PUMP_SPEED = 40" }] },
+        { path: "src/pump.py", lines: [{ number: 1, text: "import os" }, { number: 2, text: "" }, { number: 3, text: "PUMP_SPEED = 40" }] },
     ]);
 });
 
@@ -61,7 +62,7 @@ test("searchProject puts a file with the words together on one line before a fil
         "c/third.py": "x = 0\npump_speed = 3\n",
     });
     const hits = searchProject(projectDir, paths, "What is the pump speed?", null);
-    expect(hits[0]).toEqual({ path: "c/third.py", lines: [{ number: 2, text: "pump_speed = 3" }] });
+    expect(hits[0].path).toBe("c/third.py");
 });
 
 test("searchProject lets a rare word count for more than a word that most files hold", () => {
@@ -96,28 +97,56 @@ test("searchProject skips binary files, very large files and lock files", () => 
     expect(hits.map((hit) => hit.path)).toEqual(["src/control.py"]);
 });
 
-test("searchProject limits the files, the lines of a file and the length of a line", () => {
+// A function of a few lines, long enough together to make a file that is not shown whole.
+function pythonFunction(name: string, body: string): string {
+    return `def ${name}():\n    ${body}\n    return True\n\n\n`;
+}
+
+test("searchProject limits the files, the code shown and the length of a line", () => {
     const files: Record<string, string> = {};
     for (let index = 0; index < MAXIMUM_HIT_FILES + 5; index++) {
-        files[`src/pump${index}.py`] = `${"pump speed\n".repeat(MAXIMUM_LINES_PER_FILE + 3)}pump speed ${"x".repeat(500)}\n`;
+        files[`src/pump${index}.py`] = `pump speed ${"x".repeat(500)}\n`.repeat(MAXIMUM_PASSAGE_LINES);
     }
     const { projectDir, paths } = makeProject(files);
     const hits = searchProject(projectDir, paths, "What is the pump speed?", null);
     expect(hits.length).toBe(MAXIMUM_HIT_FILES);
-    for (const hit of hits) {
-        expect(hit.lines.length).toBe(MAXIMUM_LINES_PER_FILE);
-        for (const line of hit.lines) {
-            expect(line.text.length).toBeLessThanOrEqual(MAXIMUM_LINE_CHARACTERS);
-        }
+    let shownCharacters = 0;
+    for (const line of hits.flatMap((hit) => hit.lines)) {
+        expect(line.text.length).toBeLessThanOrEqual(MAXIMUM_LINE_CHARACTERS);
+        shownCharacters += line.text.length;
     }
+    expect(shownCharacters).toBeGreaterThan(0);
+    expect(shownCharacters).toBeLessThanOrEqual(MAXIMUM_SHOWN_CHARACTERS);
 });
 
-test("searchProject gives the lines of a file in the order of the file", () => {
+test("searchProject shows the whole functions of a long file that hold the words, in the order of the file", () => {
+    const otherFunctions = pythonFunction("wait", "sleep(1)").repeat(MAXIMUM_PASSAGE_LINES);
     const { projectDir, paths } = makeProject({
-        "src/control.py": "pump = 1\nother = 2\npump speed = 40\nspeed = 3\n",
+        "src/control.py":
+            pythonFunction("start", "pump.on()") + otherFunctions + pythonFunction("set_level", "pump.speed = 40") + otherFunctions,
     });
     const hits = searchProject(projectDir, paths, "What is the pump speed?", null);
-    expect(hits[0].lines.map((line) => line.number)).toEqual([1, 3, 4]);
+    const setLevelLine = 1 + 5 + 5 * MAXIMUM_PASSAGE_LINES;
+    expect(hits[0].lines).toEqual([
+        { number: 1, text: "def start():" },
+        { number: 2, text: "    pump.on()" },
+        { number: 3, text: "    return True" },
+        { number: setLevelLine, text: "def set_level():" },
+        { number: setLevelLine + 1, text: "    pump.speed = 40" },
+        { number: setLevelLine + 2, text: "    return True" },
+    ]);
+});
+
+test("searchProject shows code of every file before a second piece of the best file", () => {
+    const otherFunctions = pythonFunction("wait", "sleep(1)").repeat(MAXIMUM_PASSAGE_LINES);
+    const longBody = Array(50).fill(`pump_speed = "${"x".repeat(120)}"`).join("\n    ");
+    const { projectDir, paths } = makeProject({
+        "src/best.py": (pythonFunction("run", longBody) + otherFunctions).repeat(3),
+        "src/second.py": pythonFunction("stop", "pump.speed = 0"),
+    });
+    const hits = searchProject(projectDir, paths, "What is the pump speed?", null);
+    expect(hits.map((hit) => hit.path)).toEqual(["src/best.py", "src/second.py"]);
+    expect(hits[1].lines.length).toBe(3);
 });
 
 test("searchProject uses the hints as well", () => {

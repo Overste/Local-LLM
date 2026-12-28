@@ -24,6 +24,11 @@ that commit changed are where to look. It asks the last 100 such subjects of
 each project, and counts how often one of those files is the first hit, among
 the first three, and among all hits (at most 8).
 
+The column `right code` goes further: it counts how often the code that the
+search shows holds a line that the commit changed, in the file where it
+changed it. A question whose changed lines are all gone again is left out of
+that column.
+
 Left out are merges, commits about dependencies, releases and reverts,
 subjects of fewer than four words, commits that changed more than ten files,
 and changed files that are tests or documentation or that the project no
@@ -51,8 +56,8 @@ about a minute.
 
 Each `set.json` names the repository and the commit. To add a project, add a
 folder with such a `set.json`. To measure a question set of
-`bin/eval-explore.sh` instead, which also shows whether the right line is
-among the lines the search shows:
+`bin/eval-explore.sh` instead, which also shows how many facts of
+the answers are in the code the search shows:
 
 ```sh
 bun cli/scripts/measure-explore-search.ts eval/explore/project --questions eval/explore/questions.json --verbose
