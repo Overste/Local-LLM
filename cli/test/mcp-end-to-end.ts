@@ -88,6 +88,8 @@ async function checkServer(project: string, server: ReturnType<typeof Bun.spawn>
     const run = answer._meta["local-llm/run"];
     const isAnswered = !answer.isError && run.toolCalls === 1 && run.failedToolCalls === 0;
     check(isAnswered, "the explore agent reads a file and answers", JSON.stringify(answer));
+    const foundCode = answer.content[1]?.text ?? "";
+    check(foundCode.includes("marker.txt\n  1: 42"), "the code that the search found comes after the answer", JSON.stringify(answer));
 
     const client = new AbortController();
     const slowQuestion = ask(project, SLOW_QUESTION, client.signal).catch(() => null);

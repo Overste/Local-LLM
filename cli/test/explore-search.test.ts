@@ -149,6 +149,14 @@ test("searchProject shows code of every file before a second piece of the best f
     expect(hits[1].lines.length).toBe(3);
 });
 
+test("searchProject shows the start of a file that it found by its name alone", () => {
+    const { projectDir, paths } = makeProject({ "notes/pump.txt": "40\n", "notes/empty-pump.txt": "" });
+    expect(searchProject(projectDir, paths, "What is in the pump notes?", null)).toEqual([
+        { path: "notes/empty-pump.txt", lines: [] },
+        { path: "notes/pump.txt", lines: [{ number: 1, text: "40" }] },
+    ]);
+});
+
 test("searchProject uses the hints as well", () => {
     const { projectDir, paths } = makeProject({
         "src/a.py": "class SeatPlanner:\n    pass\n",

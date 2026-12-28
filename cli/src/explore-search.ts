@@ -328,6 +328,10 @@ function bestPassages(match: FileMatch, weights: Map<string, number>): Passage[]
         }
         passages.set(key, passage);
     }
+    // A file that the search found by its name alone: its start says what it is.
+    if (match.lines.length === 0 && match.text.trim() !== "") {
+        passages.set("start", { ranges: passageAround(lines, 0, MAXIMUM_PASSAGE_LINES), terms: new Set<string>() });
+    }
     const scoredPassages = [...passages.values()].map((passage) => ({ passage, score: sumOfWeights(passage.terms, weights) }));
     // The sort keeps the order of the file for passages with the same score.
     scoredPassages.sort((first, second) => second.score - first.score);

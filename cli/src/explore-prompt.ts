@@ -13,8 +13,8 @@ import { describeProjectLanguages } from "./project-languages.ts";
 // prompt shows far fewer: explore-listing.ts folds large folders into one line each.
 export const MAXIMUM_WALKED_FILES = 20000;
 
-// Stands in the prompt for the lines between two pieces of code of one file.
-const LEFT_OUT_MARK = "...";
+// Stands for the lines between two pieces of code of one file.
+export const LEFT_OUT_MARK = "...";
 
 // Folders that hold no code of the project itself, or so many files that they would push out
 // the ones that matter: dependencies, caches and build output, in PHP, JavaScript, Python, Rust,
@@ -217,10 +217,7 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
                 " Read this code first. When it does not hold the whole answer, read the rest of these files, or search on:" +
                 " the answer can be in another file.",
         );
-        for (const hit of hits) {
-            lines.push(hit.path);
-            lines.push(...numberedLines(hit.lines));
-        }
+        lines.push(...foundCodeLines(hits));
         lines.push("");
     }
 
@@ -265,6 +262,16 @@ export function explorePrompt(question: string, files: ProjectFiles, hints: stri
     lines.push(heading);
     lines.push(...otherLines);
     return lines.join("\n");
+}
+
+// The path of each file that a search found, followed by the code shown of it.
+export function foundCodeLines(hits: SearchHit[]): string[] {
+    const lines: string[] = [];
+    for (const hit of hits) {
+        lines.push(hit.path);
+        lines.push(...numberedLines(hit.lines));
+    }
+    return lines;
 }
 
 // "  12: def refund(order):" for each line, with a mark where lines of the file are left out.

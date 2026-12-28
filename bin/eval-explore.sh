@@ -230,6 +230,13 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       if ($field["names_source"] != "n/a") {
         column_source_questions[column]++
       }
+      # A row from before the code_holds_answer column came without code.
+      if ("code_holds_answer" in field && ($field["code_holds_answer"] == "yes" || $field["code_holds_answer"] == "no")) {
+        column_code_runs[column]++
+        if ($field["result"] == "PASS" || $field["code_holds_answer"] == "yes") {
+          column_right_or_in_code[column]++
+        }
+      }
       add_measure(column, "seconds", $field["seconds"])
       # A row from before the overhead column has none.
       if ("overhead_seconds" in field && $field["overhead_seconds"] != "") {
@@ -246,6 +253,9 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
 
     END {
       label_width = length("median peak prompt tokens")
+      if (label_width < length("right, or in the code")) {
+        label_width = length("right, or in the code")
+      }
       for (q = 1; q <= question_count; q++) {
         if (length(question_name[q]) > label_width) {
           label_width = length(question_name[q])
@@ -286,6 +296,17 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
       for (c = 1; c <= column_count; c++) {
         column = column_name[c]
         cell = (column_sources[column] + 0) "/" (column_source_questions[column] + 0)
+        printf "  %-" width[c] "s", cell
+      }
+      printf "\n"
+
+      printf "%-" label_width "s", "right, or in the code"
+      for (c = 1; c <= column_count; c++) {
+        column = column_name[c]
+        cell = "-"
+        if (column_code_runs[column] > 0) {
+          cell = (column_right_or_in_code[column] + 0) "/" column_code_runs[column]
+        }
         printf "  %-" width[c] "s", cell
       }
       printf "\n"
@@ -348,6 +369,8 @@ if [ "${EVAL_REPORT:-0}" = 1 ]; then
   echo "Columns: model, context, KV cache, sampling, harness commit, hints if given, project size"
   echo "(EVAL_SIZE). source-given: the question named the file and lines of its answer"
   echo "(EVAL_HINTS=source). Cells: right answers of answers."
+  echo "Right, or in the code: answers that are right, or that came with code which holds each fact of"
+  echo "the answer, so the one who asked can still find it. Of the answers that came with code."
   echo "Median seconds and tool calls: of all answers, wrong ones and errors included."
   echo "Overhead seconds: the median time of a question that needs no work, the part of each answer"
   echo "that does not depend on the question, such as starting the container and OpenCode."
@@ -460,6 +483,26 @@ answer_problem() {
     | ([.expect[] as $pattern | select($answer | test($pattern; "i") | not) | "missing /\($pattern)/"]
        + [.reject[] as $pattern | select($answer | test($pattern; "i")) | "rejected /\($pattern)/"])
     | join("; ")' "$questions_file"
+}
+
+# Prints yes when the code that came with the answer holds each expected
+# pattern, so the one who asked can find the answer in it, else no. Prints n/a
+# when no code came with the answer.
+code_holds_answer() {
+  local question_id="$1" found_code_file="$2" missing_count
+  if [ ! -s "$found_code_file" ]; then
+    echo "n/a"
+    return
+  fi
+  missing_count="$(jq -r --arg id "$question_id" --rawfile code "$found_code_file" '
+    .[] | select(.id == $id)
+    | [.expect[] as $pattern | select($code | test($pattern; "i") | not)]
+    | length' "$questions_file")"
+  if [ "$missing_count" = 0 ]; then
+    echo "yes"
+  else
+    echo "no"
+  fi
 }
 
 # Prints the expected patterns that the hints in hints_file already hold, or
@@ -773,7 +816,7 @@ done
 overhead_seconds="$(awk -v first="${overhead_times[1]}" -v second="${overhead_times[2]}" 'BEGIN { printf "%.1f", (first + second) / 2000 }')"
 info "Fixed cost of a question: $overhead_seconds seconds"
 
-results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints\tsize\tproject_files\tset')"
+results_header="$(printf 'run\tmodel\tcontext\tquestion\tresult\tseconds\tserver_seconds\tsteps\ttool_calls\tfailed_tool_calls\toutput_tokens\tpeak_prompt_tokens\tnames_source\treason\tkv_cache\topencode_version\tharness_commit\trules_hash\tserver_kind\toverride\tsampling\toverhead_seconds\thints\tsize\tproject_files\tset\tcode_holds_answer')"
 mkdir -p "$(dirname "$results_file")"
 if [ ! -f "$results_file" ]; then
   printf '%s\n' "$results_header" >"$results_file"
@@ -848,10 +891,13 @@ for attempt in $(seq 1 "$maximum_rounds"); do
     seconds=$((SECONDS - started_seconds))
     printf '%s\n' "$response" >"$attempt_dir/response.json"
 
-    # The text the online LLM would get, and how the run went, from the
-    # server's _meta. A failed request leaves both empty.
+    # The first text is what the model wrote, and only that is judged. The
+    # texts after it hold the code that the server's own search found. How the
+    # run went comes from the server's _meta. A failed request leaves all empty.
     answer_file="$attempt_dir/answer.txt"
-    jq -r '[.result.content[]? | select(.type == "text") | .text] | join("\n")' <<<"${response:-null}" >"$answer_file" 2>/dev/null || : >"$answer_file"
+    jq -r '.result.content[0].text // ""' <<<"${response:-null}" >"$answer_file" 2>/dev/null || : >"$answer_file"
+    found_code_file="$attempt_dir/found-code.txt"
+    jq -r '[.result.content[1:][]? | select(.type == "text") | .text] | join("\n")' <<<"${response:-null}" >"$found_code_file" 2>/dev/null || : >"$found_code_file"
     run_meta="$(jq -c '.result._meta["local-llm/run"] // {}' <<<"${response:-null}" 2>/dev/null)" || run_meta="{}"
     server_seconds="$(meta_value seconds)"
     steps="$(meta_value steps)"
@@ -879,14 +925,15 @@ for attempt in $(seq 1 "$maximum_rounds"); do
       fi
     fi
     source_named="$(names_source "$question_id" "$answer_file")"
+    code_holds="$(code_holds_answer "$question_id" "$found_code_file")"
     # A tab or a line break in the reason would break the row.
     reason="$(tr '\t\n' '  ' <<<"$reason")"
 
     printf '%-24s %3s %-6s %7ss %6s %6s  %s\n' "$question_id" "$attempt" "$result" "$seconds" "$tool_calls" "$source_named" "$reason"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$run_id" "$model_label" "$context_tokens" "$question_id" "$result" "$seconds" "$server_seconds" "$steps" \
       "$tool_calls" "$failed_tool_calls" "$output_tokens" "$peak_prompt_tokens" "$source_named" "$reason" \
-      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" "$set_name" >>"$results_file"
+      "$kv_cache" "$opencode_version" "$harness_commit" "$rules_hash" "$server_kind" "$override" "$sampling" "$overhead_seconds" "$hints_column" "$project_size" "$project_files" "$set_name" "$code_holds" >>"$results_file"
   done
   rounds_asked="$attempt"
 
