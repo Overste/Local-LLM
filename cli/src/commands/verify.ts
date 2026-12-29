@@ -42,8 +42,8 @@ const VERIFY_SESSION_TITLE = "verify";
 
 // The tools that the rules in opencode/config/agents/ leave to each agent. explore and review run as
 // subagents of build and plan.
-const SUBAGENT_TOOLS = ["glob", "grep", "read", "shell"];
-const PLAN_AGENT_TOOLS = [...SUBAGENT_TOOLS, "question", "subagent"];
+const SUBAGENT_TOOLS = ["glob", "grep", "question", "read", "shell"];
+const PLAN_AGENT_TOOLS = [...SUBAGENT_TOOLS, "subagent"];
 // A model with "gpt" in its name gets patch instead of edit and write. opencode_worktree_remove has
 // the permission of edit, so no rule can leave it out: it removes only a git worktree that OpenCode
 // made for this project.
@@ -573,7 +573,9 @@ function checkOfferedTools(state: VerifyState, folder: ProbeFolder, agent: strin
     const name = `${agent} agent gets only the tools it may use`;
     const result = runInContainer(state, folder.containerPath, ["print-offered-tools.ts", agent]);
     if (result.status !== 0) {
-        return fail(name, `could not run the test: exit ${result.status}: ${head(result.stderr)}`);
+        // The start of stderr is what Docker Compose prints, so the reason is at the end.
+        const reason = result.stderr.trim().slice(-MAXIMUM_DETAIL_LENGTH);
+        return fail(name, `could not run the test: exit ${result.status}: ${reason}`);
     }
     return offeredToolsResult(name, result.stdout, expectedTools);
 }

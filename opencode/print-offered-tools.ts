@@ -9,6 +9,7 @@
 // nothing.
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -18,6 +19,17 @@ if (agent === undefined) {
     console.error("print-offered-tools: no agent given, for example: print-offered-tools.ts build");
     process.exit(1);
 }
+
+// The model's name decides which tools OpenCode offers, so the script keeps the one in
+// opencode.json, such as "ollama/agent".
+const configFile = `${process.env.HOME}/.config/opencode/opencode.json`;
+const opencodeConfig = JSON.parse(readFileSync(configFile, "utf8")) as { model: string };
+const modelName = opencodeConfig.model.replace(/^ollama\//, "");
+
+// When the agent's prompt and tools do not fit in the context of a small model, OpenCode asks for a
+// summary first, which this script cannot give. So it always sets a context with room for them.
+const CONTEXT_TOKENS = 131072;
+const OUTPUT_TOKENS = 4096;
 
 let offeredTools: string[] = [];
 
@@ -67,12 +79,19 @@ const server = createServer((request, response) => {
 server.listen(0, "127.0.0.1", () => {
     const { port } = server.address() as AddressInfo;
     // OpenCode puts this config over opencode.json, which names the provider "ollama".
-    const config = { provider: { ollama: { options: { baseURL: `http://127.0.0.1:${port}/v1` } } } };
+    const config = {
+        provider: {
+            ollama: {
+                options: { baseURL: `http://127.0.0.1:${port}/v1` },
+                models: { [modelName]: { limit: { context: CONTEXT_TOKENS, output: OUTPUT_TOKENS } } },
+            },
+        },
+    };
 
     const opencode = spawn("opencode", ["run", "--standalone", "--agent", agent, "--title", "verify", "Say OK."], {
         env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
-        // stdout holds only the list of tools.
-        stdio: ["ignore", "ignore", "inherit"],
+        // stdout holds only the list of tools, so what OpenCode prints goes to stderr.
+        stdio: ["ignore", process.stderr, process.stderr],
     });
     opencode.on("error", (error) => {
         console.error(`print-offered-tools: could not start opencode: ${error.message}`);
