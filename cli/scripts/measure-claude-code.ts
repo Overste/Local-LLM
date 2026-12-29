@@ -2,10 +2,9 @@
 // projects without explore_code, with it, and with only the code that its search finds, and
 // compares the right answers and the tokens. See bin/eval-claude-code.sh, which starts this script.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
-    answerProblem,
     claudeArguments,
     everySecond,
     MCP_SERVER_NAME,
@@ -14,24 +13,35 @@ import {
     sessionKey,
     VARIANTS,
 } from "../src/claude-code-eval.ts";
-import type { ClaudeRun, EvalQuestion, EvalResult, Variant } from "../src/claude-code-eval.ts";
+import type { ClaudeRun, EvalResult, Variant } from "../src/claude-code-eval.ts";
+import { answerProblem } from "../src/eval-questions.ts";
+import type { EvalQuestion } from "../src/eval-questions.ts";
+import {
+    ALL_SETS,
+    checkLocalModel,
+    checkSetNames,
+    copyProject,
+    EvalError,
+    info,
+    LOCAL_LLM,
+    printTable,
+    readCommit,
+    readResults,
+    readSeveralFilesQuestions,
+    readSingleFileQuestions,
+    REPO_ROOT,
+    run,
+    selectQuestions,
+} from "./project-questions.ts";
 
 const USAGE =
     "usage: bin/eval-claude-code.sh [--sets <name>,<name>] [--questions <id>,<id>] [--variants <name>,<name>]\n" +
     "                               [--repeat <n>] [--model <model>] [--report]";
 
-const REPO_ROOT = path.resolve(import.meta.dir, "../..");
-const LOCAL_LLM = path.join(REPO_ROOT, "bin/local-llm");
-// The questions of one file each, which bin/eval-explore.sh asks the local model too.
-const SINGLE_FILE_SETS_DIR = path.join(REPO_ROOT, "eval/explore-projects");
-// The questions that need several files.
-const SEVERAL_FILES_SETS_DIR = path.join(REPO_ROOT, "eval/claude-code");
 // out/ is not in git: the answers quote the projects.
-const PROJECTS_SOURCE_DIR = path.join(REPO_ROOT, "out/explore-projects");
 const RESULTS_FILE = path.join(REPO_ROOT, "out/claude-code-results.jsonl");
 const RUNS_DIR = path.join(REPO_ROOT, "out/claude-code-runs");
 
-const ALL_SETS = ["linkding", "umami"];
 const DEFAULT_MODEL = "sonnet";
 // The address in cli/src/commands/mcp.ts.
 const MCP_URL = "http://127.0.0.1:8765/mcp";
@@ -63,19 +73,6 @@ interface Session {
 interface RunningServer {
     process: Bun.Subprocess;
     logFile: string;
-}
-
-class EvalError extends Error {
-    readonly fix: string;
-
-    constructor(message: string, fix: string) {
-        super(message);
-        this.fix = fix;
-    }
-}
-
-function info(message: string): void {
-    console.log(`==> ${message}`);
 }
 
 function parseVariants(text: string): Variant[] {
@@ -114,57 +111,11 @@ function parseOptions(args: string[]): Options {
             throw new EvalError(`unknown option ${name}`, USAGE);
         }
     }
-    for (const set of options.sets) {
-        if (!ALL_SETS.includes(set)) {
-            throw new EvalError(`unknown question set '${set}'`, `use one or more of: ${ALL_SETS.join(",")}`);
-        }
-    }
+    checkSetNames(options.sets);
     if (!Number.isInteger(options.repeat) || options.repeat < 1) {
         throw new EvalError("--repeat must be a whole number of 1 or more", USAGE);
     }
     return options;
-}
-
-function readJson(file: string): any {
-    return JSON.parse(readFileSync(file, "utf8"));
-}
-
-function readQuestions(set: string): EvalQuestion[] {
-    const questions: EvalQuestion[] = [];
-    for (const entry of everySecond<any>(readJson(path.join(SINGLE_FILE_SETS_DIR, set, "questions.json")))) {
-        questions.push({ set, id: entry.id, question: entry.question, expect: entry.expect, reject: entry.reject, severalFiles: false });
-    }
-    for (const entry of readJson(path.join(SEVERAL_FILES_SETS_DIR, set, "questions.json"))) {
-        questions.push({ set, id: entry.id, question: entry.question, expect: entry.expect, reject: entry.reject, severalFiles: true });
-    }
-    return questions;
-}
-
-function selectQuestions(options: Options): EvalQuestion[] {
-    const questions = options.sets.flatMap(readQuestions);
-    if (options.questionIds.length === 0) {
-        return questions;
-    }
-    for (const id of options.questionIds) {
-        if (!questions.some((question) => question.id === id)) {
-            throw new EvalError(`unknown question '${id}'`, `use one or more of: ${questions.map((question) => question.id).join(", ")}`);
-        }
-    }
-    return questions.filter((question) => options.questionIds.includes(question.id));
-}
-
-// Runs a command to its end and gives what it printed. Each program that this script starts gets a
-// folder of its own: in WSL, a terminal can lose track of its folder on a Windows drive, and Claude
-// Code then stops with "The current working directory was deleted".
-function run(command: string, args: string[], fix: string): string {
-    const result = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    if (result.error !== undefined) {
-        throw new EvalError(`could not start ${command}: ${result.error.message}`, fix);
-    }
-    if (result.status !== 0) {
-        throw new EvalError(`${command} ${args.join(" ")} failed: ${result.stderr.trim()}`, fix);
-    }
-    return result.stdout.trim();
 }
 
 function checkClaudeCode(): void {
@@ -189,63 +140,6 @@ function checkClaudeCode(): void {
     if (process.env.ANTHROPIC_API_KEY !== undefined) {
         info("ANTHROPIC_API_KEY is set, so Claude Code bills these sessions to that key instead of your subscription");
     }
-}
-
-function readCommit(): string {
-    const commit = run("git", ["-C", REPO_ROOT, "rev-parse", "--short", "HEAD"], "run this from a git checkout of the repo");
-    const changes = run("git", ["-C", REPO_ROOT, "status", "--porcelain"], "run this from a git checkout of the repo");
-    if (changes !== "") {
-        return `${commit}-dirty`;
-    }
-    return commit;
-}
-
-function readResults(): EvalResult[] {
-    if (!existsSync(RESULTS_FILE)) {
-        return [];
-    }
-    const lines = readFileSync(RESULTS_FILE, "utf8").split("\n");
-    return lines.filter((line) => line !== "").map((line) => JSON.parse(line));
-}
-
-// The same start as bin/eval-explore.sh: a stopped Docker or a broken model server stops the
-// measurement, instead of giving explore_code calls that fail.
-function checkLocalModel(): void {
-    info("Checking the setup of the local model: local-llm verify --no-agent");
-    const verify = spawnSync(LOCAL_LLM, ["verify", "--no-agent"], { cwd: REPO_ROOT, stdio: ["ignore", "inherit", "inherit"] });
-    if (verify.status !== 0) {
-        throw new EvalError("verify found a problem, see the failed checks above", "fix it, then run: local-llm verify --no-agent");
-    }
-}
-
-// Fetches the one commit that the questions are about. A checkout of an earlier run, also one of
-// bin/eval-explore.sh, is used again.
-function fetchProject(set: string): string {
-    const repository = readJson(path.join(SINGLE_FILE_SETS_DIR, set, "set.json")).repository;
-    const projectDir = path.join(PROJECTS_SOURCE_DIR, set);
-    if (existsSync(path.join(projectDir, ".git"))) {
-        const head = spawnSync("git", ["-C", projectDir, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" });
-        if (head.stdout.trim() === repository.commit) {
-            return projectDir;
-        }
-    }
-    info(`Fetching ${repository.url} at ${repository.commit}`);
-    const fix = "check your internet connection and the room on your disk, and run this again";
-    rmSync(projectDir, { recursive: true, force: true });
-    run("git", ["init", "--quiet", projectDir], fix);
-    run("git", ["-C", projectDir, "fetch", "--quiet", "--depth", "1", repository.url, repository.commit], fix);
-    run("git", ["-C", projectDir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"], fix);
-    return projectDir;
-}
-
-// The MCP server only answers about projects in the projects folder.
-function copyProject(set: string, copiesDir: string): void {
-    const source = fetchProject(set);
-    info(`Copying ${set} to ${path.join(copiesDir, set)}`);
-    cpSync(source, path.join(copiesDir, set), {
-        recursive: true,
-        filter: (file) => file !== path.join(source, ".git"),
-    });
 }
 
 async function serverAnswers(): Promise<boolean> {
@@ -323,14 +217,6 @@ async function askClaudeCode(session: Session, options: Options, projectDir: str
         claudeRun.error += `: ${errorOutput.trim()}`;
     }
     return claudeRun;
-}
-
-function printTable(rows: string[][]): void {
-    const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
-    for (const row of rows) {
-        const cells = row.map((cell, column) => cell.padEnd(widths[column]));
-        console.log(cells.join("  ").trimEnd());
-    }
 }
 
 function printReport(results: EvalResult[]): void {
@@ -452,16 +338,17 @@ function planSessions(questions: EvalQuestion[], options: Options): Session[] {
 async function main(): Promise<number> {
     const options = parseOptions(process.argv.slice(2));
     if (options.onlyReport) {
-        printReport(readResults());
+        printReport(readResults<EvalResult>(RESULTS_FILE));
         return 0;
     }
-    const questions = selectQuestions(options);
+    const allQuestions = options.sets.flatMap((set) => [...everySecond(readSingleFileQuestions(set)), ...readSeveralFilesQuestions(set)]);
+    const questions = selectQuestions(allQuestions, options.questionIds);
     checkClaudeCode();
     if (await serverAnswers()) {
         throw new EvalError(`something already answers at ${MCP_URL}`, "stop your own local-llm mcp with Ctrl-C: this starts its own");
     }
     const commit = readCommit();
-    const answered = new Set(readResults().map(sessionKey));
+    const answered = new Set(readResults<EvalResult>(RESULTS_FILE).map(sessionKey));
     const planned = planSessions(questions, options);
     const sessions = planned.filter(
         ({ question, variant, attempt }) =>
@@ -480,7 +367,7 @@ async function main(): Promise<number> {
         info("Stopped. The same command goes on where this one stopped");
         return 130;
     }
-    printReport(readResults().filter((result) => result.commit === commit && result.requestedModel === options.model));
+    printReport(readResults<EvalResult>(RESULTS_FILE).filter((result) => result.commit === commit && result.requestedModel === options.model));
     return 0;
 }
 

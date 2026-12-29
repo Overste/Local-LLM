@@ -1186,6 +1186,22 @@ bin/eval-claude-code.sh --report                # the results so far
 `eval/claude-code/README.md` says how the sessions are set up and what the
 numbers do not show.
 
+### Measuring whether the search helps the build agent
+
+The search of `explore_code` gives its code only to the `explore` agent.
+`bin/eval-build-agent.sh` measures whether that code also helps the `build`
+agent, which you work with in OpenCode: it asks 36 questions about linkding and
+umami, without the code and with it, each twice. It uses only your local model:
+
+```sh
+bin/eval-build-agent.sh                         # 144 questions, about an hour or more
+bin/eval-build-agent.sh --questions page-sizes  # try it with one question, 4 runs
+bin/eval-build-agent.sh --report                # the results so far
+```
+
+`eval/build-agent/README.md` says when the code helps enough, set before the
+results.
+
 ### Measuring the search
 
 What the search before the agent does not find, a small model rarely finds
@@ -1627,7 +1643,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
 | `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
 | `eval/explore-search/` | Three more open-source projects, to improve the search before the explore agent with |
-| `eval/claude-code/` | Questions about several files at once, for `bin/eval-claude-code.sh` |
+| `eval/claude-code/` | Questions about several files at once, for `bin/eval-claude-code.sh` and `bin/eval-build-agent.sh` |
+| `eval/build-agent/` | How `bin/eval-build-agent.sh` measures, and when the found code helps enough |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
 | `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search before the explore agent finds the files of an answer |
@@ -1637,6 +1654,9 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/eval-explore-search.sh` | Measure the search before the explore agent on three more projects, without a model |
 | `bin/eval-claude-code.sh` | Measure whether `explore_code` helps Claude Code, with your Claude subscription |
 | `cli/scripts/measure-claude-code.ts` | The measurement that `bin/eval-claude-code.sh` starts |
+| `bin/eval-build-agent.sh` | Measure whether the found code helps the `build` agent, with your local model |
+| `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
+| `cli/scripts/project-questions.ts` | What these two measurements share |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 

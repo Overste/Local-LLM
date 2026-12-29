@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
 import {
-    answerProblem,
     claudeArguments,
-    comparableResults,
     everySecond,
     EXPLORE_TOOL_NAME,
     parseClaudeRun,
@@ -10,6 +8,7 @@ import {
     sessionKey,
 } from "../src/claude-code-eval.ts";
 import type { EvalResult, Variant } from "../src/claude-code-eval.ts";
+import { answerProblem, comparableResults } from "../src/eval-questions.ts";
 
 // What "claude --output-format stream-json" prints for a session that calls explore_code, reads a
 // file and answers.
