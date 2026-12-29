@@ -153,9 +153,11 @@ function selectQuestions(options: Options): EvalQuestion[] {
     return questions.filter((question) => options.questionIds.includes(question.id));
 }
 
-// Runs a command to its end and gives what it printed.
+// Runs a command to its end and gives what it printed. Each program that this script starts gets a
+// folder of its own: in WSL, a terminal can lose track of its folder on a Windows drive, and Claude
+// Code then stops with "The current working directory was deleted".
 function run(command: string, args: string[], fix: string): string {
-    const result = spawnSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const result = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     if (result.error !== undefined) {
         throw new EvalError(`could not start ${command}: ${result.error.message}`, fix);
     }
@@ -172,8 +174,8 @@ function checkClaudeCode(): void {
     if (claudePath === null || claudePath.startsWith("/mnt/")) {
         throw new EvalError("Claude Code is not installed here", installFix);
     }
-    const version = run("claude", ["--version"], installFix);
-    const status = spawnSync("claude", ["auth", "status"], { encoding: "utf8" });
+    const version = run("claude", ["--version"], "run it yourself to see what is wrong: claude --version");
+    const status = spawnSync("claude", ["auth", "status"], { cwd: REPO_ROOT, encoding: "utf8" });
     let account: any = null;
     try {
         account = JSON.parse(status.stdout);
@@ -210,7 +212,7 @@ function readResults(): EvalResult[] {
 // measurement, instead of giving explore_code calls that fail.
 function checkLocalModel(): void {
     info("Checking the setup of the local model: local-llm verify --no-agent");
-    const verify = spawnSync(LOCAL_LLM, ["verify", "--no-agent"], { stdio: ["ignore", "inherit", "inherit"] });
+    const verify = spawnSync(LOCAL_LLM, ["verify", "--no-agent"], { cwd: REPO_ROOT, stdio: ["ignore", "inherit", "inherit"] });
     if (verify.status !== 0) {
         throw new EvalError("verify found a problem, see the failed checks above", "fix it, then run: local-llm verify --no-agent");
     }
@@ -222,7 +224,7 @@ function fetchProject(set: string): string {
     const repository = readJson(path.join(SINGLE_FILE_SETS_DIR, set, "set.json")).repository;
     const projectDir = path.join(PROJECTS_SOURCE_DIR, set);
     if (existsSync(path.join(projectDir, ".git"))) {
-        const head = spawnSync("git", ["-C", projectDir, "rev-parse", "--verify", "--quiet", "HEAD"], { encoding: "utf8" });
+        const head = spawnSync("git", ["-C", projectDir, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" });
         if (head.stdout.trim() === repository.commit) {
             return projectDir;
         }
@@ -283,7 +285,7 @@ async function startServer(variant: Variant, runDir: string, usesOllama: boolean
     const log = openSync(logFile, "w");
     info(`Starting local-llm ${serverArguments.join(" ")}, its output in ${logFile}`);
     const server: RunningServer = {
-        process: Bun.spawn([LOCAL_LLM, ...serverArguments], { stdin: "ignore", stdout: log, stderr: log }),
+        process: Bun.spawn([LOCAL_LLM, ...serverArguments], { cwd: REPO_ROOT, stdin: "ignore", stdout: log, stderr: log }),
         logFile,
     };
     try {
