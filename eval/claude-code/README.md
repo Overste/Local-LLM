@@ -62,6 +62,24 @@ fewer tokens but cost twice as much. Without the tool most tokens are text that
 it reads again from the cache, which is cheap. The code that the tool returns is
 new text.
 
+## Results
+
+2026-12-29, commit 6bf94fd, claude-sonnet-5-5 in Claude Code 2.1.301, local model
+gemma4:e4b, 24 questions per variant, per question on average:
+
+| Variant | Right | Dollars | Tokens | Seconds | Requests to Claude |
+|---|---|---|---|---|---|
+| `none` | 23/24 | 0.029 | 26,193 | 7 | 3.4 |
+| `explore_code` | 23/24 | 0.049 (+71%) | 31,610 | 36 | 2.6 |
+| `search` | 24/24 | 0.044 (+52%) | 27,894 | 6 | 2.5 |
+
+Neither variant helps by the rule above. Each was cheaper than `none` for only 2
+of the 24 questions. The tool saves about one request, but its result is about
+19,000 to 23,000 characters of new text, against 7,000 for what Claude Code
+searches and reads itself. `none` was already right almost every time, so there
+was little to win. The two wrong answers, both to `default-snapshots`, were
+checked by hand and are wrong.
+
 ## What the numbers do not show
 
 - 24 questions are few. A difference of 1 or 2 right answers is chance.
@@ -71,5 +89,7 @@ new text.
   one before it.
 - Your own sessions start with more tools and with your own instructions, so
   each turn costs more there. Saving a turn is then worth more than here.
+- The largest project has about 2,200 files. A much larger one is not measured,
+  and neither is another Claude model.
 - These are questions with a short answer. Whether the tool helps to change code
   is not measured.

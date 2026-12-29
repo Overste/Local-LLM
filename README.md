@@ -336,7 +336,10 @@ one-off prompt.
 
 An online LLM, such as Claude Code, can hand a question about a project to
 the local model. The local model reads the files, and the online LLM gets
-the answer and the code that fits the question best, which saves its tokens. `local-llm mcp` starts an MCP server
+the answer and the code that fits the question best. For Claude Code itself this
+is not worth it: in a measurement of 24 questions it had as many right answers
+without the tool, for less money and in less time
+([results](eval/claude-code/README.md#results)). `local-llm mcp` starts an MCP server
 at `http://127.0.0.1:8765/mcp` that runs until Ctrl-C. Start it in your own
 terminal: the Claude desktop app gives the programs it starts their own copy
 of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
