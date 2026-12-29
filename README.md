@@ -1205,7 +1205,9 @@ when the code helps enough, set before them.
 
 `bin/eval-build-agent-tasks.sh` does the same for changes in code: 10 small tasks
 in BookStack, Healthchecks and Excalidraw, without the code and with it, each
-three times. The same README describes the tasks and when the code helps enough:
+three times. The agent solved 15 of 30 with the code and 8 without it, one short of
+what was set beforehand as enough. The same README describes the tasks and the
+results:
 
 ```sh
 bin/eval-build-agent-tasks.sh                        # 60 runs, an hour or more
