@@ -438,6 +438,11 @@ claude mcp add-json --scope user local-llm '{"type":"http","url":"http://127.0.0
 The `timeout` lets a question take 5 minutes: Claude Code stops an HTTP
 request after one minute by default.
 
+`local-llm mcp --search-only` serves the same tool without the local model: it
+returns only the code that the search finds, within seconds, and needs no
+Docker and no GPU. The online LLM then reads the answer from the code itself.
+`bin/eval-claude-code.sh` measures which of the two helps Claude Code more.
+
 ## A model on another machine
 
 When the model runs on another machine, such as a PC with a GPU, `setup` asks
@@ -1161,6 +1166,23 @@ The first run fetches the three projects from GitHub to
 `out/explore-projects/`, each at the commit its answers were checked against.
 Later runs use those copies. The report has a table per question set.
 
+### Measuring whether it helps Claude Code
+
+The other measurements are about the local model and the search.
+`bin/eval-claude-code.sh` asks Claude Code itself, with your subscription, 24
+questions about linkding and umami: without `explore_code`, with it, and with
+only the code that the search finds. It compares the right answers and the
+tokens:
+
+```sh
+bin/eval-claude-code.sh                         # 72 sessions of Claude Code
+bin/eval-claude-code.sh --questions page-sizes  # try it with one question, 3 sessions
+bin/eval-claude-code.sh --report                # the results so far
+```
+
+`eval/claude-code/README.md` says how the sessions are set up and what the
+numbers do not show.
+
 ### Measuring the search
 
 What the search before the agent does not find, a small model rarely finds
@@ -1602,6 +1624,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
 | `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
 | `eval/explore-search/` | Three more open-source projects, to improve the search before the explore agent with |
+| `eval/claude-code/` | Questions about several files at once, for `bin/eval-claude-code.sh` |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
 | `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search before the explore agent finds the files of an answer |
@@ -1609,6 +1632,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
 | `bin/eval-explore-all.sh` | Run `bin/eval-explore.sh` for the shop and the three existing projects |
 | `bin/eval-explore-search.sh` | Measure the search before the explore agent on three more projects, without a model |
+| `bin/eval-claude-code.sh` | Measure whether `explore_code` helps Claude Code, with your Claude subscription |
+| `cli/scripts/measure-claude-code.ts` | The measurement that `bin/eval-claude-code.sh` starts |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |
 

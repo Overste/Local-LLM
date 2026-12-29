@@ -13,6 +13,7 @@ import type { HostInfo } from "../host.ts";
 import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
 import { explorePrompt, foundCodeLines, LEFT_OUT_MARK, listProjectFiles } from "../explore-prompt.ts";
+import type { ProjectFiles } from "../explore-prompt.ts";
 import { MAXIMUM_EXTRA_SHOWN_CHARACTERS, MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../explore-search.ts";
 import type { SearchHit } from "../explore-search.ts";
 import { askExtraWords } from "../explore-words.ts";
@@ -77,6 +78,11 @@ const STDERR_TAIL_CHARACTERS = 500;
 // A client passes _meta by, so the online LLM does not spend tokens on it.
 const RUN_META_KEY = "local-llm/run";
 
+export interface McpOptions {
+    // explore_code then returns only the code that the search finds, and the local model stays unused.
+    searchOnly: boolean;
+}
+
 interface ToolResult {
     content: { type: "text"; text: string }[];
     isError: boolean;
@@ -139,9 +145,6 @@ async function refreshKeepAlive(config: HarnessConfig): Promise<void> {
 }
 
 async function unloadModel(config: HarnessConfig): Promise<void> {
-    if (config.model.serverKind !== "ollama") {
-        return;
-    }
     try {
         await setOllamaKeepAlive(config, KEEP_ALIVE_UNLOAD);
         info(`unloaded the model ${config.model.name}`);
@@ -191,6 +194,38 @@ function exploreToolDefinition(projectsDir: string): Record<string, unknown> {
     };
 }
 
+// The tool of "mcp --search-only": the same search, without the local model.
+function searchToolDefinition(projectsDir: string): Record<string, unknown> {
+    const description = [
+        "Searches a project's code for the words of your question, and returns the code that fits best with its file paths and line numbers.",
+        `It shows whole functions of several files, at most ${MAXIMUM_SHOWN_CHARACTERS} characters, so one call often replaces several searches and file reads.`,
+        "It takes a few seconds. No model takes part: it returns code and no answer, so read the answer from the code.",
+        "Use it for questions about where something is defined or called, how a feature works across files,",
+        "or which config value a piece of code uses.",
+        "Ask about one thing per call, in words that the code itself may use.",
+        "When the code does not hold the answer, ask again with other words or with hints, or read the files it names.",
+        `The project must be inside ${projectsDir}.`,
+    ].join(" ");
+    return {
+        name: EXPLORE_TOOL,
+        description,
+        inputSchema: {
+            type: "object",
+            properties: {
+                project: { type: "string", description: `The absolute path of the project folder, inside ${projectsDir}.` },
+                question: { type: "string", description: "One specific question about the project's code, about one thing." },
+                hints: {
+                    type: "string",
+                    description:
+                        `Optional, at most ${MAXIMUM_HINTS_CHARACTERS} characters: names to search for besides the words of the question, such as a file, class or method.`,
+                },
+            },
+            required: ["project", "question"],
+            additionalProperties: false,
+        },
+    };
+}
+
 function toolText(text: string, isError: boolean): ToolResult {
     return { content: [{ type: "text", text }], isError };
 }
@@ -199,14 +234,19 @@ function toolText(text: string, isError: boolean): ToolResult {
 // model often names the right file and then gives a wrong value from it. The one who asked cannot
 // see that in the answer, but can in the code, which the tool read from the files itself.
 export function foundCodeText(project: string, hits: SearchHit[]): string | null {
-    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
-    if (hitsWithCode.length === 0) {
-        return null;
-    }
     const note =
         `(${TOOL_NAME}: the code below is not chosen by the local model. A search for the words of your question found it in ${project},` +
         " and the tool read it from the files itself. Check the answer against it, or start with it when there is no answer." +
         ` Each line starts with its line number, and ${LEFT_OUT_MARK} stands for lines that are left out.)`;
+    return codeWithNote(note, hits);
+}
+
+// Null when there is no code to show.
+function codeWithNote(note: string, hits: SearchHit[]): string | null {
+    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
+    if (hitsWithCode.length === 0) {
+        return null;
+    }
     return [note, ...foundCodeLines(hitsWithCode)].join("\n");
 }
 
@@ -336,6 +376,40 @@ async function extraSearchWords(config: HarnessConfig, question: string, hints: 
     }
 }
 
+interface FoundCode {
+    files: ProjectFiles;
+    hits: SearchHit[];
+}
+
+async function findCode(project: string, question: string, hints: string | null, extraWords: string[]): Promise<FoundCode> {
+    const startedAt = Date.now();
+    const files = listProjectFiles(project);
+    const listMilliseconds = Date.now() - startedAt;
+    const hits = await searchProject(project, files.paths, question, hints, extraWords);
+    info(`the search found ${hits.length} file(s) in ${Date.now() - startedAt} ms, ${listMilliseconds} ms of it for the list of ${files.paths.length} files`);
+    return { files, hits };
+}
+
+// The answer of "mcp --search-only".
+export async function searchOnlyResult(project: string, question: string, hints: string | null): Promise<ToolResult> {
+    const { hits } = await findCode(project, question, hints, []);
+    const note =
+        `(${TOOL_NAME}: a search for the words of your question found this code in ${project}. Paths are relative to that folder.` +
+        ` Each line starts with its line number, and ${LEFT_OUT_MARK} stands for lines that are left out.)`;
+    const foundCode = codeWithNote(note, hits);
+    if (foundCode === null) {
+        return toolText("The search found no code for this question. Ask again with other words, or find the answer yourself.", false);
+    }
+    return toolText(foundCode, false);
+}
+
+function logQuestion(project: string, question: string, hints: string | null): void {
+    info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
+    if (hints !== null) {
+        info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
+    }
+}
+
 function busyResult(): ToolResult {
     info("a question waited too long for the ones before it, so it was not asked");
     return toolText("No answer: the local model was busy with other questions. Ask again later, or find the answer yourself.", true);
@@ -354,20 +428,13 @@ async function askExplore(
     if (questionTimeLimitSeconds(Date.now() - arrivedAt) === null) {
         return busyResult();
     }
-    info(`question for ${project}: ${question.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
-    if (hints !== null) {
-        info(`hints: ${hints.slice(0, LOGGED_QUESTION_CHARACTERS)}`);
-    }
+    logQuestion(project, question, hints);
     const startedAt = Date.now();
     const extraWords = await extraSearchWords(config, question, hints, signal);
     if (signal.aborted) {
         throw new QuestionAbandonedError();
     }
-    const searchStartedAt = Date.now();
-    const files = listProjectFiles(project);
-    const listMilliseconds = Date.now() - searchStartedAt;
-    const hits = await searchProject(project, files.paths, question, hints, extraWords);
-    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - searchStartedAt} ms, ${listMilliseconds} ms of it for the list of ${files.paths.length} files`);
+    const { files, hits } = await findCode(project, question, hints, extraWords);
     // The extra words took some of the time that the client waits.
     const timeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
     if (timeLimitSeconds === null) {
@@ -446,7 +513,13 @@ export function hintsOf(args: Record<string, unknown>): string | null {
     return hints;
 }
 
-async function callTool(params: unknown, host: HostInfo, config: HarnessConfig, clientSignal: AbortSignal): Promise<RequestOutcome> {
+async function callTool(
+    params: unknown,
+    host: HostInfo,
+    config: HarnessConfig,
+    options: McpOptions,
+    clientSignal: AbortSignal,
+): Promise<RequestOutcome> {
     const projectsDir = config.projectsDir;
     if (!isRecord(params) || params.name !== EXPLORE_TOOL) {
         return { error: { code: INVALID_PARAMS, message: `unknown tool; this server has only ${EXPLORE_TOOL}` } };
@@ -459,6 +532,10 @@ async function callTool(params: unknown, host: HostInfo, config: HarnessConfig, 
     const project = String(args.project);
     const question = String(args.question).trim();
     const hints = hintsOf(args);
+    if (options.searchOnly) {
+        logQuestion(project, question, hints);
+        return { result: await searchOnlyResult(project, question, hints) };
+    }
     const arrivedAt = Date.now();
     const signal = AbortSignal.any([clientSignal, serverStop.signal]);
     try {
@@ -487,6 +564,7 @@ async function handleRequest(
     params: unknown,
     host: HostInfo,
     config: HarnessConfig,
+    options: McpOptions,
     clientSignal: AbortSignal,
 ): Promise<RequestOutcome> {
     if (method === "initialize") {
@@ -506,10 +584,13 @@ async function handleRequest(
         return { result: {} };
     }
     if (method === "tools/list") {
+        if (options.searchOnly) {
+            return { result: { tools: [searchToolDefinition(config.projectsDir)] } };
+        }
         return { result: { tools: [exploreToolDefinition(config.projectsDir)] } };
     }
     if (method === "tools/call") {
-        return callTool(params, host, config, clientSignal);
+        return callTool(params, host, config, options, clientSignal);
     }
     return { error: { code: METHOD_NOT_FOUND, message: `unknown method ${method}` } };
 }
@@ -524,7 +605,7 @@ function errorReply(id: string | number | null, code: number, message: string): 
 
 // MCP's "streamable HTTP": each message is one POST. This server answers each request with JSON
 // and never opens an event stream.
-async function handleHttp(request: Request, host: HostInfo, config: HarnessConfig): Promise<Response> {
+async function handleHttp(request: Request, host: HostInfo, config: HarnessConfig, options: McpOptions): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== ENDPOINT_PATH) {
         return new Response("not found\n", { status: 404 });
@@ -559,7 +640,7 @@ async function handleHttp(request: Request, host: HostInfo, config: HarnessConfi
     }
 
     try {
-        const outcome = await handleRequest(message.method, message.params, host, config, request.signal);
+        const outcome = await handleRequest(message.method, message.params, host, config, options, request.signal);
         return jsonResponse(200, { jsonrpc: "2.0", id, ...outcome });
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -568,14 +649,14 @@ async function handleHttp(request: Request, host: HostInfo, config: HarnessConfi
     }
 }
 
-function startServer(host: HostInfo, config: HarnessConfig): ReturnType<typeof Bun.serve> {
+function startServer(host: HostInfo, config: HarnessConfig, options: McpOptions): ReturnType<typeof Bun.serve> {
     try {
         return Bun.serve({
             hostname: LISTEN_ADDRESS,
             port: PORT,
             // A question takes minutes. Bun closes a connection that is quiet for 10 seconds by default.
             idleTimeout: 0,
-            fetch: (request) => handleHttp(request, host, config),
+            fetch: (request) => handleHttp(request, host, config, options),
         });
     } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
@@ -599,11 +680,15 @@ function startText(): string {
     ].join("\n");
 }
 
-export async function runMcp(host: HostInfo): Promise<number> {
+export async function runMcp(host: HostInfo, options: McpOptions): Promise<number> {
     const config = loadConfig(host);
-    const server = startServer(host, config);
+    const server = startServer(host, config, options);
     info(`MCP server at ${SERVER_URL}, for the projects in ${config.projectsDir}`);
-    info("the answers of the local model go to the online LLM that asks; stop with Ctrl-C");
+    if (options.searchOnly) {
+        info("the code that the search finds goes to the online LLM that asks, without the local model; stop with Ctrl-C");
+    } else {
+        info("the answers of the local model go to the online LLM that asks; stop with Ctrl-C");
+    }
     process.stdout.write(`${startText()}\n`);
 
     // Listens before the model loads, so that a stop during the load still unloads it afterwards.
@@ -616,7 +701,8 @@ export async function runMcp(host: HostInfo): Promise<number> {
         }
     });
 
-    if (config.model.serverKind === "ollama") {
+    const usesOllama = config.model.serverKind === "ollama" && !options.searchOnly;
+    if (usesOllama) {
         info(`loading the model ${config.model.name}; it stays loaded until Ctrl-C`);
         try {
             await setOllamaKeepAlive(config, KEEP_ALIVE_SECONDS);
@@ -634,6 +720,8 @@ export async function runMcp(host: HostInfo): Promise<number> {
     server.stop(true);
     // The running question ends first: Ollama unloads a model only after its last request.
     await Promise.race([questionQueue.whenIdle(), Bun.sleep(STOP_WAIT_MS)]);
-    await unloadModel(config);
+    if (usesOllama) {
+        await unloadModel(config);
+    }
     return 0;
 }

@@ -1,0 +1,50 @@
+[
+    {
+        "id": "short-link-event-type",
+        "question": "Someone opens a short link. With which event type, by name and number, is that visit saved?",
+        "expect": ["linkEvent", "\\b3\\b"],
+        "reject": [],
+        "sources": ["src/app/(collect)/q/[slug]/route.ts", "src/app/api/send/route.ts", "src/lib/constants.ts"],
+        "reference": "As linkEvent, number 3 in src/lib/constants.ts. src/app/(collect)/q/[slug]/route.ts sends an event with the id of the link to src/app/api/send/route.ts, which chooses that type."
+    },
+    {
+        "id": "two-factor-partial-token",
+        "question": "How long is the token valid that someone gets after the password step of a login with two-factor authentication, and which function refuses that token when it is used as a normal session?",
+        "expect": ["\\b5 ?m\\b|\\b(5|five)[ -]min", "checkAuth"],
+        "reject": [],
+        "sources": ["src/app/api/auth/login/route.ts", "src/lib/auth.ts"],
+        "reference": "5 minutes, set in src/app/api/auth/login/route.ts. checkAuth in src/lib/auth.ts refuses it."
+    },
+    {
+        "id": "api-key-changes-password",
+        "question": "Someone sends the request that changes their own password with an API key. Which HTTP status do they get, and which constant holds the paths that an API key may not use?",
+        "expect": ["\\b401\\b", "API_KEY_BLOCKED_PATHS"],
+        "reject": [],
+        "sources": ["src/lib/api-key.ts", "src/lib/auth.ts", "src/lib/request.ts", "src/lib/response.ts"],
+        "reference": "401: API_KEY_BLOCKED_PATHS in src/lib/api-key.ts holds /api/me/password, so src/lib/auth.ts finds no user and src/lib/request.ts answers unauthorized, which src/lib/response.ts gives status 401."
+    },
+    {
+        "id": "replay-request-size",
+        "question": "How large does the recorder script in the browser let one request with session replay events become before it splits them, and how large may such a request be before the server refuses it?",
+        "expect": ["\\b500[., _]?000\\b|\\b500 ?Ki?B|\\b0[.,]5 ?MB|\\b488", "\\b1[., _]?000[., _]?000\\b|\\b1 ?MB|\\b1 megabyte"],
+        "reject": [],
+        "sources": ["src/recorder/index.js", "src/app/api/record/route.ts"],
+        "reference": "The script lets it become 500000 bytes, REPLAY_MAX_PAYLOAD_SIZE in src/recorder/index.js. The server refuses more than 1000000 bytes, MAX_RECORD_REQUEST_BYTES in src/app/api/record/route.ts."
+    },
+    {
+        "id": "join-team-role",
+        "question": "Someone joins a team with its access code. Which role do they get, and which permissions does that role give them on the websites of the team?",
+        "expect": ["team-?member", "website:?create|\\bcreate", "website:?update|\\bupdate", "website:?delete|\\bdelete"],
+        "reject": [],
+        "sources": ["src/app/api/teams/join/route.ts", "src/lib/constants.ts"],
+        "reference": "The role team-member, set in src/app/api/teams/join/route.ts. In src/lib/constants.ts it has the permissions website:create, website:update and website:delete."
+    },
+    {
+        "id": "realtime-window",
+        "question": "How often does the realtime page of a website ask the server for new data, and how far back does the server look for that data?",
+        "expect": ["\\b10[., _]?000\\b|\\b(10|ten)[ -]?s(ec|\\b)", "\\b(30|thirty)[ -]?min"],
+        "reject": [],
+        "sources": ["src/components/hooks/queries/useRealtimeQuery.ts", "src/app/api/realtime/[websiteId]/route.ts", "src/lib/constants.ts"],
+        "reference": "Every 10 seconds: src/components/hooks/queries/useRealtimeQuery.ts uses REALTIME_INTERVAL. The server looks 30 minutes back: src/app/api/realtime/[websiteId]/route.ts uses REALTIME_RANGE. Both are in src/lib/constants.ts."
+    }
+]
