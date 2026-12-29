@@ -73,10 +73,16 @@ RTX 3050 with 8 GB, 72 answers per variant:
 Both conditions are met: 20 more right answers, and 15 seconds less per question.
 The gain differs much per project, and is small for linkding.
 
-Of the 34 wrong answers with the code, 12 had each fact in the code that the
-agent got. In the other 22 the search had missed something. At most a few wrong
-answers were judged too strictly, such as `duplicate-bookmark`, where the agent
-described what happens but did not name the function.
+A second measurement on the same day, on commit 4d76def, gave the same picture: 18
+of 72 right without the code and 33 with it (linkding 9 and 14, umami 9 and 19),
+in 46 and 23 seconds. So two measurements of the same thing can differ by 5
+answers.
+
+Of the 34 wrong answers with the code in the first measurement, 12
+had each fact in the code that the agent got. In the other 22 the search had
+missed something. At most a few wrong answers were judged too strictly, such as
+`duplicate-bookmark`, where the agent described what happens but did not name the
+function.
 
 ## What the numbers do not show
 
@@ -138,6 +144,45 @@ one of these is true:
   fewer.
 
 If not, the search is not built into OpenCode.
+
+### Results of the tasks
+
+29 December 2026, commit 4d76def, the same model and computer, 30 runs per
+variant:
+
+| | `without_code` | `with_code` |
+|---|---|---|
+| Solved | 8 (27%) | 15 (50%) |
+| Right files changed | 11 (37%) | 18 (60%) |
+| Seconds per run, search included | 148 | 97 |
+| Tool calls per run | 11.2 | 5.9 |
+
+| Task | Solved without | Solved with | Search gave the right files |
+|---|---|---|---|
+| `avatar-timeout` | 1 of 3 | 2 of 3 | yes |
+| `keywords-any-case` | 2 | 3 | no |
+| `late-badge-color` | 0 | 2 | yes |
+| `library-file-date` | 1 | 3 | yes |
+| `link-without-protocol` | 0 | 0 | no |
+| `longer-password` | 1 | 0 | yes |
+| `matrix-links` | 2 | 2 | yes |
+| `short-page-address` | 0 | 0 | no |
+| `two-initials` | 1 | 0 | no |
+| `video-formats` | 0 | 3 | yes |
+
+**The condition is not met, by one run**: 7 more solved and 7 more with the right
+files, where 8 were needed. The code did not make the agent worse and saved a
+third of the time, but a difference of 7 can still be partly chance.
+
+The gain is in the tasks where the search gave the right files: 5 of 18 runs
+solved without the code and 12 with it. In the other tasks it was 3 of 12 both
+times. This split was made after the results, so it is an idea to test and not a
+proof.
+
+The failed runs were read by hand. One in each variant was judged too strictly: a
+good change in another place, and an unused import in a second file. Without them
+the difference stays 7. Other failures with the code: the agent said what it would
+do and stopped, or its edits of a file did not match the text in it.
 
 ### What these numbers do not show
 
