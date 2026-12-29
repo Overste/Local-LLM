@@ -1,0 +1,1 @@
+On the status badges, the color of "late" is hard to tell from the color of "down". Make the badge of "late" yellow, with the color #dfb317.

@@ -1,0 +1,1 @@
+A shape with the link example.com opens a page of Excalidraw itself, because the link has no protocol. Put https:// in front of a link without a protocol, for links that a user types or pastes and for links in a drawing that is opened. A link that starts with / or #, or that has a protocol such as http: or mailto:, must stay as it is.

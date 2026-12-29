@@ -1,0 +1,30 @@
+diff --git a/packages/excalidraw/clients.ts b/packages/excalidraw/clients.ts
+index 3be40a8..8b7471a 100644
+--- a/packages/excalidraw/clients.ts
++++ b/packages/excalidraw/clients.ts
+@@ -44,14 +44,20 @@ export const getClientColor = (
+ };
+ 
+ /**
+- * returns first char, capitalized
++ * returns the first char of the first and of the last word, capitalized
+  */
+ export const getNameInitial = (name?: string | null) => {
++  const words = name?.trim().split(/\s+/) ?? [];
++  if (!words[0]) {
++    return "?";
++  }
++  const initialWords =
++    words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]];
+   // first char can be a surrogate pair, hence using codePointAt
+-  const firstCodePoint = name?.trim()?.codePointAt(0);
+-  return (
+-    firstCodePoint ? String.fromCodePoint(firstCodePoint) : "?"
+-  ).toUpperCase();
++  return initialWords
++    .map((word) => String.fromCodePoint(word.codePointAt(0)!))
++    .join("")
++    .toUpperCase();
+ };
+ 
+ /**

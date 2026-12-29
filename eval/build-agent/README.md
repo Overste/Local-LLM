@@ -4,15 +4,16 @@
 `explore` agent. The `build` agent, which you work with in OpenCode, does not
 get that code: it searches the project itself. `bin/eval-build-agent.sh` measures
 whether the found code helps that agent too, before anything is built into
-OpenCode. It asks each question in two ways:
+OpenCode. `bin/eval-build-agent-tasks.sh` measures the same for changes in code,
+see [Changing code](#changing-code). Both run each request in two ways:
 
 | Variant | What the agent gets |
 |---|---|
-| `without_code` | only the question, as you would type it |
-| `with_code` | first the code that the search finds, then the same question |
+| `without_code` | only the request, as you would type it |
+| `with_code` | first the code that the search finds, then the same request |
 
 In both, the agent has all its own tools, and no plugin or prompt differs. The
-search is the one of `explore_code`: the words of the question, and the extra
+search is the one of `explore_code`: the words of the request, and the extra
 words that the local model proposes.
 
 ## The questions
@@ -79,9 +80,71 @@ described what happens but did not name the function.
 
 ## What the numbers do not show
 
-- These are questions. Whether the agent also changes code better is a
-  measurement of its own.
+- These are questions. Whether the agent also changes code better is the
+  measurement below.
 - The answers are judged by patterns. Read the wrong ones before you conclude
   something.
 - The search was improved on other projects, but these questions were used before
   to measure `explore_code`.
+
+## Changing code
+
+`bin/eval-build-agent-tasks.sh` gives the agent the 10 tasks in
+`eval/build-agent/tasks`, in three existing projects:
+
+| Task | Project | What changes |
+|---|---|---|
+| `avatar-timeout` | BookStack (PHP) | a number |
+| `matrix-links` | BookStack | a list |
+| `video-formats` | BookStack | a list |
+| `short-page-address` | BookStack | a few lines |
+| `late-badge-color` | Healthchecks (Python) | a value |
+| `keywords-any-case` | Healthchecks | a few lines |
+| `longer-password` | Healthchecks | two files |
+| `library-file-date` | Excalidraw (TypeScript) | one line |
+| `link-without-protocol` | Excalidraw | a few lines |
+| `two-initials` | Excalidraw | a few lines |
+
+They are small, so that a small model can do them once it has found the place.
+No task names a file. Each is done three times in both ways, so there are 60
+runs, with at most 10 minutes for each.
+
+A run is solved when the agent changed the files that the task needs, changed no
+other files except tests, and the check of the task passes. The check runs the
+changed code in the container, with stand-ins for the libraries that are not
+installed. The report also counts how often the agent changed the right files,
+whether or not the change is right.
+
+```sh
+bin/eval-build-agent-tasks.sh                        # 60 runs, an hour or more
+bin/eval-build-agent-tasks.sh --tasks video-formats  # try it with one task, 6 runs
+bin/eval-build-agent-tasks.sh --report               # the results so far
+bin/eval-build-agent-tasks.sh --check-tasks          # test the tasks, without a model
+```
+
+`--check-tasks` tests that each check refuses the untouched project and accepts
+`solution.patch`. Run it after you add or change a task.
+
+The results are in `out/build-agent-task-results.jsonl`, and the prompt, the
+events and the changes of each run in `out/build-agent-task-runs/`.
+
+### When it helps enough
+
+Set before the first results, for 30 runs per variant. The found code helps when
+one of these is true:
+
+- `with_code` solves at least 8 runs more than `without_code`;
+- `with_code` changes the right files in at least 8 runs more, and does not solve
+  fewer.
+
+If not, the search is not built into OpenCode.
+
+### What these numbers do not show
+
+- The search was improved on these three projects, with other questions. So the
+  result can be a little better than on a project of your own.
+- The tasks are small. A larger change also needs the agent to plan and to keep
+  more code in mind.
+- A check knows one place where the change belongs. A good change in another
+  place counts as not solved, so read the failed runs before you conclude
+  something.

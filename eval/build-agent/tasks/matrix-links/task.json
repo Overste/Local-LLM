@@ -1,0 +1,5 @@
+{
+  "project": "bookstack",
+  "files": ["app/Util/UrlFilter.php"],
+  "check": ["php", "check.php"]
+}

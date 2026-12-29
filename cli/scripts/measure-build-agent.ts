@@ -3,17 +3,14 @@
 // with it, and compares the right answers. See bin/eval-build-agent.sh, which starts this script.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { buildAgentPrompt, differenceLine, questionRows, readBuildAgentRun, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
-import type { BuildAgentResult, BuildAgentRun, Variant } from "../src/build-agent-eval.ts";
+import { buildAgentPrompt, differenceLine, questionRows, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
+import type { BuildAgentResult, Variant } from "../src/build-agent-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import { answerProblem } from "../src/eval-questions.ts";
 import type { EvalQuestion } from "../src/eval-questions.ts";
-import { listProjectFiles } from "../src/explore-prompt.ts";
-import { searchProject } from "../src/explore-search.ts";
-import type { SearchHit } from "../src/explore-search.ts";
-import { askExtraWords } from "../src/explore-words.ts";
-import { setOllamaKeepAlive } from "../src/model-server.ts";
 import { formatError, HarnessError } from "../src/output.ts";
+import { findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, startBuildAgent } from "./build-agent-runs.ts";
+import type { FoundCode } from "./build-agent-runs.ts";
 import {
     ALL_SETS,
     checkLocalModel,
@@ -40,12 +37,6 @@ const RUNS_DIR = path.join(REPO_ROOT, "out/build-agent-runs");
 
 const DEFAULT_REPEAT = 2;
 const TIME_LIMIT_SECONDS = 300;
-// The exit status of "timeout" when it stopped the command.
-const TIMEOUT_EXIT_STATUS = 124;
-// OpenCode's own requests keep the model loaded after this one.
-const LOAD_KEEP_ALIVE_SECONDS = 600;
-// After this many runs in a row that did not reach the model, something is wrong.
-const MAXIMUM_PROBLEMS_IN_A_ROW = 2;
 
 interface Options {
     sets: string[];
@@ -59,11 +50,6 @@ interface PlannedRun {
     question: EvalQuestion;
     variant: Variant;
     attempt: number;
-}
-
-interface FoundCode {
-    hits: SearchHit[];
-    seconds: number;
 }
 
 function parseOptions(args: string[]): Options {
@@ -110,61 +96,6 @@ function planRuns(questions: EvalQuestion[], repeat: number): PlannedRun[] {
     return planned;
 }
 
-// The first question would otherwise wait for the model to load, and look slower than it is.
-async function loadModel(config: HarnessConfig): Promise<void> {
-    if (config.model.serverKind !== "ollama") {
-        return;
-    }
-    info(`Loading the model ${config.model.name}`);
-    await setOllamaKeepAlive(config, LOAD_KEEP_ALIVE_SECONDS);
-}
-
-// The same search as explore_code does before its agent starts.
-async function findCode(config: HarnessConfig, projectDir: string, question: string, signal: AbortSignal): Promise<FoundCode> {
-    const startedAt = Date.now();
-    let extraWords: string[] = [];
-    try {
-        extraWords = await askExtraWords(config, question, null, signal);
-    } catch (error) {
-        if (!(error instanceof HarnessError)) {
-            throw error;
-        }
-        info(`searching without extra words: ${error.what}`);
-    }
-    const hits = await searchProject(projectDir, listProjectFiles(projectDir).paths, question, null, extraWords);
-    return { hits, seconds: (Date.now() - startedAt) / 1000 };
-}
-
-// The same start of OpenCode as in bin/eval.sh.
-async function askBuildAgent(prompt: string, projectDir: string, eventsFile: string, signal: AbortSignal): Promise<BuildAgentRun> {
-    const command = [
-        LOCAL_LLM,
-        "exec",
-        "--workdir",
-        projectDir,
-        "require-harness",
-        "timeout",
-        String(TIME_LIMIT_SECONDS),
-        "opencode",
-        "run",
-        "--agent",
-        "build",
-        "--title",
-        "eval",
-        "--format",
-        "json",
-        prompt,
-    ];
-    const agent = Bun.spawn(command, { cwd: REPO_ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGINT" });
-    const [events, errorOutput, exitStatus] = await Promise.all([new Response(agent.stdout).text(), new Response(agent.stderr).text(), agent.exited]);
-    writeFileSync(eventsFile, events);
-    const agentRun = readBuildAgentRun(events, exitStatus === TIMEOUT_EXIT_STATUS);
-    if (agentRun.setupProblem !== null && errorOutput.trim() !== "") {
-        agentRun.setupProblem += `: ${errorOutput.trim().split("\n").slice(-3).join("\n")}`;
-    }
-    return agentRun;
-}
-
 function printReport(results: BuildAgentResult[]): void {
     const groups = new Map<string, BuildAgentResult[]>();
     for (const result of results) {
@@ -201,14 +132,14 @@ async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, co
             asked += 1;
             const projectDir = path.join(copiesDir, question.set);
             const fileStart = path.join(runDir, `${question.set}.${question.id}.${variant}.${attempt}`);
-            let found: FoundCode = { hits: [], seconds: 0 };
+            let found: FoundCode = NO_CODE;
             if (variant === "with_code") {
                 found = await findCode(config, projectDir, question.question, signal);
             }
             const prompt = buildAgentPrompt(question.question, found.hits);
             writeFileSync(`${fileStart}.prompt.txt`, prompt);
             const startedAt = Date.now();
-            const agentRun = await askBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, signal);
+            const agentRun = await startBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, TIME_LIMIT_SECONDS, signal);
             const seconds = found.seconds + (Date.now() - startedAt) / 1000;
             if (signal.aborted) {
                 return;

@@ -1,0 +1,1 @@
+When I insert an attached .mov or .m4v file in a page, the page gets a link to it. Show it as a video in the page, as already happens with an .mp4 file.

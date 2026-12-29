@@ -1,6 +1,6 @@
 // What the measurements that ask questions about existing projects share: the projects, the
 // questions, the commands they run and the table they print. See measure-claude-code.ts and
-// measure-build-agent.ts.
+// measure-build-agent.ts. measure-build-agent-tasks.ts uses the parts that are not about questions.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -28,7 +28,7 @@ export function info(message: string): void {
     console.log(`==> ${message}`);
 }
 
-function readJson(file: string): any {
+export function readJson(file: string): any {
     return JSON.parse(readFileSync(file, "utf8"));
 }
 
@@ -113,15 +113,13 @@ export function checkLocalModel(): void {
     }
 }
 
-// Fetches the one commit that the questions are about. A checkout of an earlier run, also one of
-// bin/eval-explore.sh, is used again.
-function fetchProject(set: string): string {
-    const repository = readJson(path.join(SINGLE_FILE_SETS_DIR, set, "set.json")).repository;
-    const projectDir = path.join(PROJECTS_SOURCE_DIR, set);
+// Fetches the one commit that a set.json names. A checkout of an earlier run is used again.
+export function fetchProject(setFile: string, projectDir: string): void {
+    const repository = readJson(setFile).repository;
     if (existsSync(path.join(projectDir, ".git"))) {
         const head = spawnSync("git", ["-C", projectDir, "rev-parse", "--verify", "--quiet", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" });
         if (head.stdout.trim() === repository.commit) {
-            return projectDir;
+            return;
         }
     }
     info(`Fetching ${repository.url} at ${repository.commit}`);
@@ -130,13 +128,13 @@ function fetchProject(set: string): string {
     run("git", ["init", "--quiet", projectDir], fix);
     run("git", ["-C", projectDir, "fetch", "--quiet", "--depth", "1", repository.url, repository.commit], fix);
     run("git", ["-C", projectDir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"], fix);
-    return projectDir;
 }
 
 // Makes a new copy of the project, or replaces the one that is there. The container of the agent only
 // sees the projects folder, so copiesDir must be in it.
 export function copyProject(set: string, copiesDir: string): void {
-    const source = fetchProject(set);
+    const source = path.join(PROJECTS_SOURCE_DIR, set);
+    fetchProject(path.join(SINGLE_FILE_SETS_DIR, set, "set.json"), source);
     const copy = path.join(copiesDir, set);
     info(`Copying ${set} to ${copy}`);
     rmSync(copy, { recursive: true, force: true });

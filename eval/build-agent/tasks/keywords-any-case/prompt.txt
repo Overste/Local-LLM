@@ -1,0 +1,1 @@
+A check can have keywords that decide whether the text of a ping or an email means success or failure. The keyword "error" does not match the text "ERROR" now. Ignore the difference between upper and lower case, for pings and for emails.

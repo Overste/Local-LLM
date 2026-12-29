@@ -1,0 +1,5 @@
+{
+  "project": "healthchecks",
+  "files": ["hc/lib/badges.py"],
+  "check": ["python3", "check.py"]
+}

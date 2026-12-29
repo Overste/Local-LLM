@@ -1,0 +1,13 @@
+diff --git a/app/Util/UrlFilter.php b/app/Util/UrlFilter.php
+index 9380597c0..b7ea87066 100644
+--- a/app/Util/UrlFilter.php
++++ b/app/Util/UrlFilter.php
+@@ -10,7 +10,7 @@ namespace BookStack\Util;
+  */
+ class UrlFilter
+ {
+-    protected static array $allowedSchemes = ['http', 'https', 'mailto', 'tel', 'file', 'sftp', 'ftp', 'nntp', 'news'];
++    protected static array $allowedSchemes = ['http', 'https', 'mailto', 'tel', 'file', 'sftp', 'ftp', 'nntp', 'news', 'matrix'];
+     protected string $url;
+ 
+     public function __construct(string $url)

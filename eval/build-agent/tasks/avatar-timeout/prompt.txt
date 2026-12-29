@@ -1,0 +1,1 @@
+The server that gives us the profile pictures of users is slow, so fetching a picture often fails after 5 seconds. Wait up to 15 seconds for a profile picture.

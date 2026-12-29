@@ -1,0 +1,14 @@
+diff --git a/hc/lib/string.py b/hc/lib/string.py
+index d83dd3d..9af74c4 100644
+--- a/hc/lib/string.py
++++ b/hc/lib/string.py
+@@ -52,7 +52,8 @@ def is_valid_uuid_string(value: str) -> bool:
+ 
+ 
+ def match_keywords(haystack: str, keywords: str) -> bool:
+-    for s in keywords.split(","):
++    haystack = haystack.lower()
++    for s in keywords.lower().split(","):
+         s = s.strip()
+         if s and s in haystack:
+             return True

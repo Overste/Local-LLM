@@ -1,0 +1,5 @@
+{
+  "project": "bookstack",
+  "files": ["app/Uploads/Attachment.php"],
+  "check": ["php", "check.php"]
+}

@@ -1,0 +1,1 @@
+When I save my library to a file, the file is always called library.excalidrawlib. Add the date of today to the name, such as library-2026-12-29.excalidrawlib.

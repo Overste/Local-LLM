@@ -1,0 +1,13 @@
+diff --git a/app/Uploads/Attachment.php b/app/Uploads/Attachment.php
+index 1619bebbc..2d80d88f6 100644
+--- a/app/Uploads/Attachment.php
++++ b/app/Uploads/Attachment.php
+@@ -84,7 +84,7 @@ class Attachment extends Model implements OwnableInterface
+      */
+     public function editorContent(): array
+     {
+-        $videoExtensions = ['mp4', 'webm', 'mkv', 'ogg', 'avi'];
++        $videoExtensions = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogg', 'avi'];
+         if (in_array(strtolower($this->extension), $videoExtensions)) {
+             $html = '<video src="' . e($this->getUrl(true)) . '" controls width="480" height="270"></video>';
+             return ['text/html' => $html, 'text/plain' => $html];

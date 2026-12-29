@@ -1,0 +1,1 @@
+The avatar of someone in a shared drawing shows only the first letter of their name. Show the first letter of the first word and of the last word of the name, so "John Alan Doe" gives "JD". A name of one word keeps one letter.

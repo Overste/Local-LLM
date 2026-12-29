@@ -1,0 +1,1 @@
+A user who sets a new password must use at least 12 characters instead of 8. Change it on the server and in the page where the user types the password.

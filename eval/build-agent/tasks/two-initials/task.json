@@ -1,0 +1,5 @@
+{
+  "project": "excalidraw",
+  "files": ["packages/excalidraw/clients.ts"],
+  "check": ["node", "check.mjs"]
+}
