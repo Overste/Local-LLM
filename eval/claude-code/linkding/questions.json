@@ -1,0 +1,50 @@
+[
+    {
+        "id": "default-snapshots",
+        "question": "A new user saves a bookmark on a server where nobody changed any setting. Which setting stops the snapshot on the Internet Archive, and which setting stops the HTML snapshot that is saved locally?",
+        "expect": ["web_archive_integration", "LD_ENABLE_SNAPSHOTS"],
+        "reject": [],
+        "sources": ["bookmarks/services/tasks.py", "bookmarks/models.py", "bookmarks/settings/base.py"],
+        "reference": "The user's web_archive_integration, which is disabled by default in bookmarks/models.py, stops the Internet Archive. LD_ENABLE_SNAPSHOTS, which is off by default in bookmarks/settings/base.py, stops the local HTML snapshot, although the user's own setting for it is on. bookmarks/services/tasks.py checks both."
+    },
+    {
+        "id": "snapshot-time-limit",
+        "question": "How long may the program that makes an HTML snapshot of a page run by default, which environment variable changes that, and what is the status of the snapshot in the database when it takes longer?",
+        "expect": ["\\b120\\b|\\b(2|two) min", "LD_SINGLEFILE_TIMEOUT_SEC", "\\bfailure\\b"],
+        "reject": [],
+        "sources": ["bookmarks/services/singlefile.py", "bookmarks/services/assets.py", "bookmarks/models.py", "bookmarks/settings/base.py"],
+        "reference": "120 seconds, the default of LD_SINGLEFILE_TIMEOUT_SEC in bookmarks/settings/base.py. bookmarks/services/singlefile.py stops the program then, and bookmarks/services/assets.py sets the status to STATUS_FAILURE, which is \"failure\" in bookmarks/models.py."
+    },
+    {
+        "id": "import-shared",
+        "question": "Which attribute with which value must a bookmark have in an imported bookmarks file to become a shared bookmark, and which option of the import must be on?",
+        "expect": ["private\\b[^.]{0,60}\\b0\\b", "map_private_flag"],
+        "reject": [],
+        "sources": ["bookmarks/services/parser.py", "bookmarks/services/importer.py"],
+        "reference": "The attribute PRIVATE=\"0\": bookmarks/services/parser.py reads each other value, and a missing attribute, as private. The option map_private_flag in bookmarks/services/importer.py must be on."
+    },
+    {
+        "id": "bulk-refresh-read-limit",
+        "question": "When someone refreshes the metadata of the selected bookmarks from their websites, which background task loads the new title and description, and how much of a page is read at most?",
+        "expect": ["_refresh_metadata_task", "5[., _]?000 ?(\\*|x|×|Ki?B|kilo)|5[., _]?120[., _]?000|\\b(4[.,][89]\\d?|5) ?Mi?B|\\b5 megabyte"],
+        "reject": [],
+        "sources": ["bookmarks/services/bookmarks.py", "bookmarks/services/tasks.py", "bookmarks/services/website_loader.py"],
+        "reference": "_refresh_metadata_task in bookmarks/services/tasks.py, which bookmarks/services/bookmarks.py starts for each bookmark. It calls load_website_metadata in bookmarks/services/website_loader.py, which reads until the end of the head, and at most 5000 * 1024 bytes (MAX_CONTENT_LIMIT)."
+    },
+    {
+        "id": "page-sizes",
+        "question": "How many bookmarks does one page of the bookmark list show to a new user, and how many does the REST API return when the request gives no limit?",
+        "expect": ["\\b30\\b", "\\b100\\b"],
+        "reject": [],
+        "sources": ["bookmarks/models.py", "bookmarks/settings/base.py"],
+        "reference": "The list shows 30, the default of items_per_page in bookmarks/models.py. The API returns 100, the PAGE_SIZE of REST_FRAMEWORK in bookmarks/settings/base.py."
+    },
+    {
+        "id": "shared-snapshot-access",
+        "question": "Someone shared a bookmark that has a saved snapshot. Can another signed-in user open that snapshot on the website, and can they download it through the REST API? Name the access function that decides it in each case.",
+        "expect": ["asset_read|bookmark_read", "bookmark_write"],
+        "reject": [],
+        "sources": ["bookmarks/views/access.py", "bookmarks/views/assets.py", "bookmarks/api/routes.py"],
+        "reference": "On the website they can: bookmarks/views/assets.py uses asset_read from bookmarks/views/access.py, which allows a shared bookmark. Through the API they cannot: bookmarks/api/routes.py uses bookmark_write, which finds only the user's own bookmarks."
+    }
+]
