@@ -1199,8 +1199,9 @@ bin/eval-build-agent.sh --questions page-sizes  # try it with one question, 4 ru
 bin/eval-build-agent.sh --report                # the results so far
 ```
 
-`eval/build-agent/README.md` says when the code helps enough, set before the
-results.
+With gemma4:e4b the code helped: 38 of 72 answers were right with it and 18
+without it, in less time. `eval/build-agent/README.md` has the results, and says
+when the code helps enough, set before them.
 
 ### Measuring the search
 

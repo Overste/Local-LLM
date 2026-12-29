@@ -53,6 +53,30 @@ when both are true:
 If not, the search is not built into OpenCode. A smaller difference can be chance
 with this number of questions.
 
+## Results
+
+29 December 2026, commit 7e28f32, gemma4:e4b with a context of 32768 tokens on an
+RTX 3050 with 8 GB, 72 answers per variant:
+
+| | `without_code` | `with_code` |
+|---|---|---|
+| Right | 18 (25%) | 38 (53%) |
+| Right, linkding | 10 of 36 | 14 of 36 |
+| Right, umami | 8 of 36 | 24 of 36 |
+| Right, answer in one file | 16 of 48 | 32 of 48 |
+| Right, answer in several files | 2 of 24 | 6 of 24 |
+| Seconds per question, search included | 45 | 30 |
+| Tool calls per question | 4.9 | 1.0 |
+| Largest prompt, in tokens, on average | 9,107 | 11,542 |
+
+Both conditions are met: 20 more right answers, and 15 seconds less per question.
+The gain differs much per project, and is small for linkding.
+
+Of the 34 wrong answers with the code, 12 had each fact in the code that the
+agent got. In the other 22 the search had missed something. At most a few wrong
+answers were judged too strictly, such as `duplicate-bookmark`, where the agent
+described what happens but did not name the function.
+
 ## What the numbers do not show
 
 - These are questions. Whether the agent also changes code better is a
