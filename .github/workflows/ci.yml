@@ -1,7 +1,9 @@
 name: CI
 
+# A push to a branch with a pull request would otherwise run every job twice.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -52,6 +54,8 @@ jobs:
         with:
           name: build
           path: cli/dist
+          # Only the end-to-end job of the same run needs it.
+          retention-days: 1
 
   shellcheck:
     runs-on: ubuntu-latest
