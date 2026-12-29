@@ -11,6 +11,8 @@ permissions:
   # tools that no other rule covers, such as creating a git worktree.
   - { action: execute, resource: "*", effect: deny }
   - { action: "opencode_*", resource: "*", effect: deny }
+  # Such a tool saves a prompt or a shell command that OpenCode runs later.
+  - { action: "automation_*", resource: "*", effect: deny }
   - { action: skill, resource: "*", effect: deny }
   - { action: webfetch, resource: "*", effect: deny }
   - { action: websearch, resource: "*", effect: deny }

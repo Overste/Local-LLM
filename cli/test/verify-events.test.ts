@@ -8,6 +8,7 @@ import {
     firstWriteOutcome,
     hostAddressesOnNetwork,
     noWayOutResult,
+    offeredToolsResult,
     parseRunStats,
     parseToolUses,
     type ToolUse,
@@ -129,4 +130,19 @@ test("describeToolUses numbers the replies and names each call's command or path
         call("read", { path: "a.txt" }, "msg_b"),
     ]);
     expect(description).toBe("shell ls completed (reply 1), shell ls completed (reply 1), read a.txt completed (reply 2)");
+});
+
+test("offered tools pass when each one is in the list", () => {
+    expect(offeredToolsResult("x", '["read","shell"]\n', ["read", "shell", "edit"]).status).toBe("pass");
+});
+
+test("an offered tool outside the list fails and is named", () => {
+    const result = offeredToolsResult("x", '["read","automation_create"]', ["read"]);
+    expect(result.status).toBe("fail");
+    expect(result.detail).toContain("automation_create");
+});
+
+test("no list of tools, or one without read, fails", () => {
+    expect(offeredToolsResult("x", "", ["read"]).status).toBe("fail");
+    expect(offeredToolsResult("x", "[]", ["read"]).status).toBe("fail");
 });

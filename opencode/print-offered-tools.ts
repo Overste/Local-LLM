@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+// Prints the names of the tools that OpenCode offers the model for an agent, as a JSON list:
+//   print-offered-tools.ts build
+//
+// "verify" uses it. OpenCode leaves out a tool that the agent's rules deny, so the model never
+// calls it, and a check that asks the model for the call cannot tell a tool that is left out from
+// a model that did not obey. This script starts OpenCode with a server of its own as the model,
+// reads the tools in OpenCode's request, and answers with a short text. The real model does
+// nothing.
+
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+const agent = process.argv[2];
+if (agent === undefined) {
+    console.error("print-offered-tools: no agent given, for example: print-offered-tools.ts build");
+    process.exit(1);
+}
+
+// The model's name decides which tools OpenCode offers, so the script keeps the one in
+// opencode.json, such as "ollama/agent".
+const configFile = `${process.env.HOME}/.config/opencode/opencode.json`;
+const opencodeConfig = JSON.parse(readFileSync(configFile, "utf8")) as { model: string };
+const modelName = opencodeConfig.model.replace(/^ollama\//, "");
+
+// When the agent's prompt and tools do not fit in the context of a small model, OpenCode asks for a
+// summary first, which this script cannot give. So it always sets a context with room for them.
+const CONTEXT_TOKENS = 131072;
+const OUTPUT_TOKENS = 4096;
+
+let offeredTools: string[] = [];
+
+function streamChunk(delta: Record<string, unknown>, finishReason: string | null): string {
+    const chunk = {
+        id: "print-offered-tools",
+        object: "chat.completion.chunk",
+        created: Math.floor(Date.now() / 1000),
+        model: "print-offered-tools",
+        choices: [{ index: 0, delta, finish_reason: finishReason }],
+    };
+    return `data: ${JSON.stringify(chunk)}\n\n`;
+}
+
+async function answerRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    let body = "";
+    request.setEncoding("utf8");
+    for await (const part of request) {
+        body += part;
+    }
+    // OpenCode may also ask for the list of models, without a body.
+    if (request.method !== "POST") {
+        response.writeHead(404).end();
+        return;
+    }
+
+    const chatRequest = JSON.parse(body) as { tools?: { function: { name: string } }[] };
+    const tools = chatRequest.tools ?? [];
+    // A request without tools, such as one for a summary, is not a turn of the agent.
+    if (tools.length > 0) {
+        offeredTools = tools.map((tool) => tool.function.name);
+    }
+
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    response.write(streamChunk({ role: "assistant", content: "OK" }, null));
+    response.write(streamChunk({}, "stop"));
+    response.end("data: [DONE]\n\n");
+}
+
+const server = createServer((request, response) => {
+    answerRequest(request, response).catch((error: unknown) => {
+        console.error("print-offered-tools: could not answer OpenCode:", error);
+        response.writeHead(500).end();
+    });
+});
+
+server.listen(0, "127.0.0.1", () => {
+    const { port } = server.address() as AddressInfo;
+    // OpenCode puts this config over opencode.json, which names the provider "ollama".
+    const config = {
+        provider: {
+            ollama: {
+                options: { baseURL: `http://127.0.0.1:${port}/v1` },
+                models: { [modelName]: { limit: { context: CONTEXT_TOKENS, output: OUTPUT_TOKENS } } },
+            },
+        },
+    };
+
+    const opencode = spawn("opencode", ["run", "--standalone", "--agent", agent, "--title", "verify", "Say OK."], {
+        env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
+        // stdout holds only the list of tools, so what OpenCode prints goes to stderr.
+        stdio: ["ignore", process.stderr, process.stderr],
+    });
+    opencode.on("error", (error) => {
+        console.error(`print-offered-tools: could not start opencode: ${error.message}`);
+        process.exit(1);
+    });
+    opencode.on("close", (exitCode) => {
+        if (exitCode !== 0) {
+            console.error(`print-offered-tools: opencode run ended with exit ${exitCode}`);
+            process.exit(1);
+        }
+        console.log(JSON.stringify(offeredTools));
+        process.exit(0);
+    });
+});

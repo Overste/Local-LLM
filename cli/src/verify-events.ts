@@ -288,6 +288,31 @@ export function refusedCallResult(name: string, outcome: string | null): CheckRe
     return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
+// offeredToolsJson is the output of print-offered-tools.ts: a JSON list of tool names. Each agent
+// may read files, so a list without the read tool did not come from a turn of the agent.
+export function offeredToolsResult(name: string, offeredToolsJson: string, expectedTools: string[]): CheckResult {
+    let offeredTools: unknown = null;
+    try {
+        offeredTools = JSON.parse(offeredToolsJson);
+    } catch {
+        // Handled below: null is not a list.
+    }
+    if (!Array.isArray(offeredTools) || !offeredTools.includes("read")) {
+        return { name, status: "fail", detail: `could not read the tools that OpenCode offers: ${offeredToolsJson.trim().slice(0, MAXIMUM_DETAIL_LENGTH)}` };
+    }
+
+    const unexpectedTools: string[] = [];
+    for (const tool of offeredTools) {
+        if (!expectedTools.includes(tool)) {
+            unexpectedTools.push(tool);
+        }
+    }
+    if (unexpectedTools.length > 0) {
+        return { name, status: "fail", detail: `OpenCode also offers ${unexpectedTools.join(", ")}; deny each one in opencode/config/agents/` };
+    }
+    return { name, status: "pass", detail: "" };
+}
+
 // The writable folders in memory of the opencode container. Each has a size in compose.yaml.
 const SIZED_TMPFS_FOLDERS = ["/tmp", "/home/opencode", "/home/opencode/.config/opencode"];
 

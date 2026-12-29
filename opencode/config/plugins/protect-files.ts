@@ -12,7 +12,7 @@
 //
 // It also refuses a write outside the project folder, the folder OpenCode works in. The container
 // sees the whole projects folder, so a prompt injection in one project could otherwise change the
-// code of another. OpenCode's own external_directory rule does not stop the write tools in 2.3.0.
+// code of another. OpenCode's own external_directory rule does not stop the write tools in 2.6.7.
 //
 // And it refuses new text with characters that hide what a reviewer reads: Unicode tag characters,
 // bidi controls and a run of variation selectors. Through them a file can carry instructions for

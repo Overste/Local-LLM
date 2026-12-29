@@ -116,7 +116,7 @@ test("the image versions come from the constants", () => {
     expect(environment.ALPINE_IMAGE_TAG).toBe("3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f");
     expect(environment.NODE_IMAGE_TAG).toBe("22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298");
     expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce");
-    expect(environment.OPENCODE_VERSION).toBe("2.3.0");
+    expect(environment.OPENCODE_VERSION).toBe("2.6.7");
 });
 test("EXTRA_PACKAGES holds the Debian packages of the languages in the config", () => {
     const context = linuxContext("/home/ann/Projects");
