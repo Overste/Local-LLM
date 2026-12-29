@@ -1,0 +1,1 @@
+A link in a page that starts with matrix: changes into #badlink. Allow links that start with matrix:, as already happens with mailto: links.

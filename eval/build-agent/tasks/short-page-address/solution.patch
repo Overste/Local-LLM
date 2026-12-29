@@ -1,0 +1,13 @@
+diff --git a/app/Entities/Tools/SlugGenerator.php b/app/Entities/Tools/SlugGenerator.php
+index ac003b97a..160dfb528 100644
+--- a/app/Entities/Tools/SlugGenerator.php
++++ b/app/Entities/Tools/SlugGenerator.php
+@@ -50,7 +50,7 @@ class SlugGenerator
+      */
+     protected function formatNameAsSlug(string $name): string
+     {
+-        $slug = Str::slug($name);
++        $slug = rtrim(substr(Str::slug($name), 0, 80), '-');
+         if ($slug === '') {
+             $slug = substr(md5(strval(rand(1, 500))), 0, 5);
+         }

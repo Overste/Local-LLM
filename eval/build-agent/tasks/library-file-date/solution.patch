@@ -1,0 +1,13 @@
+diff --git a/packages/excalidraw/data/json.ts b/packages/excalidraw/data/json.ts
+index 1b8f43e..13ffee2 100644
+--- a/packages/excalidraw/data/json.ts
++++ b/packages/excalidraw/data/json.ts
+@@ -124,7 +124,7 @@ export const saveLibraryAsJSON = async (libraryItems: LibraryItems) => {
+       type: MIME_TYPES.excalidrawlib,
+     }),
+     {
+-      name: "library",
++      name: `library-${new Date().toISOString().slice(0, 10)}`,
+       extension: "excalidrawlib",
+       description: "Excalidraw library file",
+     },

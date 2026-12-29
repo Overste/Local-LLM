@@ -1,0 +1,13 @@
+diff --git a/app/Uploads/UserAvatars.php b/app/Uploads/UserAvatars.php
+index 8fcf63580..f7786a8f6 100644
+--- a/app/Uploads/UserAvatars.php
++++ b/app/Uploads/UserAvatars.php
+@@ -140,7 +140,7 @@ class UserAvatars
+     protected function getAvatarImageData(string $url): string
+     {
+         try {
+-            $client = $this->http->buildClient(5);
++            $client = $this->http->buildClient(15);
+             $responseCount = 0;
+ 
+             do {

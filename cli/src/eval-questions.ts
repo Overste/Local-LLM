@@ -33,7 +33,9 @@ export function answerProblem(answer: string, question: Pick<EvalQuestion, "expe
 
 // What a result must say to be compared with the results of the other variants.
 interface ComparableResult {
+    // The project the question is about.
     set: string;
+    // The id of a question, or of a task.
     question: string;
     attempt: number;
     variant: string;

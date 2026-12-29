@@ -1,0 +1,5 @@
+{
+  "project": "bookstack",
+  "files": ["app/Entities/Tools/SlugGenerator.php"],
+  "check": ["php", "check.php"]
+}

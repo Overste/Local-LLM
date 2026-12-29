@@ -49,9 +49,12 @@ export interface BuildAgentResult {
     stats: RunStats;
 }
 
-// hits is empty for without_code, and when the search finds nothing.
 export function buildAgentPrompt(question: string, hits: SearchHit[]): string {
-    const request = `${question}\n\n${ANSWER_INSTRUCTION}`;
+    return withFoundCode(`${question}\n\n${ANSWER_INSTRUCTION}`, hits);
+}
+
+// hits is empty for without_code, and when the search finds nothing.
+export function withFoundCode(request: string, hits: SearchHit[]): string {
     const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
     if (hitsWithCode.length === 0) {
         return request;
@@ -107,7 +110,7 @@ function rightOfAll(results: BuildAgentResult[]): string {
     return `${countRight(results)}/${results.length}`;
 }
 
-function average(numbers: number[]): number {
+export function average(numbers: number[]): number {
     if (numbers.length === 0) {
         return 0;
     }
@@ -160,7 +163,7 @@ export function differenceLine(results: BuildAgentResult[]): string {
     return `with_code compared with without_code: ${withSign(moreRight, 0)} right of ${withCode.length}, ${withSign(moreSeconds, 1)} seconds per question`;
 }
 
-function withSign(value: number, decimals: number): string {
+export function withSign(value: number, decimals: number): string {
     const text = value.toFixed(decimals);
     if (value > 0) {
         return `+${text}`;

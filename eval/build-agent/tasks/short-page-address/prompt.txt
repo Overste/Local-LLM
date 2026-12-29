@@ -1,0 +1,1 @@
+A page with a very long name gets a very long URL. Use at most 80 characters for the part of the URL that is made from the name, and make sure that part does not end with a dash.

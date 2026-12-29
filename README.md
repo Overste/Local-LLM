@@ -1203,6 +1203,16 @@ With gemma4:e4b the code helped: 38 of 72 answers were right with it and 18
 without it, in less time. `eval/build-agent/README.md` has the results, and says
 when the code helps enough, set before them.
 
+`bin/eval-build-agent-tasks.sh` does the same for changes in code: 10 small tasks
+in BookStack, Healthchecks and Excalidraw, without the code and with it, each
+three times. The same README describes the tasks and when the code helps enough:
+
+```sh
+bin/eval-build-agent-tasks.sh                        # 60 runs, an hour or more
+bin/eval-build-agent-tasks.sh --tasks video-formats  # try it with one task, 6 runs
+bin/eval-build-agent-tasks.sh --report               # the results so far
+```
+
 ### Measuring the search
 
 What the search before the agent does not find, a small model rarely finds
@@ -1645,7 +1655,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
 | `eval/explore-search/` | Three more open-source projects, to improve the search before the explore agent with |
 | `eval/claude-code/` | Questions about several files at once, for `bin/eval-claude-code.sh` and `bin/eval-build-agent.sh` |
-| `eval/build-agent/` | How `bin/eval-build-agent.sh` measures, and when the found code helps enough |
+| `eval/build-agent/` | How `bin/eval-build-agent.sh` and `bin/eval-build-agent-tasks.sh` measure, when the found code helps enough, and the tasks |
 | `eval/explore-template/` | A start for a question set about your own project |
 | `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
 | `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search before the explore agent finds the files of an answer |
@@ -1657,6 +1667,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `cli/scripts/measure-claude-code.ts` | The measurement that `bin/eval-claude-code.sh` starts |
 | `bin/eval-build-agent.sh` | Measure whether the found code helps the `build` agent, with your local model |
 | `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
+| `bin/eval-build-agent-tasks.sh` | Measure whether the found code helps the `build` agent change code, with your local model |
+| `cli/scripts/measure-build-agent-tasks.ts` | The measurement that `bin/eval-build-agent-tasks.sh` starts |
 | `cli/scripts/project-questions.ts` | What these two measurements share |
 | `docs/superpowers/` | Design notes and plans |
 | `.github/` | The CI and release workflows, and Dependabot for the actions they use |

@@ -1,0 +1,15 @@
+diff --git a/packages/common/src/url.ts b/packages/common/src/url.ts
+index eaa8963..e6f0b3e 100644
+--- a/packages/common/src/url.ts
++++ b/packages/common/src/url.ts
+@@ -7,6 +7,10 @@ export const normalizeLink = (link: string) => {
+   if (!link) {
+     return link;
+   }
++  const hasProtocol = /^[a-z][a-z0-9+.-]*:/i.test(link);
++  if (!hasProtocol && !link.startsWith("/") && !link.startsWith("#")) {
++    link = `https://${link}`;
++  }
+   return sanitizeUrl(escapeDoubleQuotes(link));
+ };
+ 

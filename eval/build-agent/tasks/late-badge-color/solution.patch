@@ -1,0 +1,13 @@
+diff --git a/hc/lib/badges.py b/hc/lib/badges.py
+index a7bd098..39ec3f9 100644
+--- a/hc/lib/badges.py
++++ b/hc/lib/badges.py
+@@ -73,7 +73,7 @@ WIDTHS = {
+     "_": 6,
+ }
+ 
+-COLORS = {"up": "#4c1", "late": "#fe7d37", "down": "#e05d44"}
++COLORS = {"up": "#4c1", "late": "#dfb317", "down": "#e05d44"}
+ 
+ 
+ def get_width(s: str) -> int:
