@@ -5,9 +5,9 @@
 
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { questionWords } from "./explore-listing.ts";
 import { passageAround, splitIndentedLines } from "./explore-passages.ts";
 import type { LineRange } from "./explore-passages.ts";
+import { questionWords } from "./question-words.ts";
 
 // The most files the search gives, best first.
 export const MAXIMUM_HIT_FILES = 8;

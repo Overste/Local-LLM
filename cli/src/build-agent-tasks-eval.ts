@@ -1,6 +1,6 @@
 // The parts of cli/scripts/measure-build-agent-tasks.ts that need no model: how a change of the
 // build agent is judged, and the tables at the end.
-import { average, VARIANTS, withSign } from "./build-agent-eval.ts";
+import { average, withSign } from "./build-agent-eval.ts";
 import type { Variant } from "./build-agent-eval.ts";
 import { comparableResults } from "./eval-questions.ts";
 import { formatShare } from "./explore-search-score.ts";
@@ -8,6 +8,9 @@ import type { RunStats } from "./verify-events.ts";
 
 // A new or changed test is no reason to refuse a change.
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.test\.[a-z]+$/i;
+
+// What the tasks are measured with, see VARIANTS in build-agent-eval.ts.
+export const TASK_VARIANTS: Variant[] = ["without_code", "with_code"];
 
 // One line of the results file. set and question have the names of the results of
 // measure-build-agent.ts: the project, and the id of the task.
@@ -63,9 +66,9 @@ function countRightFiles(results: BuildAgentTaskResult[]): number {
 
 // One row per variant. Each cell after the counts is the average of one run.
 export function taskVariantRows(results: BuildAgentTaskResult[]): string[][] {
-    const compared = comparableResults(results, VARIANTS);
+    const compared = comparableResults(results, TASK_VARIANTS);
     const rows = [["variant", "solved", "right files", "seconds", "search seconds", "turns", "tool calls", "peak prompt tokens"]];
-    for (const variant of VARIANTS) {
+    for (const variant of TASK_VARIANTS) {
         const ofVariant = compared.filter((result) => result.variant === variant);
         rows.push([
             variant,
@@ -83,7 +86,7 @@ export function taskVariantRows(results: BuildAgentTaskResult[]): string[][] {
 
 // One row per task, with the solved runs and the runs that changed the right files.
 export function taskRows(results: BuildAgentTaskResult[]): string[][] {
-    const compared = comparableResults(results, VARIANTS);
+    const compared = comparableResults(results, TASK_VARIANTS);
     const rows = [["project", "task", "solved without", "solved with", "right files without", "right files with"]];
     for (const task of new Set(compared.map((result) => result.question))) {
         const ofTask = compared.filter((result) => result.question === task);
@@ -103,7 +106,7 @@ export function taskRows(results: BuildAgentTaskResult[]): string[][] {
 
 // What decides whether the search helps, see eval/build-agent/README.md.
 export function taskDifferenceLine(results: BuildAgentTaskResult[]): string {
-    const compared = comparableResults(results, VARIANTS);
+    const compared = comparableResults(results, TASK_VARIANTS);
     const without = compared.filter((result) => result.variant === "without_code");
     const withCode = compared.filter((result) => result.variant === "with_code");
     const moreSolved = withSign(countSolved(withCode) - countSolved(without), 0);

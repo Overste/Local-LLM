@@ -4,7 +4,7 @@
 // changed are where to look. That gives a hundred questions about a project nobody wrote
 // questions for.
 
-import { isBesideTheCode, WHOLE_NAME_PATTERN } from "./explore-search.ts";
+import { isBesideTheCode, WHOLE_NAME_PATTERN } from "../../opencode/config/search/explore-search.ts";
 
 // The format for "git log --name-only": a record separator before each commit, and a unit
 // separator after its hash and after its subject. A subject cannot hold either character.

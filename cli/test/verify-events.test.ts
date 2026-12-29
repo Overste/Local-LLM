@@ -8,8 +8,10 @@ import {
     firstWriteOutcome,
     hostAddressesOnNetwork,
     noWayOutResult,
+    foundCodeResult,
     offeredToolsResult,
     parseRunStats,
+    parseSessionId,
     parseToolUses,
     type ToolUse,
 } from "../src/verify-events.ts";
@@ -133,16 +135,35 @@ test("describeToolUses numbers the replies and names each call's command or path
 });
 
 test("offered tools pass when each one is in the list", () => {
-    expect(offeredToolsResult("x", '["read","shell"]\n', ["read", "shell", "edit"]).status).toBe("pass");
+    expect(offeredToolsResult("x", '{"tools":["read","shell"],"userMessages":[]}\n', ["read", "shell", "edit"]).status).toBe("pass");
 });
 
 test("an offered tool outside the list fails and is named", () => {
-    const result = offeredToolsResult("x", '["read","automation_create"]', ["read"]);
+    const result = offeredToolsResult("x", '{"tools":["read","automation_create"],"userMessages":[]}', ["read"]);
     expect(result.status).toBe("fail");
     expect(result.detail).toContain("automation_create");
 });
 
 test("no list of tools, or one without read, fails", () => {
     expect(offeredToolsResult("x", "", ["read"]).status).toBe("fail");
-    expect(offeredToolsResult("x", "[]", ["read"]).status).toBe("fail");
+    expect(offeredToolsResult("x", '{"tools":[],"userMessages":[]}', ["read"]).status).toBe("fail");
+});
+
+test("parseSessionId reads the id from the first event, past lines that are no event", () => {
+    const events = ["Starting", JSON.stringify({ type: "step_start", sessionID: "ses_1" }), JSON.stringify({ type: "text", sessionID: "ses_1" })];
+    expect(parseSessionId(events.join("\n"))).toBe("ses_1");
+    expect(parseSessionId("Starting\n")).toBeNull();
+});
+
+test("foundCodeResult passes when the code stands before the request", () => {
+    const request = JSON.stringify({ tools: [], userMessages: ["pump.py\n  1: PUMP_SPEED = 40", "How fast is the pump?"] });
+    expect(foundCodeResult("x", request, "PUMP_SPEED = 40", "How fast is the pump?").status).toBe("pass");
+});
+
+test("foundCodeResult fails without the code, or with only the code", () => {
+    const withoutCode = JSON.stringify({ tools: [], userMessages: ["How fast is the pump?"] });
+    expect(foundCodeResult("x", withoutCode, "PUMP_SPEED = 40", "How fast is the pump?").detail).toContain("got no code");
+    const onlyCode = JSON.stringify({ tools: [], userMessages: ["PUMP_SPEED = 40"] });
+    expect(foundCodeResult("x", onlyCode, "PUMP_SPEED = 40", "How fast is the pump?").status).toBe("fail");
+    expect(foundCodeResult("x", "", "PUMP_SPEED = 40", "How fast is the pump?").detail).toContain("could not read");
 });

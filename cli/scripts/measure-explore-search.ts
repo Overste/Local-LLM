@@ -12,21 +12,22 @@
 //
 // --verbose prints the place of the file for each question, and whether the right code is shown.
 // --extra-words <words.json> also searches for the words that the file gives for a question:
-//     the words a model proposed, as explore_code asks them, see src/explore-words.ts.
+//     the words a model proposed, as explore_code asks them, see opencode/config/search/explore-words.ts.
 // --ask-model, with --extra-words, asks the model of the local-llm config for the words of each
 //     question that the file does not hold yet, and saves them in the file.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { readSearchedFiles, searchFiles } from "../../opencode/config/search/explore-search.ts";
+import type { SearchedFile, SearchHit } from "../../opencode/config/search/explore-search.ts";
+import { askExtraWords, NoExtraWordsError } from "../../opencode/config/search/explore-words.ts";
+import { listProjectFiles } from "../../opencode/config/search/project-files.ts";
 import { loadConfig } from "../src/config.ts";
 import { currentHost } from "../src/host.ts";
+import { chatModel } from "../src/model-server.ts";
 import { HarnessError } from "../src/output.ts";
-import { listProjectFiles } from "../src/explore-prompt.ts";
-import { readSearchedFiles, searchFiles } from "../src/explore-search.ts";
-import type { SearchedFile, SearchHit } from "../src/explore-search.ts";
 import { addedLines, GIT_LOG_FORMAT, holdsCodeName, mineQuestions, parseGitLog, questionsFromSet } from "../src/explore-search-questions.ts";
 import type { SearchQuestion } from "../src/explore-search-questions.ts";
-import { askExtraWords } from "../src/explore-words.ts";
 import { changedLineIsShown, countShownFacts, factsInFiles, formatShare, placeOfGoldFile, scoreOfPlaces } from "../src/explore-search-score.ts";
 
 const USAGE = [
@@ -193,12 +194,12 @@ async function askMissingWords(questions: SearchQuestion[], extraWords: ExtraWor
             if (extraWords[question.question] !== undefined) {
                 continue;
             }
-            extraWords[question.question] = await askExtraWords(config, question.question, null, new AbortController().signal);
+            extraWords[question.question] = await askExtraWords(chatModel(config), question.question, null, new AbortController().signal);
             writeFileSync(wordsFile, formatExtraWords(extraWords));
         }
     } catch (error) {
-        if (error instanceof HarnessError) {
-            fail(`could not ask the model for extra words: ${error.what}`);
+        if (error instanceof HarnessError || error instanceof NoExtraWordsError) {
+            fail(`could not ask the model for extra words: ${error.message}`);
         }
         throw error;
     }

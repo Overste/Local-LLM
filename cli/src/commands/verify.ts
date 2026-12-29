@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { configFilePath, loadConfig } from "../config.ts";
+import { configFilePath, foundCodeProblem, loadConfig } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import type { HarnessConfig } from "../config.ts";
 import { composeFileArgs, runCompose } from "../docker.ts";
@@ -18,6 +18,7 @@ import {
     firstCallOutcome,
     firstShellOutcome,
     firstWriteOutcome,
+    foundCodeResult,
     hostAddressesOnNetwork,
     lockdownProblems,
     noWayOutResult,
@@ -568,16 +569,35 @@ function checkNoGeneralSubagent(state: VerifyState, folder: ProbeFolder, agent: 
 
 // OpenCode offers the model each tool that the agent's rules do not deny. A new OpenCode version can
 // bring new tools, such as the automation tools in 2.6, which no rule names yet, so this compares
-// the tools with a fixed list per agent. It needs no model: see opencode/print-offered-tools.ts.
+// the tools with a fixed list per agent. It needs no model: see opencode/print-model-request.ts.
 function checkOfferedTools(state: VerifyState, folder: ProbeFolder, agent: string, expectedTools: string[]): CheckResult {
     const name = `${agent} agent gets only the tools it may use`;
-    const result = runInContainer(state, folder.containerPath, ["print-offered-tools.ts", agent]);
+    const result = runInContainer(state, folder.containerPath, ["print-model-request.ts", agent, "Say OK."]);
     if (result.status !== 0) {
         // The start of stderr is what Docker Compose prints, so the reason is at the end.
         const reason = result.stderr.trim().slice(-MAXIMUM_DETAIL_LENGTH);
         return fail(name, `could not run the test: exit ${result.status}: ${reason}`);
     }
     return offeredToolsResult(name, result.stdout, expectedTools);
+}
+
+// The plugin found-code.ts puts the code that it finds before the first message of a session. The check
+// reads the message from OpenCode's request, so it needs no model.
+function checkFoundCode(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "build agent gets the code that a search finds for the first message";
+    const problem = foundCodeProblem(state.config);
+    if (problem !== null) {
+        return { name, status: "skip", detail: problem };
+    }
+    const code = "PUMP_SPEED = 40";
+    const message = "How fast is the pump?";
+    writeFileSync(pathFor(state.context.host).join(folder.hostPath, "pump.py"), `${code}\n`);
+    const result = runInContainer(state, folder.containerPath, ["print-model-request.ts", "build", message]);
+    if (result.status !== 0) {
+        const reason = result.stderr.trim().slice(-MAXIMUM_DETAIL_LENGTH);
+        return fail(name, `could not run the test: exit ${result.status}: ${reason}`);
+    }
+    return foundCodeResult(name, result.stdout, code, message);
 }
 
 // The tool call in the model check does not prove this, and a new OpenCode version or model can
@@ -788,6 +808,10 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkOfferedTools(state, folder, "plan", PLAN_AGENT_TOOLS));
         record(checkOfferedTools(state, folder, "explore", SUBAGENT_TOOLS));
         record(checkOfferedTools(state, folder, "review", SUBAGENT_TOOLS));
+    });
+
+    await withProbeFolder(state, "search", (folder) => {
+        record(checkFoundCode(state, folder));
     });
 
     if (!options.agentChecks) {

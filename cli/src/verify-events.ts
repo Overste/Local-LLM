@@ -36,6 +36,25 @@ function asString(value: unknown): string {
     return "";
 }
 
+// The id of the session of one "opencode run --format json", which each event holds. Null when there
+// is no event.
+export function parseSessionId(eventsJsonl: string): string | null {
+    for (const line of eventsJsonl.split("\n")) {
+        let event: unknown;
+        try {
+            event = JSON.parse(line);
+        } catch {
+            // Not every line OpenCode prints is an event.
+            continue;
+        }
+        const sessionId = asString(asRecord(event).sessionID);
+        if (sessionId !== "") {
+            return sessionId;
+        }
+    }
+    return null;
+}
+
 export interface RunAnswer {
     // The agent's last text, or null when it wrote none.
     text: string | null;
@@ -288,23 +307,53 @@ export function refusedCallResult(name: string, outcome: string | null): CheckRe
     return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
-// offeredToolsJson is the output of print-offered-tools.ts: a JSON list of tool names. Each agent
-// may read files, so a list without the read tool did not come from a turn of the agent.
-export function offeredToolsResult(name: string, offeredToolsJson: string, expectedTools: string[]): CheckResult {
-    let offeredTools: unknown = null;
+// The output of opencode/print-model-request.ts, or null when it is not that.
+function parseModelRequest(modelRequestJson: string): { tools: unknown[]; userMessages: unknown[] } | null {
+    let modelRequest: unknown;
     try {
-        offeredTools = JSON.parse(offeredToolsJson);
+        modelRequest = JSON.parse(modelRequestJson);
     } catch {
-        // Handled below: null is not a list.
+        return null;
     }
-    if (!Array.isArray(offeredTools) || !offeredTools.includes("read")) {
-        return { name, status: "fail", detail: `could not read the tools that OpenCode offers: ${offeredToolsJson.trim().slice(0, MAXIMUM_DETAIL_LENGTH)}` };
+    const { tools, userMessages } = asRecord(modelRequest);
+    if (!Array.isArray(tools) || !Array.isArray(userMessages)) {
+        return null;
+    }
+    return { tools, userMessages };
+}
+
+// Whether the agent got the code that the search found, in a message before the one of the user.
+export function foundCodeResult(name: string, modelRequestJson: string, code: string, userMessage: string): CheckResult {
+    const modelRequest = parseModelRequest(modelRequestJson);
+    if (modelRequest === null) {
+        return { name, status: "fail", detail: `could not read what OpenCode sends the model: ${modelRequestJson.trim().slice(0, MAXIMUM_DETAIL_LENGTH)}` };
+    }
+    const [firstMessage, secondMessage] = modelRequest.userMessages.map(asString);
+    if (firstMessage !== undefined && firstMessage.includes(code) && secondMessage === userMessage) {
+        return { name, status: "pass", detail: "" };
+    }
+    return {
+        name,
+        status: "fail",
+        detail:
+            "the agent got no code before the message; see opencode/config/plugins/found-code.ts. The messages were: " +
+            JSON.stringify(modelRequest.userMessages).slice(0, MAXIMUM_DETAIL_LENGTH),
+    };
+}
+
+// modelRequestJson is the output of print-model-request.ts. Each agent
+// may read files, so a list without the read tool did not come from a turn of the agent.
+export function offeredToolsResult(name: string, modelRequestJson: string, expectedTools: string[]): CheckResult {
+    const offeredTools = parseModelRequest(modelRequestJson)?.tools ?? [];
+    if (!offeredTools.includes("read")) {
+        return { name, status: "fail", detail: `could not read the tools that OpenCode offers: ${modelRequestJson.trim().slice(0, MAXIMUM_DETAIL_LENGTH)}` };
     }
 
     const unexpectedTools: string[] = [];
     for (const tool of offeredTools) {
-        if (!expectedTools.includes(tool)) {
-            unexpectedTools.push(tool);
+        const toolName = asString(tool);
+        if (!expectedTools.includes(toolName)) {
+            unexpectedTools.push(toolName);
         }
     }
     if (unexpectedTools.length > 0) {

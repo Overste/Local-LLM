@@ -8,5 +8,5 @@
         "types": ["bun"],
         "allowImportingTsExtensions": true
     },
-    "include": ["src", "test", "scripts", "../opencode/acp-path-rewrite.ts"]
+    "include": ["src", "test", "scripts", "../opencode/acp-path-rewrite.ts", "../opencode/config/search"]
 }

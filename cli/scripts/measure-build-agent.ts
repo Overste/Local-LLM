@@ -1,16 +1,16 @@
-// Measures whether the build agent of OpenCode answers better when it gets the code that the search
-// of explore_code finds: it asks the agent questions about existing projects without that code and
+// Measures whether the build agent of OpenCode answers better when it gets the code that a search
+// of the project finds: it asks the agent questions about existing projects without that code and
 // with it, and compares the right answers. See bin/eval-build-agent.sh, which starts this script.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { buildAgentPrompt, differenceLine, questionRows, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
+import { buildAgentPrompt, differenceLines, questionRows, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
 import type { BuildAgentResult, Variant } from "../src/build-agent-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import { answerProblem } from "../src/eval-questions.ts";
 import type { EvalQuestion } from "../src/eval-questions.ts";
 import { formatError, HarnessError } from "../src/output.ts";
-import { findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, startBuildAgent } from "./build-agent-runs.ts";
-import type { FoundCode } from "./build-agent-runs.ts";
+import { findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, readFilesGivenByPlugin, startBuildAgent } from "./build-agent-runs.ts";
+import type { FoundCode, FoundCodePlugin } from "./build-agent-runs.ts";
 import {
     ALL_SETS,
     checkLocalModel,
@@ -29,19 +29,22 @@ import {
     selectQuestions,
 } from "./project-questions.ts";
 
-const USAGE = "usage: bin/eval-build-agent.sh [--sets <name>,<name>] [--questions <id>,<id>] [--repeat <n>] [--report]";
+const USAGE =
+    "usage: bin/eval-build-agent.sh [--sets <name>,<name>] [--questions <id>,<id>] [--variants <name>,<name>] [--repeat <n>] [--report]";
 
 // out/ is not in git: the answers quote the projects.
 const RESULTS_FILE = path.join(REPO_ROOT, "out/build-agent-results.jsonl");
 const RUNS_DIR = path.join(REPO_ROOT, "out/build-agent-runs");
 
 const DEFAULT_REPEAT = 2;
+const DEFAULT_VARIANTS: Variant[] = ["without_code", "plugin"];
 const TIME_LIMIT_SECONDS = 300;
 
 interface Options {
     sets: string[];
     // Empty for all questions.
     questionIds: string[];
+    variants: Variant[];
     repeat: number;
     onlyReport: boolean;
 }
@@ -52,8 +55,20 @@ interface PlannedRun {
     attempt: number;
 }
 
+function parseVariants(value: string): Variant[] {
+    const variants: Variant[] = [];
+    for (const name of value.split(",")) {
+        const variant = VARIANTS.find((knownVariant) => knownVariant === name);
+        if (variant === undefined) {
+            throw new EvalError(`unknown variant ${name}; use ${VARIANTS.join(", ")}`, USAGE);
+        }
+        variants.push(variant);
+    }
+    return variants;
+}
+
 function parseOptions(args: string[]): Options {
-    const options: Options = { sets: ALL_SETS, questionIds: [], repeat: DEFAULT_REPEAT, onlyReport: false };
+    const options: Options = { sets: ALL_SETS, questionIds: [], variants: DEFAULT_VARIANTS, repeat: DEFAULT_REPEAT, onlyReport: false };
     for (let index = 0; index < args.length; index++) {
         const name = args[index];
         if (name === "--report") {
@@ -69,6 +84,8 @@ function parseOptions(args: string[]): Options {
             options.sets = value.split(",");
         } else if (name === "--questions") {
             options.questionIds = value.split(",");
+        } else if (name === "--variants") {
+            options.variants = parseVariants(value);
         } else if (name === "--repeat") {
             options.repeat = Number(value);
         } else {
@@ -82,13 +99,13 @@ function parseOptions(args: string[]): Options {
     return options;
 }
 
-// Both variants of a question come right after each other. So a measurement that stops halfway still
-// compares the same questions, and a computer that gets slower slows down both.
-function planRuns(questions: EvalQuestion[], repeat: number): PlannedRun[] {
+// The variants of a question come right after each other. So a measurement that stops halfway still
+// compares the same questions, and a computer that gets slower slows down each of them.
+function planRuns(questions: EvalQuestion[], variants: Variant[], repeat: number): PlannedRun[] {
     const planned: PlannedRun[] = [];
     for (let attempt = 1; attempt <= repeat; attempt++) {
         for (const question of questions) {
-            for (const variant of VARIANTS) {
+            for (const variant of variants) {
                 planned.push({ question, variant, attempt });
             }
         }
@@ -108,12 +125,14 @@ function printReport(results: BuildAgentResult[]): void {
         console.log("");
         printTable(variantRows(groupResults));
         console.log("");
-        console.log(differenceLine(groupResults));
+        for (const line of differenceLines(groupResults)) {
+            console.log(line);
+        }
     }
     console.log("");
-    console.log("Only questions that both variants have answered count. right: of all answers, with the 95% interval.");
+    console.log("Only questions that each variant has answered count. right: of all answers, with the 95% interval.");
     console.log("one file, several files: right answers by how many files the answer needs.");
-    console.log("seconds: of the whole question, the search included.");
+    console.log("seconds: of the whole question, the search included. The search of the plugin is not timed apart.");
 }
 
 async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, commit: string, signal: AbortSignal): Promise<void> {
@@ -136,10 +155,14 @@ async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, co
             if (variant === "with_code") {
                 found = await findCode(config, projectDir, question.question, signal);
             }
+            let foundCodePlugin: FoundCodePlugin = "off";
+            if (variant === "plugin") {
+                foundCodePlugin = "on";
+            }
             const prompt = buildAgentPrompt(question.question, found.hits);
             writeFileSync(`${fileStart}.prompt.txt`, prompt);
             const startedAt = Date.now();
-            const agentRun = await startBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, TIME_LIMIT_SECONDS, signal);
+            const agentRun = await startBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, TIME_LIMIT_SECONDS, foundCodePlugin, signal);
             const seconds = found.seconds + (Date.now() - startedAt) / 1000;
             if (signal.aborted) {
                 return;
@@ -155,6 +178,10 @@ async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, co
                 continue;
             }
             problemsInARow = 0;
+            let foundFiles = found.hits.map((hit) => hit.path);
+            if (variant === "plugin" && agentRun.sessionId !== null) {
+                foundFiles = readFilesGivenByPlugin(agentRun.sessionId, projectDir);
+            }
             const reason = agentRun.noAnswerReason ?? answerProblem(agentRun.answer, question);
             const result: BuildAgentResult = {
                 commit,
@@ -170,7 +197,7 @@ async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, co
                 answer: agentRun.answer,
                 seconds,
                 searchSeconds: found.seconds,
-                foundFiles: found.hits.map((hit) => hit.path),
+                foundFiles,
                 stats: agentRun.stats,
             };
             appendFileSync(RESULTS_FILE, `${JSON.stringify(result)}\n`);
@@ -202,7 +229,7 @@ async function main(): Promise<number> {
     const { name: model, contextTokens } = config.model;
     const commit = readCommit();
     const answered = new Set(readResults<BuildAgentResult>(RESULTS_FILE).map(resultKey));
-    const planned = planRuns(questions, options.repeat);
+    const planned = planRuns(questions, options.variants, options.repeat);
     const plannedRuns = planned.filter(
         ({ question, variant, attempt }) =>
             !answered.has(resultKey({ commit, model, contextTokens, set: question.set, question: question.id, variant, attempt })),

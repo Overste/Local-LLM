@@ -13,7 +13,7 @@ import {
     searchFiles,
     searchProject,
     searchTerms,
-} from "../src/explore-search.ts";
+} from "../../opencode/config/search/explore-search.ts";
 
 // Writes the files of a project and returns its folder and their paths, sorted.
 function makeProject(files: Record<string, string | Buffer>): { projectDir: string; paths: string[] } {

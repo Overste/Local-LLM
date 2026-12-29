@@ -26,11 +26,11 @@ const listedFiles = [
     "opencode/require-harness",
     "opencode/acp-path-rewrite.ts",
     "opencode/acp-path-bridge.ts",
-    "opencode/print-offered-tools.ts",
+    "opencode/print-model-request.ts",
     "opencode/opencode.json.tmpl",
 ];
 
-const listedFolders = ["opencode/config/agents", "opencode/config/plugins"];
+const listedFolders = ["opencode/config/agents", "opencode/config/plugins", "opencode/config/search"];
 
 function listFolder(folder: string): string[] {
     const folderPath = path.join(repoRoot, ...folder.split("/"));

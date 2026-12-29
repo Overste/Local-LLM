@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildAgentPrompt, differenceLine, questionRows, readBuildAgentRun, resultKey, variantRows } from "../src/build-agent-eval.ts";
+import { buildAgentPrompt, differenceLines, filesGivenByPlugin, questionRows, readBuildAgentRun, resultKey, variantRows } from "../src/build-agent-eval.ts";
 import type { BuildAgentResult, Variant } from "../src/build-agent-eval.ts";
 
 const QUESTION = "How fast does the pump run?";
@@ -96,7 +96,7 @@ test("resultKey differs per variant, attempt, model and commit, and not per outc
     expect(resultKey(makeResult("with_code", true, { commit: "def5678" }))).not.toBe(resultKey(result));
 });
 
-test("the report compares only questions that both variants have answered", () => {
+test("the report compares only questions that each variant has answered", () => {
     const results = [
         makeResult("without_code", false),
         makeResult("with_code", true, { seconds: 14, searchSeconds: 2 }),
@@ -115,9 +115,32 @@ test("the report compares only questions that both variants have answered", () =
     ]);
 });
 
-test("differenceLine says how many more answers are right and how much time it takes", () => {
+test("differenceLines says how many more answers are right and how much time it takes", () => {
     const results = [makeResult("without_code", false), makeResult("with_code", true, { seconds: 14 })];
-    expect(differenceLine(results)).toBe("with_code compared with without_code: +1 right of 1, +4.0 seconds per question");
+    expect(differenceLines(results)).toEqual(["with_code compared with without_code: +1 right of 1, +4.0 seconds per question"]);
     const worse = [makeResult("without_code", true), makeResult("with_code", false, { seconds: 7.5 })];
-    expect(differenceLine(worse)).toBe("with_code compared with without_code: -1 right of 1, -2.5 seconds per question");
+    expect(differenceLines(worse)).toEqual(["with_code compared with without_code: -1 right of 1, -2.5 seconds per question"]);
+});
+
+test("the report shows a variant that was measured on its own, without a comparison", () => {
+    const results = [makeResult("plugin", true)];
+    const [header, plugin, ...others] = variantRows(results);
+    expect(plugin[header.indexOf("variant")]).toBe("plugin");
+    expect(plugin[header.indexOf("right")]).toStartWith("1/1 ");
+    expect(others).toEqual([]);
+    expect(differenceLines(results)).toEqual([]);
+});
+
+test("filesGivenByPlugin reads the files from the session that opencode exports", () => {
+    const session = {
+        messages: [
+            { type: "synthetic", text: "...", description: "Found code: src/pump.py, src/tank.py" },
+            { type: "user", text: "Found code: not this one" },
+        ],
+    };
+    expect(filesGivenByPlugin(JSON.stringify(session))).toEqual(["src/pump.py", "src/tank.py"]);
+});
+
+test("filesGivenByPlugin is empty when the agent got no code", () => {
+    expect(filesGivenByPlugin(JSON.stringify({ messages: [{ type: "user", text: "Hello" }] }))).toEqual([]);
 });

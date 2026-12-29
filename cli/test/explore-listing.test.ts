@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { listingLines, questionWords } from "../src/explore-listing.ts";
+import { questionWords } from "../../opencode/config/search/question-words.ts";
+import { listingLines } from "../src/explore-listing.ts";
 import type { ListingLine } from "../src/explore-listing.ts";
 
 function filesIn(folder: string, count: number, prefix: string = "File"): string[] {

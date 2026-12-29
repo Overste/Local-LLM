@@ -4,19 +4,21 @@
 // %APPDATA% and %LOCALAPPDATA%, which Docker does not see.
 
 import { statSync } from "node:fs";
+import { MAXIMUM_EXTRA_SHOWN_CHARACTERS, MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../../../opencode/config/search/explore-search.ts";
+import type { SearchHit } from "../../../opencode/config/search/explore-search.ts";
+import { askExtraWords, NoExtraWordsError } from "../../../opencode/config/search/explore-words.ts";
+import { foundCodeWithNote, LEFT_OUT_MARK } from "../../../opencode/config/search/found-code.ts";
+import { listProjectFiles } from "../../../opencode/config/search/project-files.ts";
+import type { ProjectFiles } from "../../../opencode/config/search/project-files.ts";
 import { loadConfig } from "../config.ts";
 import type { HarnessConfig } from "../config.ts";
 import { TOOL_NAME, TOOL_VERSION } from "../constants.ts";
 import { containerProjectsDir, runComposeCaptured } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
-import { ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
+import { chatModel, ollamaModelIsLoaded, setOllamaKeepAlive } from "../model-server.ts";
 import { formatError, HarnessError, info } from "../output.ts";
-import { explorePrompt, foundCodeLines, LEFT_OUT_MARK, listProjectFiles } from "../explore-prompt.ts";
-import type { ProjectFiles } from "../explore-prompt.ts";
-import { MAXIMUM_EXTRA_SHOWN_CHARACTERS, MAXIMUM_SHOWN_CHARACTERS, searchProject } from "../explore-search.ts";
-import type { SearchHit } from "../explore-search.ts";
-import { askExtraWords } from "../explore-words.ts";
+import { explorePrompt } from "../explore-prompt.ts";
 import { parseRunAnswer, parseRunStats } from "../verify-events.ts";
 import type { RunAnswer, RunStats } from "../verify-events.ts";
 import { runCaptured } from "../process-runner.ts";
@@ -238,16 +240,7 @@ export function foundCodeText(project: string, hits: SearchHit[]): string | null
         `(${TOOL_NAME}: the code below is not chosen by the local model. A search for the words of your question found it in ${project},` +
         " and the tool read it from the files itself. Check the answer against it, or start with it when there is no answer." +
         ` Each line starts with its line number, and ${LEFT_OUT_MARK} stands for lines that are left out.)`;
-    return codeWithNote(note, hits);
-}
-
-// Null when there is no code to show.
-function codeWithNote(note: string, hits: SearchHit[]): string | null {
-    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
-    if (hitsWithCode.length === 0) {
-        return null;
-    }
-    return [note, ...foundCodeLines(hitsWithCode)].join("\n");
+    return foundCodeWithNote(note, hits);
 }
 
 // The found code goes in a text of its own, after the answer: bin/eval-explore.sh judges the first
@@ -364,12 +357,12 @@ async function runQuestion(
 async function extraSearchWords(config: HarnessConfig, question: string, hints: string | null, signal: AbortSignal): Promise<string[]> {
     const startedAt = Date.now();
     try {
-        const words = await askExtraWords(config, question, hints, signal);
+        const words = await askExtraWords(chatModel(config), question, hints, signal);
         info(`the model proposed ${words.length} extra search word(s) in ${Date.now() - startedAt} ms`);
         return words;
     } catch (error) {
-        if (error instanceof HarnessError) {
-            info(`searching without extra words: ${error.what}`);
+        if (error instanceof NoExtraWordsError) {
+            info(`searching without extra words: ${error.message}`);
             return [];
         }
         throw error;
@@ -396,7 +389,7 @@ export async function searchOnlyResult(project: string, question: string, hints:
     const note =
         `(${TOOL_NAME}: a search for the words of your question found this code in ${project}. Paths are relative to that folder.` +
         ` Each line starts with its line number, and ${LEFT_OUT_MARK} stands for lines that are left out.)`;
-    const foundCode = codeWithNote(note, hits);
+    const foundCode = foundCodeWithNote(note, hits);
     if (foundCode === null) {
         return toolText("The search found no code for this question. Ask again with other words, or find the answer yourself.", false);
     }

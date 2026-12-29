@@ -81,8 +81,8 @@ COPY acp-path-bridge.ts /usr/local/bin/acp-path-bridge.ts
 RUN chmod 755 /usr/local/bin/acp-path-bridge.ts
 
 # Lists the tools that OpenCode offers the model for an agent, for "verify".
-COPY print-offered-tools.ts /usr/local/bin/print-offered-tools.ts
-RUN chmod 755 /usr/local/bin/print-offered-tools.ts
+COPY print-model-request.ts /usr/local/bin/print-model-request.ts
+RUN chmod 755 /usr/local/bin/print-model-request.ts
 
 # The container may run as any uid (see containerUser in cli/src/docker.ts), so its
 # home is writable by all.

@@ -124,6 +124,12 @@ test("EXTRA_PACKAGES holds the Debian packages of the languages in the config", 
     const withGo = { ...context, config: { ...context.config, languages: ["go"] } };
     expect(composeEnvironment(withGo).EXTRA_PACKAGES).toBe("golang-go");
 });
+test("FOUND_CODE follows harness.foundCode", () => {
+    const context = linuxContext("/home/ann/Projects");
+    expect(composeEnvironment(context).FOUND_CODE).toBe("on");
+    const withoutFoundCode = { ...context, config: { ...context.config, harness: { ...context.config.harness, foundCode: false } } };
+    expect(composeEnvironment(withoutFoundCode).FOUND_CODE).toBe("off");
+});
 test("without a tunnel the key paths point at a file that does not exist", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));
     expect(environment.SSH_HOST).toBe("");

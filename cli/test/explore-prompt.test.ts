@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "bun:test";
-import { explorePrompt, listProjectFiles, readIgnoreRules } from "../src/explore-prompt.ts";
+import { listProjectFiles, readIgnoreRules } from "../../opencode/config/search/project-files.ts";
+import { explorePrompt } from "../src/explore-prompt.ts";
 
 function makeProject(files: string[]): string {
     const projectDir = mkdtempSync(path.join(os.tmpdir(), "explore-prompt-"));

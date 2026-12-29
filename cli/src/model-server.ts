@@ -1,4 +1,5 @@
 import net from "node:net";
+import type { ChatModel } from "../../opencode/config/search/explore-words.ts";
 import type { HarnessConfig, SamplingSettings } from "./config.ts";
 import { HarnessError } from "./output.ts";
 
@@ -20,6 +21,11 @@ const PORT_CHECK_TIMEOUT_MS = 1000;
 
 export function modelServerUrl(config: HarnessConfig): string {
     return `http://127.0.0.1:${config.model.port}`;
+}
+
+// The model of the config, for the search in opencode/config/search/.
+export function chatModel(config: HarnessConfig): ChatModel {
+    return { baseUrl: `${modelServerUrl(config)}/v1`, name: config.model.name };
 }
 
 function describeServer(config: HarnessConfig): string {

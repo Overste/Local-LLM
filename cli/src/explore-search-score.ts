@@ -1,8 +1,8 @@
 // How well the search of explore-search.ts did on a list of questions: how often a file that
 // holds the answer is the first hit, among the first three, and among all hits.
 
-import { MAXIMUM_HIT_FILES } from "./explore-search.ts";
-import type { SearchedFile, SearchHit } from "./explore-search.ts";
+import { MAXIMUM_HIT_FILES } from "../../opencode/config/search/explore-search.ts";
+import type { SearchedFile, SearchHit } from "../../opencode/config/search/explore-search.ts";
 
 export interface SearchScore {
     // The questions that name at least one file to find.

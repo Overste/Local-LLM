@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { applyOverride, DEFAULT_HARNESS_SETTINGS, loadConfig, opencodeContextTokens, parseConfig, saveConfig } from "../src/config.ts";
+import { applyOverride, DEFAULT_HARNESS_SETTINGS, foundCodeProblem, loadConfig, opencodeContextTokens, parseConfig, saveConfig } from "../src/config.ts";
 import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
 
 const validConfig = {
@@ -162,6 +162,19 @@ test("harness refuses unknown names and values out of range", () => {
     expect(parse({ steps: { build: 0 } })).toThrow(/harness\.steps\.build must be an integer from 1 to 1000/);
     expect(parse({ toolOutputLines: 10 })).toThrow(/harness\.toolOutputLines/);
     expect(parse({ contextShare: 1 })).toThrow(/harness\.contextShare must be a number from 0\.5 to 0\.95/);
+});
+
+test("harness.foundCode turns the found code off, and must be true or false", () => {
+    const parse = (foundCode: unknown) => parseConfig({ ...validConfig, harness: { foundCode } }, "/x/config.json", linuxHost);
+    expect(foundCodeProblem(parse(true))).toBeNull();
+    expect(foundCodeProblem(parse(false))).toBe("harness.foundCode is false");
+    expect(() => parse("no")).toThrow(/harness\.foundCode must be true or false, not "no"/);
+});
+
+test("a small context has no room for the found code", () => {
+    const model = { ...validConfig.model, contextTokens: 16384 };
+    const problem = foundCodeProblem(parseConfig({ ...validConfig, model }, "config.json", linuxHost));
+    expect(problem).toBe("OpenCode's share of the context is 12288 tokens, and the found code needs 16384");
 });
 
 test("harness.outputTokens must stay below OpenCode's share of the context", () => {
