@@ -204,13 +204,13 @@ async function askMissingWords(questions: SearchQuestion[], extraWords: ExtraWor
     }
 }
 
-function measureProject(
+async function measureProject(
     name: string,
     projectDir: string,
     questions: SearchQuestion[],
     options: Options,
     extraWords: ExtraWords,
-): ProjectResult {
+): Promise<ProjectResult> {
     const result: ProjectResult = {
         name,
         places: [],
@@ -223,7 +223,7 @@ function measureProject(
         shownCharacters: [],
     };
     // Read once: each question searches the same files.
-    const files = readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
+    const files = await readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
     if (options.questionsFiles.length === 0) {
         addChangedLines(projectDir, questions, files);
     }
@@ -359,7 +359,7 @@ for (let index = 0; index < options.projectDirs.length; index++) {
     if (options.askModel && options.extraWordsFile !== null) {
         await askMissingWords(questions, extraWords, options.extraWordsFile);
     }
-    results.push(measureProject(name, projectDir, questions, options, extraWords));
+    results.push(await measureProject(name, projectDir, questions, options, extraWords));
 }
 if (options.verbose) {
     console.log("");

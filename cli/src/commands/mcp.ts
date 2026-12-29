@@ -365,8 +365,9 @@ async function askExplore(
     }
     const searchStartedAt = Date.now();
     const files = listProjectFiles(project);
-    const hits = searchProject(project, files.paths, question, hints, extraWords);
-    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - searchStartedAt} ms`);
+    const listMilliseconds = Date.now() - searchStartedAt;
+    const hits = await searchProject(project, files.paths, question, hints, extraWords);
+    info(`the search before the model found ${hits.length} file(s) in ${Date.now() - searchStartedAt} ms, ${listMilliseconds} ms of it for the list of ${files.paths.length} files`);
     // The extra words took some of the time that the client waits.
     const timeLimitSeconds = questionTimeLimitSeconds(Date.now() - arrivedAt);
     if (timeLimitSeconds === null) {
