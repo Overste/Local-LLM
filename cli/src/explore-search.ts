@@ -3,7 +3,7 @@
 // a phrase the code does not use, and then answered that the code did not exist. A plain search
 // over every file does not give up, and it costs no model time.
 
-import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { questionWords } from "./explore-listing.ts";
 import { passageAround, splitIndentedLines } from "./explore-passages.ts";
@@ -39,6 +39,10 @@ const MAXIMUM_FILE_BYTES = 256 * 1024;
 // The search stops reading after this many bytes, so a huge project does not keep the question
 // waiting.
 const MAXIMUM_SEARCHED_BYTES = 64 * 1024 * 1024;
+
+// The number of files read at the same time. Each file on a Windows drive takes WSL some
+// milliseconds, so reading 2,000 files one by one took 6 to 8 seconds per question.
+const FILES_READ_TOGETHER = 32;
 
 // A file that scores less than this share of the best file is left out.
 const MINIMUM_SHARE_OF_BEST_SCORE = 0.3;
@@ -145,13 +149,14 @@ export function isBesideTheCode(filePath: string): boolean {
 }
 
 // The text of a file, or null for a file that is too large, not text, or cannot be read.
-function readSearchableText(absolutePath: string): string | null {
+async function readSearchableText(absolutePath: string): Promise<string | null> {
     let content: Buffer;
     try {
-        if (statSync(absolutePath).size > MAXIMUM_FILE_BYTES) {
+        const fileStats = await stat(absolutePath);
+        if (fileStats.size > MAXIMUM_FILE_BYTES) {
             return null;
         }
-        content = readFileSync(absolutePath);
+        content = await readFile(absolutePath);
     } catch {
         return null;
     }
@@ -216,22 +221,25 @@ export interface SearchedFile {
 
 // Reads the files in paths, which are relative to projectDir as listProjectFiles gives them.
 // Leaves out what the search skips: lock files, binary files and files that are too large.
-export function readSearchedFiles(projectDir: string, paths: string[]): SearchedFile[] {
+export async function readSearchedFiles(projectDir: string, paths: string[]): Promise<SearchedFile[]> {
+    const pathsToRead = paths.filter((filePath) => !isSkippedByName(filePath));
     const files: SearchedFile[] = [];
     let readBytes = 0;
-    for (const filePath of paths) {
-        if (readBytes > MAXIMUM_SEARCHED_BYTES) {
-            break;
+    for (let start = 0; start < pathsToRead.length; start += FILES_READ_TOGETHER) {
+        const pathsReadTogether = pathsToRead.slice(start, start + FILES_READ_TOGETHER);
+        const texts = await Promise.all(pathsReadTogether.map((filePath) => readSearchableText(path.join(projectDir, filePath))));
+        // The files keep the order of the list, whichever was read first.
+        for (let index = 0; index < pathsReadTogether.length; index++) {
+            const text = texts[index];
+            if (text === null) {
+                continue;
+            }
+            if (readBytes > MAXIMUM_SEARCHED_BYTES) {
+                return files;
+            }
+            readBytes += text.length;
+            files.push({ path: pathsReadTogether[index], text, lowerText: text.toLowerCase() });
         }
-        if (isSkippedByName(filePath)) {
-            continue;
-        }
-        const text = readSearchableText(path.join(projectDir, filePath));
-        if (text === null) {
-            continue;
-        }
-        readBytes += text.length;
-        files.push({ path: filePath, text, lowerText: text.toLowerCase() });
     }
     return files;
 }
@@ -345,14 +353,15 @@ export function searchFiles(files: SearchedFile[], question: string, hints: stri
 }
 
 // Reads the files in paths and searches them, see readSearchedFiles and searchFiles.
-export function searchProject(
+export async function searchProject(
     projectDir: string,
     paths: string[],
     question: string,
     hints: string | null,
     extraWords: string[] = [],
-): SearchHit[] {
-    return searchFiles(readSearchedFiles(projectDir, paths), question, hints, extraWords);
+): Promise<SearchHit[]> {
+    const files = await readSearchedFiles(projectDir, paths);
+    return searchFiles(files, question, hints, extraWords);
 }
 
 // A piece of code that can be shown, with the terms its lines hold.
