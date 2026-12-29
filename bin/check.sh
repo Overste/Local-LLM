@@ -59,6 +59,7 @@ shell_scripts=(
   bin/eval-explore-all.sh
   bin/eval-explore-search.sh
   bin/eval-claude-code.sh
+  bin/eval-build-agent.sh
   bin/local-llm
   eval/check-lib.sh
   eval/tasks/*/check.sh

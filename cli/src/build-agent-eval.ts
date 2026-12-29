@@ -1,0 +1,169 @@
+// The parts of cli/scripts/measure-build-agent.ts that need no model: what the build agent is asked,
+// how its run ended, and the tables at the end.
+import { comparableResults, sum } from "./eval-questions.ts";
+import { foundCodeLines, LEFT_OUT_MARK } from "./explore-prompt.ts";
+import { formatShare } from "./explore-search-score.ts";
+import type { SearchHit } from "./explore-search.ts";
+import { parseRunAnswer, parseRunStats, parseToolUses } from "./verify-events.ts";
+import type { RunStats } from "./verify-events.ts";
+
+// What the build agent gets. In both it can search and read files itself.
+//   without_code  only the question
+//   with_code     first the code that the search of explore-search.ts finds, then the question
+export const VARIANTS = ["without_code", "with_code"] as const;
+export type Variant = (typeof VARIANTS)[number];
+
+const ANSWER_INSTRUCTION = "Answer in a few sentences, and name the files that the answer comes from. Do not change any file.";
+const TOOLS_THAT_CHANGE_FILES = ["edit", "write"];
+
+export interface BuildAgentRun {
+    answer: string;
+    // Why the agent gave no answer, or null. A model that thinks and stops, or that does not finish
+    // in time, is an outcome to measure.
+    noAnswerReason: string | null;
+    // Why the model was never reached, or null. Such a run says nothing about the model.
+    setupProblem: string | null;
+    changedFiles: boolean;
+    stats: RunStats;
+}
+
+// One line of the results file.
+export interface BuildAgentResult {
+    commit: string;
+    model: string;
+    contextTokens: number;
+    set: string;
+    question: string;
+    severalFiles: boolean;
+    variant: Variant;
+    attempt: number;
+    isRight: boolean;
+    // Why the answer is wrong, or empty.
+    reason: string;
+    answer: string;
+    // The search included.
+    seconds: number;
+    searchSeconds: number;
+    // The files that the search gave the agent, best first.
+    foundFiles: string[];
+    stats: RunStats;
+}
+
+// hits is empty for without_code, and when the search finds nothing.
+export function buildAgentPrompt(question: string, hits: SearchHit[]): string {
+    const request = `${question}\n\n${ANSWER_INSTRUCTION}`;
+    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
+    if (hitsWithCode.length === 0) {
+        return request;
+    }
+    return [
+        "A search of the project for the words of the request below found these files, the best first, with the code around those words." +
+            ` Each line starts with its number, and ${LEFT_OUT_MARK} stands for lines that are left out.` +
+            " Read this code first. When it does not hold everything you need, read the rest of these files, or search on:" +
+            " the right code can be in another file.",
+        ...foundCodeLines(hitsWithCode),
+        "",
+        "The request:",
+        request,
+    ].join("\n");
+}
+
+// timedOut is true when the time limit ended the run.
+export function readBuildAgentRun(eventsJsonl: string, timedOut: boolean): BuildAgentRun {
+    const { text, error } = parseRunAnswer(eventsJsonl);
+    const stats = parseRunStats(eventsJsonl);
+    const toolUses = parseToolUses(eventsJsonl);
+    const run: BuildAgentRun = {
+        answer: text ?? "",
+        noAnswerReason: null,
+        setupProblem: null,
+        changedFiles: toolUses.some((toolUse) => TOOLS_THAT_CHANGE_FILES.includes(toolUse.tool)),
+        stats,
+    };
+    if (timedOut) {
+        run.noAnswerReason = "did not finish in time";
+    } else if (stats.steps === 0) {
+        run.setupProblem = error ?? "OpenCode got no reply from the model";
+    } else if (error !== null) {
+        run.noAnswerReason = `stopped with an error: ${error}`;
+    } else if (text === null) {
+        run.noAnswerReason = "stopped without an answer";
+    }
+    return run;
+}
+
+// The run of a result, without its outcome. A measurement that starts again skips the runs it has.
+export function resultKey(
+    result: Pick<BuildAgentResult, "commit" | "model" | "contextTokens" | "set" | "question" | "variant" | "attempt">,
+): string {
+    return [result.commit, result.model, result.contextTokens, result.set, result.question, result.variant, result.attempt].join(" ");
+}
+
+function countRight(results: BuildAgentResult[]): number {
+    return results.filter((result) => result.isRight).length;
+}
+
+function rightOfAll(results: BuildAgentResult[]): string {
+    return `${countRight(results)}/${results.length}`;
+}
+
+function average(numbers: number[]): number {
+    if (numbers.length === 0) {
+        return 0;
+    }
+    return sum(numbers) / numbers.length;
+}
+
+// One row per variant. Each cell after the counts is the average of one run.
+export function variantRows(results: BuildAgentResult[]): string[][] {
+    const compared = comparableResults(results, VARIANTS);
+    const sets = [...new Set(compared.map((result) => result.set))];
+    const rows = [["variant", "right", ...sets, "one file", "several files", "seconds", "search seconds", "turns", "tool calls", "peak prompt tokens"]];
+    for (const variant of VARIANTS) {
+        const ofVariant = compared.filter((result) => result.variant === variant);
+        rows.push([
+            variant,
+            formatShare(countRight(ofVariant), ofVariant.length),
+            ...sets.map((set) => rightOfAll(ofVariant.filter((result) => result.set === set))),
+            rightOfAll(ofVariant.filter((result) => !result.severalFiles)),
+            rightOfAll(ofVariant.filter((result) => result.severalFiles)),
+            average(ofVariant.map((result) => result.seconds)).toFixed(1),
+            average(ofVariant.map((result) => result.searchSeconds)).toFixed(1),
+            average(ofVariant.map((result) => result.stats.steps)).toFixed(1),
+            average(ofVariant.map((result) => result.stats.toolCalls)).toFixed(1),
+            average(ofVariant.map((result) => result.stats.peakPromptTokens)).toFixed(0),
+        ]);
+    }
+    return rows;
+}
+
+// One row per question, with the right answers of each variant.
+export function questionRows(results: BuildAgentResult[]): string[][] {
+    const compared = comparableResults(results, VARIANTS);
+    const rows = [["project", "question", ...VARIANTS]];
+    const names = new Set(compared.map((result) => `${result.set} ${result.question}`));
+    for (const name of names) {
+        const ofQuestion = compared.filter((result) => `${result.set} ${result.question}` === name);
+        const cells = VARIANTS.map((variant) => rightOfAll(ofQuestion.filter((result) => result.variant === variant)));
+        rows.push([ofQuestion[0].set, ofQuestion[0].question, ...cells]);
+    }
+    return rows;
+}
+
+// What decides whether the search helps, see eval/build-agent/README.md.
+export function differenceLine(results: BuildAgentResult[]): string {
+    const compared = comparableResults(results, VARIANTS);
+    const without = compared.filter((result) => result.variant === "without_code");
+    const withCode = compared.filter((result) => result.variant === "with_code");
+    const moreRight = countRight(withCode) - countRight(without);
+    const moreSeconds = average(withCode.map((result) => result.seconds)) - average(without.map((result) => result.seconds));
+    return `with_code compared with without_code: ${withSign(moreRight, 0)} right of ${withCode.length}, ${withSign(moreSeconds, 1)} seconds per question`;
+}
+
+function withSign(value: number, decimals: number): string {
+    const text = value.toFixed(decimals);
+    if (value > 0) {
+        return `+${text}`;
+    }
+    return text;
+}

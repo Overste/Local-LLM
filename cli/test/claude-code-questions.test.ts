@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { answerProblem } from "../src/claude-code-eval.ts";
+import { answerProblem } from "../src/eval-questions.ts";
 
 const SETS_DIR = path.resolve(import.meta.dir, "../../eval/claude-code");
 const WRONG_ANSWER = "PaymentRefunder in src/Service/PaymentRefunder.php does it.";

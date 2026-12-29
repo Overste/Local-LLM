@@ -1,5 +1,6 @@
 // The parts of cli/scripts/measure-claude-code.ts that need no Claude: what each session is asked,
 // what its output says, whether its answer is right, and the table at the end.
+import { comparableResults, sum } from "./eval-questions.ts";
 import { formatShare } from "./explore-search-score.ts";
 
 // How Claude Code may look at the project. In each of them it can search and read files itself.
@@ -18,19 +19,6 @@ const ANSWER_INSTRUCTION = "Answer in a few sentences, and name the files that t
 const TOOL_INSTRUCTION =
     "For a question about this project's code, call the tool explore_code first. " +
     "Search and read files yourself only for what its result does not settle.";
-
-export interface EvalQuestion {
-    // The project the question is about, such as linkding.
-    set: string;
-    id: string;
-    question: string;
-    // Regular expressions, matched without regard to case. A right answer holds each of expect and
-    // none of reject.
-    expect: string[];
-    reject: string[];
-    // True when the answer needs code of more than one file.
-    severalFiles: boolean;
-}
 
 export interface ClaudeRun {
     answer: string;
@@ -222,23 +210,6 @@ export function parseClaudeRun(output: string): ClaudeRun {
     return run;
 }
 
-// Nothing for a right answer, or else the patterns that decided it. The same check as in
-// bin/eval-explore.sh.
-export function answerProblem(answer: string, question: Pick<EvalQuestion, "expect" | "reject">): string {
-    const problems: string[] = [];
-    for (const pattern of question.expect) {
-        if (!new RegExp(pattern, "i").test(answer)) {
-            problems.push(`missing /${pattern}/`);
-        }
-    }
-    for (const pattern of question.reject) {
-        if (new RegExp(pattern, "i").test(answer)) {
-            problems.push(`rejected /${pattern}/`);
-        }
-    }
-    return problems.join("; ");
-}
-
 // The first, third, fifth question and so on: a choice that does not look at how hard a question is.
 export function everySecond<Item>(items: Item[]): Item[] {
     return items.filter((_, index) => index % 2 === 0);
@@ -247,27 +218,6 @@ export function everySecond<Item>(items: Item[]): Item[] {
 // The session of a result, without its outcome. A run that starts again skips the sessions it has.
 export function sessionKey(session: Pick<EvalResult, "commit" | "requestedModel" | "set" | "question" | "variant" | "attempt">): string {
     return [session.commit, session.requestedModel, session.set, session.question, session.variant, session.attempt].join(" ");
-}
-
-// The results of the questions that every variant has answered, so that the variants are compared on
-// the same questions, also when a run stopped halfway.
-export function comparableResults(results: EvalResult[], variants: Variant[]): EvalResult[] {
-    const variantsOfQuestion = new Map<string, Set<Variant>>();
-    const questionKey = (result: EvalResult): string => `${result.set} ${result.question} ${result.attempt}`;
-    for (const result of results) {
-        const answeredBy = variantsOfQuestion.get(questionKey(result)) ?? new Set<Variant>();
-        answeredBy.add(result.variant);
-        variantsOfQuestion.set(questionKey(result), answeredBy);
-    }
-    return results.filter((result) => variantsOfQuestion.get(questionKey(result))?.size === variants.length);
-}
-
-function sum(numbers: number[]): number {
-    let total = 0;
-    for (const number of numbers) {
-        total += number;
-    }
-    return total;
 }
 
 function formatRight(results: EvalResult[]): string {
