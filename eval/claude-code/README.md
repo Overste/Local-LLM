@@ -8,7 +8,7 @@
 | `explore_code` | the same, and `explore_code` as `local-llm mcp` serves it: the answer of the local model and the found code |
 | `search` | the same, and `explore_code` as `local-llm mcp --search-only` serves it: only the found code |
 
-It then compares how many answers are right and how many tokens they took.
+It then compares how many answers are right and what they cost.
 
 ## The questions
 
@@ -45,23 +45,30 @@ a new commit it starts again.
 
 ## When it helps enough
 
-Set before the first results, for 24 questions per variant. A variant with the
-tool helps when one of these is true:
+Set before the results of the whole run, for 24 questions per variant. A variant
+with the tool helps when one of these is true:
 
-- it takes at least 25% fewer tokens than `none`, and has at most 1 right answer less;
+- it costs at least 25% less than `none` (the column `dollars`), and has at most
+  1 right answer less;
 - it has at least 3 more right answers than `none`.
 
 If neither variant does, building further on `explore_code` for Claude Code is
 not worth it. If `search` does as well as `explore_code`, the local model is not
 needed for this.
 
+The first version of this rule counted tokens instead of dollars. A trial with one
+question showed why that is wrong: with the tool, Claude Code took 22 to 28%
+fewer tokens but cost twice as much. Without the tool most tokens are text that
+it reads again from the cache, which is cheap. The code that the tool returns is
+new text.
+
 ## What the numbers do not show
 
 - 24 questions are few. A difference of 1 or 2 right answers is chance.
-- The tokens count every turn in full, also the part that comes from the cache,
-  which costs a tenth. The column `dollars` weighs that. It depends a little on
-  the order of the sessions, because a session can use the cache of the one
-  before it.
+- The column `tokens` counts every turn in full, also the part that comes from the
+  cache. The column `dollars` weighs that part at its lower price. It depends a
+  little on the order of the sessions, because a session can use the cache of the
+  one before it.
 - Your own sessions start with more tools and with your own instructions, so
   each turn costs more there. Saving a turn is then worth more than here.
 - These are questions with a short answer. Whether the tool helps to change code
