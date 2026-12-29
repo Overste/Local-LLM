@@ -1,7 +1,7 @@
 # Projects to improve the search with
 
 `explore_code` searches the project for the words of the question before the
-local model starts (`cli/src/explore-search.ts`). `bin/eval-explore-search.sh`
+local model starts (`opencode/config/search/explore-search.ts`). `bin/eval-explore-search.sh`
 measures that search on the projects in this folder, without a model:
 
 | Folder | Project | Mostly | Files |
@@ -53,7 +53,7 @@ holds the facts of the answer. They avoid the names the code uses, and most
 ask for a number or a time that one line of the code sets.
 
 `explore_code` asks the local model which words the code for a question may
-hold, and searches for those too (`cli/src/explore-words.ts`). To measure that
+hold, and searches for those too (`opencode/config/search/explore-words.ts`). To measure that
 without a model, `extra-words.json` holds the words that `gemma4:e4b`
 (`gemma-4-E4B-it`, Q4_K_M, with llama.cpp) gave for each of these questions
 and for the ones of `eval/explore`. The eval prints the table twice: with the

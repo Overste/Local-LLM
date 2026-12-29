@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { passageAround, splitIndentedLines } from "../src/explore-passages.ts";
+import { passageAround, splitIndentedLines } from "../../opencode/config/search/explore-passages.ts";
 
 // The text of the passage around the only line that holds wanted, with "..." between its parts.
 function passageText(code: string, wanted: string, maximumLines: number): string {

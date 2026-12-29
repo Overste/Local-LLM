@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Prints the names of the tools that OpenCode offers the model for an agent, as a JSON list:
-//   print-offered-tools.ts build
+// Prints what OpenCode sends the model for a message to an agent, as JSON: the names of the tools it
+// offers, and the texts of the user messages.
+//   print-model-request.ts build "How fast is the pump?"
 //
 // "verify" uses it. OpenCode leaves out a tool that the agent's rules deny, so the model never
 // calls it, and a check that asks the model for the call cannot tell a tool that is left out from
 // a model that did not obey. This script starts OpenCode with a server of its own as the model,
-// reads the tools in OpenCode's request, and answers with a short text. The real model does
-// nothing.
+// reads OpenCode's request, and answers with a short text. The real model does nothing.
 
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -15,8 +15,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 const agent = process.argv[2];
-if (agent === undefined) {
-    console.error("print-offered-tools: no agent given, for example: print-offered-tools.ts build");
+const message = process.argv[3];
+if (agent === undefined || message === undefined) {
+    console.error('usage: print-model-request.ts <agent> <message>, for example: print-model-request.ts build "Say OK."');
     process.exit(1);
 }
 
@@ -31,14 +32,32 @@ const modelName = opencodeConfig.model.replace(/^ollama\//, "");
 const CONTEXT_TOKENS = 131072;
 const OUTPUT_TOKENS = 4096;
 
-let offeredTools: string[] = [];
+interface ModelRequest {
+    tools: string[];
+    userMessages: string[];
+}
+
+interface ChatRequest {
+    tools?: { function: { name: string } }[];
+    // The content is a text or a list of parts.
+    messages: { role: string; content: string | { text?: string }[] }[];
+}
+
+let modelRequest: ModelRequest = { tools: [], userMessages: [] };
+
+function messageText(content: string | { text?: string }[]): string {
+    if (typeof content === "string") {
+        return content;
+    }
+    return content.map((part) => part.text ?? "").join("\n");
+}
 
 function streamChunk(delta: Record<string, unknown>, finishReason: string | null): string {
     const chunk = {
-        id: "print-offered-tools",
+        id: "print-model-request",
         object: "chat.completion.chunk",
         created: Math.floor(Date.now() / 1000),
-        model: "print-offered-tools",
+        model: "print-model-request",
         choices: [{ index: 0, delta, finish_reason: finishReason }],
     };
     return `data: ${JSON.stringify(chunk)}\n\n`;
@@ -56,11 +75,15 @@ async function answerRequest(request: IncomingMessage, response: ServerResponse)
         return;
     }
 
-    const chatRequest = JSON.parse(body) as { tools?: { function: { name: string } }[] };
+    const chatRequest = JSON.parse(body) as ChatRequest;
     const tools = chatRequest.tools ?? [];
     // A request without tools, such as one for a summary, is not a turn of the agent.
     if (tools.length > 0) {
-        offeredTools = tools.map((tool) => tool.function.name);
+        const userMessages = chatRequest.messages.filter((chatMessage) => chatMessage.role === "user");
+        modelRequest = {
+            tools: tools.map((tool) => tool.function.name),
+            userMessages: userMessages.map((userMessage) => messageText(userMessage.content)),
+        };
     }
 
     response.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -71,7 +94,7 @@ async function answerRequest(request: IncomingMessage, response: ServerResponse)
 
 const server = createServer((request, response) => {
     answerRequest(request, response).catch((error: unknown) => {
-        console.error("print-offered-tools: could not answer OpenCode:", error);
+        console.error("print-model-request: could not answer OpenCode:", error);
         response.writeHead(500).end();
     });
 });
@@ -88,21 +111,21 @@ server.listen(0, "127.0.0.1", () => {
         },
     };
 
-    const opencode = spawn("opencode", ["run", "--standalone", "--agent", agent, "--title", "verify", "Say OK."], {
+    const opencode = spawn("opencode", ["run", "--standalone", "--agent", agent, "--title", "verify", message], {
         env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
-        // stdout holds only the list of tools, so what OpenCode prints goes to stderr.
+        // stdout holds only the JSON, so what OpenCode prints goes to stderr.
         stdio: ["ignore", process.stderr, process.stderr],
     });
     opencode.on("error", (error) => {
-        console.error(`print-offered-tools: could not start opencode: ${error.message}`);
+        console.error(`print-model-request: could not start opencode: ${error.message}`);
         process.exit(1);
     });
     opencode.on("close", (exitCode) => {
         if (exitCode !== 0) {
-            console.error(`print-offered-tools: opencode run ended with exit ${exitCode}`);
+            console.error(`print-model-request: opencode run ended with exit ${exitCode}`);
             process.exit(1);
         }
-        console.log(JSON.stringify(offeredTools));
+        console.log(JSON.stringify(modelRequest));
         process.exit(0);
     });
 });

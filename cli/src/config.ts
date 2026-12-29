@@ -56,6 +56,9 @@ export interface HarnessSettings {
     // The part of model.contextTokens that OpenCode counts with. OpenCode estimates tokens up to
     // 25% too low for code, so it gets less than the whole context.
     contextShare: number;
+    // Whether build and plan get the code that a search finds for the first message of a session:
+    // see opencode/config/plugins/found-code.ts.
+    foundCode: boolean;
 }
 
 export interface AgentSteps {
@@ -73,9 +76,10 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     toolOutputBytes: 16384,
     outputTokens: 16384,
     contextShare: 0.75,
+    foundCode: true,
 };
 
-const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare"];
+const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare", "foundCode"];
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 export const SSH_HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
@@ -115,6 +119,13 @@ function requireNullableNonEmptyString(value: unknown, source: string, field: st
         return null;
     }
     return requireNonEmptyString(value, source, field);
+}
+
+function requireBoolean(value: unknown, source: string, field: string): boolean {
+    if (typeof value !== "boolean") {
+        throw configError(source, field, `must be true or false, not ${describeValue(value)}`);
+    }
+    return value;
 }
 
 function requireInteger(value: unknown, source: string, field: string, minimum: number, maximum: number | null): number {
@@ -204,10 +215,7 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
 
     const sshKey = requireNonEmptyString(tunnel.sshKey, source, "tunnel.sshKey");
 
-    const useAgent = tunnel.useAgent;
-    if (typeof useAgent !== "boolean") {
-        throw configError(source, "tunnel.useAgent", `must be true or false, not ${describeValue(useAgent)}`);
-    }
+    const useAgent = requireBoolean(tunnel.useAgent, source, "tunnel.useAgent");
     if (useAgent && host.os === "win32") {
         throw configError(
             source,
@@ -287,6 +295,9 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     }
     if (harness.contextShare !== undefined) {
         result.contextShare = requireNumber(harness.contextShare, source, "harness.contextShare", 0.5, 0.95);
+    }
+    if (harness.foundCode !== undefined) {
+        result.foundCode = requireBoolean(harness.foundCode, source, "harness.foundCode");
     }
     if (harness.outputTokens !== undefined) {
         result.outputTokens = requireInteger(harness.outputTokens, source, "harness.outputTokens", 256, null);
@@ -410,4 +421,20 @@ export function saveConfig(host: HostInfo, config: HarnessConfig): string {
 // the context: harness.contextShare.
 export function opencodeContextTokens(config: HarnessConfig): number {
     return Math.floor(config.model.contextTokens * config.harness.contextShare);
+}
+
+// The found code takes about 5,500 tokens, next to 5,000 for the agent's own instructions and tools.
+// In a smaller context, too little would be left for the work itself.
+const MINIMUM_TOKENS_FOR_FOUND_CODE = 16384;
+
+// Why the agents get no found code with this config, or null when they get it.
+export function foundCodeProblem(config: HarnessConfig): string | null {
+    if (!config.harness.foundCode) {
+        return "harness.foundCode is false";
+    }
+    const contextTokens = opencodeContextTokens(config);
+    if (contextTokens < MINIMUM_TOKENS_FOR_FOUND_CODE) {
+        return `OpenCode's share of the context is ${contextTokens} tokens, and the found code needs ${MINIMUM_TOKENS_FOR_FOUND_CODE}`;
+    }
+    return null;
 }

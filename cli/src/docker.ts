@@ -7,6 +7,7 @@ import {
     OPENCODE_VERSION,
     TOOL_NAME,
 } from "./constants.ts";
+import { foundCodeProblem } from "./config.ts";
 import type { HarnessConfig } from "./config.ts";
 import { pathFor } from "./host.ts";
 import { extraPackages } from "./language-packs.ts";
@@ -147,6 +148,11 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
     const hostPath = pathFor(host);
     const relay = relaySettings(runtime, config.model.port);
 
+    let foundCode = "on";
+    if (foundCodeProblem(config) !== null) {
+        foundCode = "off";
+    }
+
     const environment: Record<string, string> = {
         COMPOSE_PROJECT_NAME: TOOL_NAME,
         OPENCODE_VERSION,
@@ -165,6 +171,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         TZ: config.timeZone,
         EXTRA_PACKAGES: extraPackages(config.languages),
         RUN_DIR: context.runDir,
+        FOUND_CODE: foundCode,
     };
 
     const tunnel = config.tunnel;

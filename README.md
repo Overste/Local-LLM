@@ -34,7 +34,8 @@ that it has OpenCode's config, your
 rules, the agents and the plugins, that OpenCode reads no agents or config
 from a project, that
 OpenCode's config points at the proxy, and that the model
-replies and returns a tool call. It does not check the other guarantees:
+replies and returns a tool call. It also checks that `build` gets the code that a
+search finds. It does not check the other guarantees:
 those come from the tool's code and config.
 
 1. **One folder.** The OpenCode container sees only your projects folder,
@@ -365,13 +366,13 @@ listed file itself for the words of the question and the hints, and gives the
 agent the 8 files that fit best with the code itself: of each file at most 3
 whole functions, classes or config sections of at most 60 lines, with line
 numbers, and at most 16,000 characters together. It finds where a function
-starts and ends by its indentation (`cli/src/explore-passages.ts`), so it
+starts and ends by its indentation (`opencode/config/search/explore-passages.ts`), so it
 needs no parser per language. A longer function is shown in part, below its
 first line and that of its class.
 A question such as "How long is a visitor remembered?" shares no word with
 code that says `SESSION_LIFETIME`. So the server first asks the model, in one
 short request without tools, which words the code for the question may hold
-(`cli/src/explore-words.ts`), and searches a second time with those words
+(`opencode/config/search/explore-words.ts`), and searches a second time with those words
 added. That second search never changes the 8 files above, because a guessed
 word that many files hold would push the right file out. It adds at most 3
 files that the first search did not give, with one piece of code each and at
@@ -626,7 +627,7 @@ checkout, see [Run from source](#run-from-source).
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `timeZone` | The time zone of the container |
-| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens` and `contextShare`. See below |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare` and `foundCode`. See below |
 | `languages` | Extra runtimes in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. Optional; empty by default |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
@@ -686,6 +687,7 @@ that is left out keeps its default:
 | `toolOutputBytes` | 16384 | 4096 to 1 MiB | ... or at this many bytes, whichever comes first |
 | `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
 | `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
+| `foundCode` | `true` | `true` or `false` | Whether `build` and `plan` start with the code that a search finds for your first message. See [the harness](#the-harness) |
 
 For example, for a model with 131072 tokens of context:
 
@@ -724,6 +726,28 @@ next run.
 No agent goes online: web search and web fetch are turned off in all four.
 `build` and `plan` cannot start OpenCode's own `general` subagent, which may
 run any command and go online without asking.
+
+**The agent starts with code from your project.** A small local model often
+searches for the wrong words, or stops too early. So for the first message of a
+session, the plugin `found-code.ts` in `opencode/config/plugins/` searches the
+project itself, and gives `build` or `plan` the code that fits best, before your
+message. It is the search of `explore_code`, see
+[Online LLMs over MCP](#online-llms-over-mcp): at most 11 files and 19,000 characters, about 5,500 tokens. It runs in the container,
+with your own model, and takes one to a few seconds. In a measurement the agent
+then answered about twice as many questions right, in less time
+([results](eval/build-agent/README.md#results)).
+
+- OpenCode shows a line with the files, such as `Found code: src/pump.py`, above
+  your message. An editor does not show it, because OpenCode does not pass that line
+  on to editors.
+- Later messages of the same session get no new code, because the context would
+  fill up. Start a new session for another subject.
+- The code can be the wrong code. The agent is told so, and can still search and
+  read files itself.
+- To turn it off, set `"foundCode": false` in `harness` in the config. It is
+  also off when OpenCode's share of the context is below 16,384 tokens.
+
+`verify` checks that the agent gets the code.
 
 **Files the agents may not write.** `build` may edit every file in a project,
 except:
@@ -1188,19 +1212,21 @@ numbers do not show.
 
 ### Measuring whether the search helps the build agent
 
-The search of `explore_code` gives its code only to the `explore` agent.
-`bin/eval-build-agent.sh` measures whether that code also helps the `build`
-agent, which you work with in OpenCode: it asks 36 questions about linkding and
-umami, without the code and with it, each twice. It uses only your local model:
+The plugin `found-code.ts` gives the `build` agent the code that a search finds.
+`bin/eval-build-agent.sh` measures whether that helps: it asks 36 questions about
+linkding and umami, without the plugin and with it, each twice. It uses only your
+local model:
 
 ```sh
 bin/eval-build-agent.sh                         # 144 questions, about an hour or more
 bin/eval-build-agent.sh --questions page-sizes  # try it with one question, 4 runs
+bin/eval-build-agent.sh --variants plugin       # only with the plugin, 72 questions
 bin/eval-build-agent.sh --report                # the results so far
 ```
 
-With gemma4:e4b the code helped: 38 of 72 answers were right with it and 18
-without it, in less time. `eval/build-agent/README.md` has the results, and says
+Before the plugin was built, the same script measured the code itself. With
+gemma4:e4b it helped: 38 of 72 answers were right with the code and 18 without
+it, in less time. `eval/build-agent/README.md` has the results, and says
 when the code helps enough, set before them.
 
 `bin/eval-build-agent-tasks.sh` does the same for changes in code: 10 small tasks
@@ -1236,7 +1262,7 @@ someone asks who has not seen the code, once with the words of the question
 only and once with the extra words that a model proposed
 (`eval/explore-search/extra-words.json`). The column `shown` counts the files
 that those extra words add as well. These projects are for improving the search: change
-`cli/src/explore-search.ts`, measure here, and keep what helps. The three
+`opencode/config/search/explore-search.ts`, measure here, and keep what helps. The three
 projects of `eval/explore-projects` stay only for measuring.
 `eval/explore-search/README.md` says how the questions are made and what makes
 them easier than real ones.
@@ -1351,6 +1377,14 @@ checked whatever the language of your project.
   back to the previous version until the plugin is fixed.
 - *The agent did not write broken.json with its syntax error*: the model wrote
   another file, or left out the error. Run `verify` again.
+
+**`build agent gets the code that a search finds for the first message` fails in `verify`**
+This check puts the file pump.py in a probe folder, starts OpenCode with a
+question about it, and reads what OpenCode sends the model. No model is needed.
+- *The agent got no code before the message*: OpenCode no longer runs
+  `opencode/config/plugins/found-code.ts` the way it was written, usually after
+  a change of `OPENCODE_VERSION`. The agents still work, and search the project
+  themselves. Go back to the previous version until the plugin is fixed.
 
 **`repeat guard refuses the third identical tool call in a row` fails in `verify`**
 This check has the build agent run `ls` three times in a row. The third time
@@ -1644,7 +1678,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`) and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, and no whole-file overwrites |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, and the found code before the first message |
+| `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` and by `local-llm mcp` |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
@@ -1667,7 +1702,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/eval-explore-search.sh` | Measure the search before the explore agent on three more projects, without a model |
 | `bin/eval-claude-code.sh` | Measure whether `explore_code` helps Claude Code, with your Claude subscription |
 | `cli/scripts/measure-claude-code.ts` | The measurement that `bin/eval-claude-code.sh` starts |
-| `bin/eval-build-agent.sh` | Measure whether the found code helps the `build` agent, with your local model |
+| `bin/eval-build-agent.sh` | Measure whether the plugin `found-code.ts` helps the `build` agent, with your local model |
 | `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
 | `bin/eval-build-agent-tasks.sh` | Measure whether the found code helps the `build` agent change code, with your local model |
 | `cli/scripts/measure-build-agent-tasks.ts` | The measurement that `bin/eval-build-agent-tasks.sh` starts |

@@ -1,22 +1,26 @@
 // The parts of cli/scripts/measure-build-agent.ts that need no model: what the build agent is asked,
 // how its run ended, and the tables at the end.
+import type { SearchHit } from "../../opencode/config/search/explore-search.ts";
+import { filesOfFoundCodeTitle, foundCodeBeforeRequest } from "../../opencode/config/search/found-code.ts";
 import { comparableResults, sum } from "./eval-questions.ts";
-import { foundCodeLines, LEFT_OUT_MARK } from "./explore-prompt.ts";
 import { formatShare } from "./explore-search-score.ts";
-import type { SearchHit } from "./explore-search.ts";
-import { parseRunAnswer, parseRunStats, parseToolUses } from "./verify-events.ts";
+import { parseRunAnswer, parseRunStats, parseSessionId, parseToolUses } from "./verify-events.ts";
 import type { RunStats } from "./verify-events.ts";
 
-// What the build agent gets. In both it can search and read files itself.
+// What the build agent gets. In each it can search and read files itself.
 //   without_code  only the question
-//   with_code     first the code that the search of explore-search.ts finds, then the question
-export const VARIANTS = ["without_code", "with_code"] as const;
+//   with_code     first the code that the search of explore-search.ts finds, then the question, as
+//                 one message of this measurement
+//   plugin        only the question, and the plugin found-code.ts adds the code, as in daily use
+export const VARIANTS = ["without_code", "with_code", "plugin"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 const ANSWER_INSTRUCTION = "Answer in a few sentences, and name the files that the answer comes from. Do not change any file.";
 const TOOLS_THAT_CHANGE_FILES = ["edit", "write"];
 
 export interface BuildAgentRun {
+    // OpenCode's id of the session, or null when it started none.
+    sessionId: string | null;
     answer: string;
     // Why the agent gave no answer, or null. A model that thinks and stops, or that does not finish
     // in time, is an outcome to measure.
@@ -55,20 +59,11 @@ export function buildAgentPrompt(question: string, hits: SearchHit[]): string {
 
 // hits is empty for without_code, and when the search finds nothing.
 export function withFoundCode(request: string, hits: SearchHit[]): string {
-    const hitsWithCode = hits.filter((hit) => hit.lines.length > 0);
-    if (hitsWithCode.length === 0) {
+    const code = foundCodeBeforeRequest(hits);
+    if (code === null) {
         return request;
     }
-    return [
-        "A search of the project for the words of the request below found these files, the best first, with the code around those words." +
-            ` Each line starts with its number, and ${LEFT_OUT_MARK} stands for lines that are left out.` +
-            " Read this code first. When it does not hold everything you need, read the rest of these files, or search on:" +
-            " the right code can be in another file.",
-        ...foundCodeLines(hitsWithCode),
-        "",
-        "The request:",
-        request,
-    ].join("\n");
+    return `${code}\n${request}`;
 }
 
 // timedOut is true when the time limit ended the run.
@@ -77,6 +72,7 @@ export function readBuildAgentRun(eventsJsonl: string, timedOut: boolean): Build
     const stats = parseRunStats(eventsJsonl);
     const toolUses = parseToolUses(eventsJsonl);
     const run: BuildAgentRun = {
+        sessionId: parseSessionId(eventsJsonl),
         answer: text ?? "",
         noAnswerReason: null,
         setupProblem: null,
@@ -93,6 +89,22 @@ export function readBuildAgentRun(eventsJsonl: string, timedOut: boolean): Build
         run.noAnswerReason = "stopped without an answer";
     }
     return run;
+}
+
+// The files whose code the plugin found-code.ts gave the agent, from the output of "opencode session
+// export". The events of a run do not hold them.
+export function filesGivenByPlugin(exportedSession: string): string[] {
+    const session: { messages: { type: string; description?: string }[] } = JSON.parse(exportedSession);
+    for (const message of session.messages) {
+        if (message.type !== "synthetic" || message.description === undefined) {
+            continue;
+        }
+        const files = filesOfFoundCodeTitle(message.description);
+        if (files !== null) {
+            return files;
+        }
+    }
+    return [];
 }
 
 // The run of a result, without its outcome. A measurement that starts again skips the runs it has.
@@ -117,12 +129,18 @@ export function average(numbers: number[]): number {
     return sum(numbers) / numbers.length;
 }
 
+// The variants that were measured, in the order of VARIANTS.
+function measuredVariants(results: BuildAgentResult[]): Variant[] {
+    return VARIANTS.filter((variant) => results.some((result) => result.variant === variant));
+}
+
 // One row per variant. Each cell after the counts is the average of one run.
 export function variantRows(results: BuildAgentResult[]): string[][] {
-    const compared = comparableResults(results, VARIANTS);
+    const variants = measuredVariants(results);
+    const compared = comparableResults(results, variants);
     const sets = [...new Set(compared.map((result) => result.set))];
     const rows = [["variant", "right", ...sets, "one file", "several files", "seconds", "search seconds", "turns", "tool calls", "peak prompt tokens"]];
-    for (const variant of VARIANTS) {
+    for (const variant of variants) {
         const ofVariant = compared.filter((result) => result.variant === variant);
         rows.push([
             variant,
@@ -142,25 +160,40 @@ export function variantRows(results: BuildAgentResult[]): string[][] {
 
 // One row per question, with the right answers of each variant.
 export function questionRows(results: BuildAgentResult[]): string[][] {
-    const compared = comparableResults(results, VARIANTS);
-    const rows = [["project", "question", ...VARIANTS]];
+    const variants = measuredVariants(results);
+    const compared = comparableResults(results, variants);
+    const rows = [["project", "question", ...variants]];
     const names = new Set(compared.map((result) => `${result.set} ${result.question}`));
     for (const name of names) {
         const ofQuestion = compared.filter((result) => `${result.set} ${result.question}` === name);
-        const cells = VARIANTS.map((variant) => rightOfAll(ofQuestion.filter((result) => result.variant === variant)));
+        const cells = variants.map((variant) => rightOfAll(ofQuestion.filter((result) => result.variant === variant)));
         rows.push([ofQuestion[0].set, ofQuestion[0].question, ...cells]);
     }
     return rows;
 }
 
-// What decides whether the search helps, see eval/build-agent/README.md.
-export function differenceLine(results: BuildAgentResult[]): string {
-    const compared = comparableResults(results, VARIANTS);
+// What decides whether the code helps, see eval/build-agent/README.md: each variant with code
+// compared with the one without.
+export function differenceLines(results: BuildAgentResult[]): string[] {
+    const variants = measuredVariants(results);
+    if (!variants.includes("without_code")) {
+        return [];
+    }
+    const compared = comparableResults(results, variants);
     const without = compared.filter((result) => result.variant === "without_code");
-    const withCode = compared.filter((result) => result.variant === "with_code");
-    const moreRight = countRight(withCode) - countRight(without);
-    const moreSeconds = average(withCode.map((result) => result.seconds)) - average(without.map((result) => result.seconds));
-    return `with_code compared with without_code: ${withSign(moreRight, 0)} right of ${withCode.length}, ${withSign(moreSeconds, 1)} seconds per question`;
+    const lines: string[] = [];
+    for (const variant of variants) {
+        if (variant === "without_code") {
+            continue;
+        }
+        const withCode = compared.filter((result) => result.variant === variant);
+        const moreRight = countRight(withCode) - countRight(without);
+        const moreSeconds = average(withCode.map((result) => result.seconds)) - average(without.map((result) => result.seconds));
+        lines.push(
+            `${variant} compared with without_code: ${withSign(moreRight, 0)} right of ${withCode.length}, ${withSign(moreSeconds, 1)} seconds per question`,
+        );
+    }
+    return lines;
 }
 
 export function withSign(value: number, decimals: number): string {

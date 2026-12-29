@@ -127,6 +127,8 @@ services:
       # CLI sets WINDOWS_PROJECTS_DIR to PROJECTS_DIR, so the bridge changes no path.
       PROJECTS_DIR: ${PROJECTS_DIR}
       WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR}
+      # Read by the plugin found-code.ts: "on" or "off". See harness.foundCode in cli/src/config.ts.
+      LOCAL_LLM_FOUND_CODE: ${FOUND_CODE}
       # git reads no config of the user, in ~/.gitconfig or ~/.config/git. Such a file, written
       # by a command you approved, could name a program in core.fsmonitor or diff.external, and
       # the git status and git diff that build runs without asking would start it. The system
@@ -163,6 +165,9 @@ services:
       # config (harness.steps); every other line is as in opencode/config/agents.
       - ${RUN_DIR}/agents:/home/opencode/.config/opencode/agents:ro
       - ./opencode/config/plugins:/home/opencode/.config/opencode/plugins:ro
+      # The search that the plugin found-code.ts imports. Not in the plugins folder: OpenCode loads
+      # each file in there as a plugin.
+      - ./opencode/config/search:/home/opencode/.config/opencode/search:ro
       - opencode-data:/home/opencode/.local
 
 networks:

@@ -74,10 +74,13 @@ export function checkSetNames(sets: string[]): void {
 // Runs a command to its end and gives what it printed. Each program that a measurement starts gets a
 // folder of its own: in WSL, a terminal can lose track of its folder on a Windows drive, and Claude
 // Code then stops with "The current working directory was deleted".
+// An exported session of OpenCode holds every file that the agent read in it.
+const MAXIMUM_OUTPUT_BYTES = 256 * 1024 * 1024;
+
 export function run(command: string, args: string[], fix: string): string {
-    const result = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const result = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: MAXIMUM_OUTPUT_BYTES });
     if (result.error !== undefined) {
-        throw new EvalError(`could not start ${command}: ${result.error.message}`, fix);
+        throw new EvalError(`could not run ${command}: ${result.error.message}`, fix);
     }
     if (result.status !== 0) {
         throw new EvalError(`${command} ${args.join(" ")} failed: ${result.stderr.trim()}`, fix);

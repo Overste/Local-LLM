@@ -1,20 +1,31 @@
 # Does the found code help the build agent?
 
-`explore_code` searches a project itself and gives the code it finds to the
-`explore` agent. The `build` agent, which you work with in OpenCode, does not
-get that code: it searches the project itself. `bin/eval-build-agent.sh` measures
-whether the found code helps that agent too, before anything is built into
-OpenCode. `bin/eval-build-agent-tasks.sh` measures the same for changes in code,
-see [Changing code](#changing-code). Both run each request in two ways:
+For the first message of a session, the plugin
+`opencode/config/plugins/found-code.ts` gives the `build` agent the code that a
+search of the project finds. `bin/eval-build-agent.sh` measures whether that code
+helps the agent. `bin/eval-build-agent-tasks.sh` measures the same for changes in
+code, see [Changing code](#changing-code). A request can run in three ways:
 
 | Variant | What the agent gets |
 |---|---|
 | `without_code` | only the request, as you would type it |
-| `with_code` | first the code that the search finds, then the same request |
+| `with_code` | first the code that the search finds, then the same request, in one message that the measurement makes |
+| `plugin` | only the request, and the plugin adds the code, as when you work in OpenCode |
 
-In both, the agent has all its own tools, and no plugin or prompt differs. The
-search is the one of `explore_code`: the words of the request, and the extra
-words that the local model proposes.
+In each, the agent has all its own tools, and no prompt differs. The plugin is
+off for the first two, whatever the config says. The search is the one of
+`explore_code`: the words of the request, and the extra words that the local model
+proposes.
+
+`with_code` is from before the plugin was built. The questions are now asked
+without code and with the plugin; `--variants` chooses others. The tasks use
+`with_code`.
+
+The measurement adds a sentence to each question, about how to answer and not to
+change files. The plugin also searches for the words of that sentence, as it does
+for each word that you type, and `with_code` searches for the question alone. On
+the questions of `eval/explore-search`, without a model, that sentence costs a
+little: the right code for 17 of 36 questions instead of 19.
 
 ## The questions
 
@@ -27,7 +38,7 @@ and [umami](https://github.com/umami-software/umami):
 **These projects are only for measuring.** Do not adjust the search or a prompt
 to a question that went wrong here.
 
-Each question is asked twice in both ways, so there are 144 runs. An answer is
+Each question is asked twice in each way, so there are 144 runs for two ways. An answer is
 right when it matches each pattern in `expect` and none in `reject`. No answer,
 or none within 5 minutes, counts as wrong.
 
@@ -35,7 +46,7 @@ or none within 5 minutes, counts as wrong.
 
 Each run is a new session in a copy of the project in your projects folder. The
 copies are removed at the end. When the agent uses a tool that changes files, the
-next question gets a new copy. The two ways follow each other for each question.
+next question gets a new copy. The ways follow each other for each question.
 
 The results are in `out/build-agent-results.jsonl`, and the prompt and the events
 of each run in `out/build-agent-runs/`. After Ctrl-C, the same command goes on
@@ -53,6 +64,10 @@ when both are true:
 
 If not, the search is not built into OpenCode. A smaller difference can be chance
 with this number of questions.
+
+Set before the plugin was built: with the plugin, at most 4 of 72 right answers
+fewer than `with_code` had. Two measurements of `with_code` gave 38 and 33, so the
+plugin is compared with their average, 35.5.
 
 ## Results
 
@@ -178,6 +193,10 @@ The gain is in the tasks where the search gave the right files: 5 of 18 runs
 solved without the code and 12 with it. In the other tasks it was 3 of 12 both
 times. This split was made after the results, so it is an idea to test and not a
 proof.
+
+The code was built into OpenCode all the same, with a setting to turn it off: the
+questions met their condition twice, and here the agent did not get worse and was
+faster.
 
 The failed runs were read by hand. One in each variant was judged too strictly: a
 good change in another place, and an unused import in a second file. Without them

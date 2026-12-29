@@ -18,7 +18,8 @@ for file in \
   "$config_dir/opencode.json" \
   "$config_dir/AGENTS.md" \
   "$config_dir/agents/build.md" \
-  "$config_dir/plugins/protect-files.ts"; do
+  "$config_dir/plugins/protect-files.ts" \
+  "$config_dir/search/found-code.ts"; do
   if [ ! -f "$file" ]; then
     missing="$missing $file"
   fi

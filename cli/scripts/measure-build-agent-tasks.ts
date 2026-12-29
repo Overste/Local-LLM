@@ -5,9 +5,9 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { resultKey, VARIANTS, withFoundCode } from "../src/build-agent-eval.ts";
+import { resultKey, withFoundCode } from "../src/build-agent-eval.ts";
 import type { BuildAgentRun, Variant } from "../src/build-agent-eval.ts";
-import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskRows, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
+import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskRows, TASK_VARIANTS, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
 import type { BuildAgentTaskResult } from "../src/build-agent-tasks-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import { formatError, HarnessError } from "../src/output.ts";
@@ -127,7 +127,7 @@ function planRuns(tasks: Task[], repeat: number): PlannedRun[] {
     const planned: PlannedRun[] = [];
     for (let attempt = 1; attempt <= repeat; attempt++) {
         for (const task of tasks) {
-            for (const variant of VARIANTS) {
+            for (const variant of TASK_VARIANTS) {
                 planned.push({ task, variant, attempt });
             }
         }
@@ -277,7 +277,7 @@ async function doTasks(plannedRuns: PlannedRun[], config: HarnessConfig, commit:
             const prompt = withFoundCode(task.prompt, found.hits);
             writeFileSync(`${fileStart}.prompt.txt`, prompt);
             const startedAt = Date.now();
-            const agentRun = await startBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, TIME_LIMIT_SECONDS, signal);
+            const agentRun = await startBuildAgent(prompt, projectDir, `${fileStart}.events.jsonl`, TIME_LIMIT_SECONDS, "off", signal);
             const seconds = found.seconds + (Date.now() - startedAt) / 1000;
             if (signal.aborted) {
                 return;

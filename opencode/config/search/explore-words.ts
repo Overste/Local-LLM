@@ -3,9 +3,14 @@
 // shares no word with code that says SESSION_LIFETIME. A model knows what programmers call such
 // things. Its words are only searched for: a word that the code does not hold finds nothing.
 
-import type { HarnessConfig } from "./config.ts";
-import { modelServerUrl } from "./model-server.ts";
-import { HarnessError } from "./output.ts";
+export interface ChatModel {
+    // Of the OpenAI-compatible API, such as http://127.0.0.1:11434/v1
+    baseUrl: string;
+    name: string;
+}
+
+// The model gave no words. The caller then searches without them.
+export class NoExtraWordsError extends Error {}
 
 // The most words taken from the model's reply. It is asked for fewer, see extraWordsPrompt.
 export const MAXIMUM_EXTRA_WORDS = 30;
@@ -62,13 +67,12 @@ function replyText(body: unknown): string | null {
     return message.content;
 }
 
-// Asks the model of the config for the extra words of a question. Ollama and the other model
-// servers both answer /v1/chat/completions. Throws a HarnessError when the model gives no reply
-// in time: the caller then searches without extra words.
-export async function askExtraWords(config: HarnessConfig, question: string, hints: string | null, signal: AbortSignal): Promise<string[]> {
-    const url = modelServerUrl(config) + "/v1/chat/completions";
+// Asks the model for the extra words of a question. Ollama and the other model servers both answer
+// /chat/completions. Throws a NoExtraWordsError when the model gives no reply in time.
+export async function askExtraWords(model: ChatModel, question: string, hints: string | null, signal: AbortSignal): Promise<string[]> {
+    const url = `${model.baseUrl}/chat/completions`;
     const request = {
-        model: config.model.name,
+        model: model.name,
         messages: [{ role: "user", content: extraWordsPrompt(question, hints) }],
         max_tokens: MAXIMUM_REPLY_TOKENS,
         // The same words for the same question, so a measurement can be repeated.
@@ -87,19 +91,19 @@ export async function askExtraWords(config: HarnessConfig, question: string, hin
             signal: AbortSignal.any([signal, AbortSignal.timeout(REPLY_TIMEOUT_MS)]),
         });
         if (!response.ok) {
-            throw new HarnessError(`POST ${url} answered ${response.status}: ${(await response.text()).trim()}`);
+            throw new NoExtraWordsError(`POST ${url} answered ${response.status}: ${(await response.text()).trim()}`);
         }
         body = await response.json();
     } catch (error) {
-        if (error instanceof HarnessError) {
+        if (error instanceof NoExtraWordsError) {
             throw error;
         }
         const reason = error instanceof Error ? error.message : String(error);
-        throw new HarnessError(`POST ${url} failed: ${reason}`);
+        throw new NoExtraWordsError(`POST ${url} failed: ${reason}`);
     }
     const text = replyText(body);
     if (text === null) {
-        throw new HarnessError(`POST ${url} answered without a text`);
+        throw new NoExtraWordsError(`POST ${url} answered without a text`);
     }
     return parseExtraWords(text);
 }

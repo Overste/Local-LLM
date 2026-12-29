@@ -1,16 +1,13 @@
 // What the measurements of the build agent share: the search before a run and the run itself. See
 // measure-build-agent.ts and measure-build-agent-tasks.ts.
 import { writeFileSync } from "node:fs";
-import { readBuildAgentRun } from "../src/build-agent-eval.ts";
+import type { SearchHit } from "../../opencode/config/search/explore-search.ts";
+import { findCode as searchForRequest } from "../../opencode/config/search/found-code.ts";
+import { filesGivenByPlugin, readBuildAgentRun } from "../src/build-agent-eval.ts";
 import type { BuildAgentRun } from "../src/build-agent-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
-import { listProjectFiles } from "../src/explore-prompt.ts";
-import { searchProject } from "../src/explore-search.ts";
-import type { SearchHit } from "../src/explore-search.ts";
-import { askExtraWords } from "../src/explore-words.ts";
-import { setOllamaKeepAlive } from "../src/model-server.ts";
-import { HarnessError } from "../src/output.ts";
-import { info, LOCAL_LLM, REPO_ROOT } from "./project-questions.ts";
+import { chatModel, setOllamaKeepAlive } from "../src/model-server.ts";
+import { info, LOCAL_LLM, REPO_ROOT, run } from "./project-questions.ts";
 
 // After this many runs in a row that did not reach the model, something is wrong.
 export const MAXIMUM_PROBLEMS_IN_A_ROW = 2;
@@ -36,21 +33,19 @@ export async function loadModel(config: HarnessConfig): Promise<void> {
     await setOllamaKeepAlive(config, LOAD_KEEP_ALIVE_SECONDS);
 }
 
-// The same search as explore_code does before its agent starts.
+// The same search as the plugin found-code.ts does.
 export async function findCode(config: HarnessConfig, projectDir: string, request: string, signal: AbortSignal): Promise<FoundCode> {
     const startedAt = Date.now();
-    let extraWords: string[] = [];
-    try {
-        extraWords = await askExtraWords(config, request, null, signal);
-    } catch (error) {
-        if (!(error instanceof HarnessError)) {
-            throw error;
-        }
-        info(`searching without extra words: ${error.what}`);
+    const { hits, problem } = await searchForRequest(projectDir, request, chatModel(config), signal);
+    if (problem !== null) {
+        info(`searched without extra words: ${problem}`);
     }
-    const hits = await searchProject(projectDir, listProjectFiles(projectDir).paths, request, null, extraWords);
     return { hits, seconds: (Date.now() - startedAt) / 1000 };
 }
+
+// Whether the plugin found-code.ts gives the agent code. A measurement decides this itself, whatever
+// the config says.
+export type FoundCodePlugin = "on" | "off";
 
 // The same start of OpenCode as in bin/eval.sh.
 export async function startBuildAgent(
@@ -58,6 +53,7 @@ export async function startBuildAgent(
     projectDir: string,
     eventsFile: string,
     timeLimitSeconds: number,
+    foundCodePlugin: FoundCodePlugin,
     signal: AbortSignal,
 ): Promise<BuildAgentRun> {
     const command = [
@@ -66,6 +62,8 @@ export async function startBuildAgent(
         "--workdir",
         projectDir,
         "require-harness",
+        "env",
+        `LOCAL_LLM_FOUND_CODE=${foundCodePlugin}`,
         "timeout",
         String(timeLimitSeconds),
         "opencode",
@@ -86,4 +84,10 @@ export async function startBuildAgent(
         agentRun.setupProblem += `: ${errorOutput.trim().split("\n").slice(-3).join("\n")}`;
     }
     return agentRun;
+}
+
+// Asks OpenCode which files the plugin gave the agent in a run.
+export function readFilesGivenByPlugin(sessionId: string, projectDir: string): string[] {
+    const command = ["exec", "--workdir", projectDir, "opencode", "session", "export", sessionId];
+    return filesGivenByPlugin(run(LOCAL_LLM, command, "run: local-llm verify"));
 }
