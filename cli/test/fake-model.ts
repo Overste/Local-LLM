@@ -89,11 +89,6 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: "{}" } }),
     },
     {
-        // checkNoSkill.
-        prompt: /^Load the skill (\S+) with the skill tool\./,
-        toolCall: (match) => ({ name: "skill", arguments: { id: match[1] } }),
-    },
-    {
         // mcp-end-to-end.ts, through the prompt of explore-prompt.ts.
         prompt: /^Question about the project in the current folder: Which value is in (\S+)\?/,
         toolCall: (match) => ({ name: "read", arguments: { path: match[1] } }),

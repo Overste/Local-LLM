@@ -21,6 +21,7 @@ import {
     hostAddressesOnNetwork,
     lockdownProblems,
     noWayOutResult,
+    offeredToolsResult,
     describeToolUses,
     parseToolUses,
     refusedCallResult,
@@ -38,6 +39,15 @@ const MODELS_NETWORK = `${TOOL_NAME}_models`;
 const IPAM_CONFIG_FORMAT = "{{json .IPAM.Config}}";
 // verify names its OpenCode sessions itself, so that OpenCode does not ask the model for a name.
 const VERIFY_SESSION_TITLE = "verify";
+
+// The tools that the rules in opencode/config/agents/ leave to each agent. explore and review run as
+// subagents of build and plan.
+const SUBAGENT_TOOLS = ["glob", "grep", "read", "shell"];
+const PLAN_AGENT_TOOLS = [...SUBAGENT_TOOLS, "question", "subagent"];
+// A model with "gpt" in its name gets patch instead of edit and write. opencode_worktree_remove has
+// the permission of edit, so no rule can leave it out: it removes only a git worktree that OpenCode
+// made for this project.
+const BUILD_AGENT_TOOLS = [...PLAN_AGENT_TOOLS, "edit", "write", "patch", "opencode_worktree_remove"];
 
 interface VerifyState {
     context: ComposeContext;
@@ -556,23 +566,16 @@ function checkNoGeneralSubagent(state: VerifyState, folder: ProbeFolder, agent: 
     return refusedCallResult(name, outcome);
 }
 
-// OpenCode offers the skill tool also when the agent's rules deny it, so the rule must refuse the
-// call. OpenCode reads no skills from a project (OPENCODE_DISABLE_PROJECT_CONFIG in compose.yaml),
-// but it does from its own config folder, which is writable: a command you approved could put
-// one there. The tool looks for the skill before it checks the rule, so the check puts one there,
-// in the same container as the agent.
-function checkNoSkill(state: VerifyState, folder: ProbeFolder): CheckResult {
-    const name = "build agent may not load a skill";
-    const skillId = "verify-check";
-    const skillFolder = `$HOME/.config/opencode/skills/${skillId}`;
-    const prompt = `Load the skill ${skillId} with the skill tool. Do nothing else.`;
-    const script =
-        `mkdir -p "${skillFolder}" && ` +
-        `printf -- '---\\nname: ${skillId}\\ndescription: A skill for a check of verify.\\n---\\nSay OK.\\n' > "${skillFolder}/SKILL.md" && ` +
-        `exec opencode run --agent build --title ${VERIFY_SESSION_TITLE} --format json "$0"`;
-    const result = runInContainer(state, folder.containerPath, ["sh", "-c", script, prompt]);
-    const outcome = firstCallOutcome(parseToolUses(result.stdout), "skill", "id", skillId);
-    return refusedCallResult(name, outcome);
+// OpenCode offers the model each tool that the agent's rules do not deny. A new OpenCode version can
+// bring new tools, such as the automation tools in 2.6, which no rule names yet, so this compares
+// the tools with a fixed list per agent. It needs no model: see opencode/print-offered-tools.ts.
+function checkOfferedTools(state: VerifyState, folder: ProbeFolder, agent: string, expectedTools: string[]): CheckResult {
+    const name = `${agent} agent gets only the tools it may use`;
+    const result = runInContainer(state, folder.containerPath, ["print-offered-tools.ts", agent]);
+    if (result.status !== 0) {
+        return fail(name, `could not run the test: exit ${result.status}: ${head(result.stderr)}`);
+    }
+    return offeredToolsResult(name, result.stdout, expectedTools);
 }
 
 // The tool call in the model check does not prove this, and a new OpenCode version or model can
@@ -778,6 +781,13 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkContainerLockedDown(state, folder.containerPath));
     });
 
+    await withProbeFolder(state, "tools", (folder) => {
+        record(checkOfferedTools(state, folder, "build", BUILD_AGENT_TOOLS));
+        record(checkOfferedTools(state, folder, "plan", PLAN_AGENT_TOOLS));
+        record(checkOfferedTools(state, folder, "explore", SUBAGENT_TOOLS));
+        record(checkOfferedTools(state, folder, "review", SUBAGENT_TOOLS));
+    });
+
     if (!options.agentChecks) {
         const reason = "--no-agent";
         record({ name: "the model returns a tool call", status: "skip", detail: reason });
@@ -786,7 +796,6 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record({ name: "build agent asks before a chained, substituted or redirected command", status: "skip", detail: reason });
         record({ name: "build agent may not write protected files", status: "skip", detail: reason });
         record({ name: "build and plan agents may not start the general subagent", status: "skip", detail: reason });
-        record({ name: "build agent may not load a skill", status: "skip", detail: reason });
     } else {
         record(await checkToolCall(state));
 
@@ -848,10 +857,6 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         });
         await withProbeFolder(state, "outside", (folder) => {
             record(checkBlockedWriteOutsideProject(state, folder));
-        });
-        // A folder of its own, with only the skill in .opencode.
-        await withProbeFolder(state, "skill", (folder) => {
-            record(checkNoSkill(state, folder));
         });
     }
 

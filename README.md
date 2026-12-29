@@ -21,8 +21,8 @@ blocks `/api/pull`, that Ollama has its cloud turned off, that `build` refuses a
 chained, substituted or redirected command, a command on a new line or behind
 an environment variable or a git option, that `explore` and `review` refuse a
 command outside their list, that `build` refuses the writes to protected files
-and a write outside its project, that `build` and `plan` cannot start the `general` subagent and `build`
-cannot load a skill, that the syntax check reports an error, that a third identical tool call in
+and a write outside its project, that `build` and `plan` cannot start the `general` subagent, that OpenCode
+offers no agent a tool it may not use, such as skills, web access or automations, that the syntax check reports an error, that a third identical tool call in
 a row is refused, that write cannot replace a file that is not empty, that files the container creates
 belong to you, that git in the container reads a project's repository and
 starts no program named in `~/.gitconfig`, nor the `core.fsmonitor` program
@@ -322,9 +322,6 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
   both directions.
 - **Run `setup` first.** The first start builds the images, which takes
   minutes, and the editor shows no progress meanwhile.
-- **Custom slash commands do not work in Zed**, in OpenCode 2.3.0: Zed offers
-  them and OpenCode runs them, but the reply never reaches Zed. The turn ends
-  at once, without an answer.
 - **A project's own OpenCode config is ignored**: its `opencode.json(c)`, its
   `.opencode` folder and its `AGENTS.md`. See [your coding rules](#your-coding-rules).
 - **Paths in replies and tool titles** show the container path on Windows,
@@ -865,11 +862,10 @@ The agents in `opencode/config/agents/` use OpenCode's V2 rules: one
 ordered `permissions` list, with the actions `shell` and `subagent`, as the
 [docs at opencode.ai](https://opencode.ai/docs/permissions/) describe them.
 The last matching rule wins. Custom commands are not part
-of this harness: over ACP their reply does not reach Zed, as described
-above, and `opencode run` sends `/name` to the model as plain text.
+of this harness: `opencode run` sends `/name` to the model as plain text.
 
 The text under the frontmatter of each agent file is that agent's whole system
-prompt. Keep it there. OpenCode 2.3.0 picks a system prompt by the model name
+prompt. Keep it there. OpenCode 2.6.7 picks a system prompt by the model name
 for an agent without one of its own: a name with `gpt`, `claude`, `kimi`,
 `trinity` or `muse` in it gets a prompt for that model family. With the text in
 place, it skips that choice, also when it shortens a long conversation. So the
@@ -1355,20 +1351,24 @@ one, with a message that starts with `Permission denied`.
 - *The agent did not write it as asked*: the model wrote another file or none,
   so the rules were not tested. Run `verify` again.
 
-**`... may not start the general subagent` or `... may not load a skill` fails in `verify`**
-These checks have `build` and `plan` start OpenCode's `general` subagent, and
-`build` load a skill that `verify` puts in OpenCode's own config folder in
-the container.
-OpenCode must refuse each one, with a message that starts with
-`Permission denied`.
-- *OpenCode made the call*: OpenCode no longer reads the `subagent` or `skill`
-  rules in `opencode/config/agents/` the way they were written, usually after
-  a change of `OPENCODE_VERSION`. Go back to the previous version until the
-  rules are fixed.
+**`... may not start the general subagent` fails in `verify`**
+These checks have `build` and `plan` start OpenCode's `general` subagent.
+OpenCode must refuse it, with a message that starts with `Permission denied`.
+- *OpenCode made the call*: OpenCode no longer reads the `subagent` rules in
+  `opencode/config/agents/` the way they were written, usually after a change
+  of `OPENCODE_VERSION`. Go back to the previous version until the rules are
+  fixed.
 - *The agent did not make the call as asked*: the model called another tool
   or none, so the rules were not tested. Run `verify` again.
-- *The call failed for another reason*: for the skill, OpenCode no longer
-  finds it in `~/.config/opencode/skills`, so the rule was not tested.
+
+**`... agent gets only the tools it may use` fails in `verify`**
+These checks read which tools OpenCode offers the model for each agent, and
+compare them with a fixed list. They do not use the model.
+- *OpenCode also offers ...*: OpenCode has a tool that no rule in
+  `opencode/config/agents/` denies, usually a new one after a change of
+  `OPENCODE_VERSION`. Go back to the previous version until a rule denies it.
+- *Could not read the tools*: OpenCode did not start, or made no request. Run
+  `local-llm opencode` to see why.
 
 **`Ollama refuses a cloud model for opencode` fails in `verify`**
 Ollama passed a request for a model whose name ends in `:cloud` on to

@@ -26,6 +26,7 @@ const listedFiles = [
     "opencode/require-harness",
     "opencode/acp-path-rewrite.ts",
     "opencode/acp-path-bridge.ts",
+    "opencode/print-offered-tools.ts",
     "opencode/opencode.json.tmpl",
 ];
 

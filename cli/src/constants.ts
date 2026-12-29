@@ -1,8 +1,8 @@
 export const TOOL_NAME = "local-llm";
-export const TOOL_VERSION = "0.2.0";
+export const TOOL_VERSION = "0.3.0";
 // The GitHub repository that publishes the releases.
 export const RELEASES_REPOSITORY = "Overste/Local-LLM";
-export const OPENCODE_VERSION = "2.3.0";
+export const OPENCODE_VERSION = "2.6.7";
 // Each image is pinned by its digest: a tag such as 22-trixie-slim moves to a new build, and
 // whoever controls the tag can put anything behind it. With "tag@digest" Docker takes the digest
 // and ignores the tag, which only says what the image is. The digest is that of the index, which
