@@ -14,7 +14,7 @@ import {
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
-const WIDE_KINDS = ["path", "tests", "long-text"];
+const WIDE_KINDS = ["path", "projects", "lines", "long-text"];
 
 let settings = null;
 let saved = null;
@@ -126,9 +126,20 @@ function makeChoices(field) {
     return group;
 }
 
-function makeTestRow(field, row, index) {
-    const rowElement = makeElement("div", "test-row", "");
-    for (const [name, label] of [["project", "Projectmap"], ["command", "Testcommando"]]) {
+// One name per line.
+function makeLines(field) {
+    const textArea = document.createElement("textarea");
+    textArea.className = "field mono";
+    textArea.rows = 4;
+    textArea.spellcheck = false;
+    textArea.value = draft[field.name];
+    textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
+    return textArea;
+}
+
+function makeProjectRow(field, row, index) {
+    const rowElement = makeElement("div", "project-row", "");
+    for (const [name, label] of [["project", "Projectmap"], ["value", field.valueLabel]]) {
         const input = document.createElement("input");
         input.type = "text";
         input.className = "field mono";
@@ -146,20 +157,24 @@ function makeTestRow(field, row, index) {
         changeDraft(field.name, draft[field.name].filter((_row, rowIndex) => rowIndex !== index));
         showForm();
     });
-    removeButton.setAttribute("aria-label", translate("Testcommando van {project} verwijderen", { project: row.project || translate("dit project") }));
+    removeButton.setAttribute("aria-label", translate("{project} verwijderen bij {field}", {
+        project: row.project || translate("Dit project"),
+        field: translate(field.label),
+    }));
     rowElement.append(removeButton);
     return rowElement;
 }
 
-function makeTests(field) {
-    const list = makeElement("div", "test-rows", "");
-    draft[field.name].forEach((row, index) => list.append(makeTestRow(field, row, index)));
+function makeProjects(field) {
+    const list = makeElement("div", "project-rows", "");
+    draft[field.name].forEach((row, index) => list.append(makeProjectRow(field, row, index)));
     const addButton = makeButton("button", translate("Project toevoegen"), () => {
-        changeDraft(field.name, [...draft[field.name], { project: "", command: "" }]);
+        changeDraft(field.name, [...draft[field.name], { project: "", value: "" }]);
         showForm();
-        document.querySelector(".test-row:last-of-type input").focus();
+        element(inputId(field)).querySelector(".project-row:last-of-type input").focus();
     });
     list.append(addButton);
+    list.id = inputId(field);
     return list;
 }
 
@@ -170,6 +185,9 @@ function makeFieldInput(field) {
     if (field.kind === "model") {
         return makeModelInput(field);
     }
+    if (field.kind === "lines") {
+        return makeLines(field);
+    }
     if (field.kind === "long-text") {
         return makeLongText(field);
     }
@@ -178,8 +196,11 @@ function makeFieldInput(field) {
 
 function makeField(field) {
     const fieldElement = makeElement("div", WIDE_KINDS.includes(field.kind) ? "form-field wide" : "form-field", "");
-    if (field.kind === "tests") {
-        fieldElement.append(makeTests(field));
+    if (field.kind === "projects") {
+        if (field.showsLabel) {
+            fieldElement.append(makeElement("p", "field-label project-rows-label", translate(field.label)));
+        }
+        fieldElement.append(makeProjects(field));
     } else if (field.kind === "choices") {
         fieldElement.append(makeChoices(field));
     } else if (field.kind === "switch") {
@@ -198,7 +219,7 @@ function makeField(field) {
     error.setAttribute("aria-live", "polite");
     fieldElement.append(error);
     if (field.help !== undefined) {
-        fieldElement.append(makeElement("p", "field-help", translate(field.help, { rulesFile: settings.rules.filePath })));
+        fieldElement.append(makeElement("p", "field-help", translate(field.help, { rulesFile: settings.rules.filePath, agent: field.agent })));
     }
     return fieldElement;
 }

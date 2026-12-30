@@ -5,7 +5,7 @@ import path from "node:path";
 import { DEFAULT_HARNESS_SETTINGS, saveConfig, type HarnessConfig } from "../src/config.ts";
 import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
-import { prepareRun, toolPaths } from "../src/prepare.ts";
+import { prepareRun, readProjectRules, toolPaths } from "../src/prepare.ts";
 import { checkProjectsDir } from "../src/projects-dir.ts";
 import { linuxHost } from "./hosts.ts";
 
@@ -17,6 +17,8 @@ const config: HarnessConfig = {
     timeZone: "Europe/Amsterdam",
     languages: [],
     testCommands: {},
+    projectRules: {},
+    protectedFiles: [],
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
@@ -47,6 +49,20 @@ test("toolPaths protects the rules file and the config folder", () => {
     const paths = toolPaths(linuxHost, { ...config, rulesFile: "/home/ann/rules.md" });
     expect(paths).toContain("/home/ann/.config/local-llm");
     expect(paths).toContain("/home/ann/rules.md");
+});
+
+test("toolPaths protects the rules of each project", () => {
+    const paths = toolPaths(linuxHost, { ...config, projectRules: { shop: "/home/ann/Projects/shop/rules.md" } });
+    expect(checkProjectsDir("/home/ann/Projects", { host: linuxHost, toolPaths: paths }))
+        .toContain("holds the tool's own files: /home/ann/Projects/shop/rules.md");
+});
+
+test("readProjectRules gives the text of each file, and names the project of a missing one", () => {
+    const rulesFile = path.join(tempDir, "shop.md");
+    fs.writeFileSync(rulesFile, "Use tabs.");
+    expect(readProjectRules(linuxHost, { ...config, projectRules: { shop: rulesFile } })).toEqual({ shop: "Use tabs." });
+    const missingFile = path.join(tempDir, "missing.md");
+    expect(() => readProjectRules(linuxHost, { ...config, projectRules: { shop: missingFile } })).toThrow(/missing\.md does not exist/);
 });
 
 test("toolPaths protects the tunnel key and its public key", () => {

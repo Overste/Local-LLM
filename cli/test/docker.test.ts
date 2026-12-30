@@ -29,6 +29,8 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             timeZone: "Europe/Amsterdam",
             languages: [],
             testCommands: {},
+            projectRules: {},
+            protectedFiles: [],
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",
@@ -134,6 +136,20 @@ test("FOUND_CODE follows harness.foundCode", () => {
     expect(composeEnvironment(context).FOUND_CODE).toBe("on");
     const withoutFoundCode = { ...context, config: { ...context.config, harness: { ...context.config.harness, foundCode: false } } };
     expect(composeEnvironment(withoutFoundCode).FOUND_CODE).toBe("off");
+});
+test("the limits and the thinking of each agent come from harness", () => {
+    const context = linuxContext("/home/ann/Projects");
+    const defaults = composeEnvironment(context);
+    expect(defaults.MEMORY_LIMIT).toBe("8g");
+    expect(defaults.TEST_TIME_LIMIT_SECONDS).toBe("300");
+    expect(defaults.AGENT_THINKING).toBe("{}");
+
+    const reasoningEffort = { build: "none", plan: null, explore: null, review: null };
+    const harness = { ...context.config.harness, memoryGigabytes: 16, testMinutes: 20, reasoningEffort };
+    const changed = composeEnvironment({ ...context, config: { ...context.config, harness } });
+    expect(changed.MEMORY_LIMIT).toBe("16g");
+    expect(changed.TEST_TIME_LIMIT_SECONDS).toBe("1200");
+    expect(changed.AGENT_THINKING).toBe('{"build":"none"}');
 });
 test("TEST_SOCKET is empty without test commands", () => {
     const context = linuxContext("/home/ann/Projects");

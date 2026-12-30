@@ -22,6 +22,7 @@ export function runsFromSource(): boolean {
 
 export function toolPaths(host: HostInfo, config: HarnessConfig): string[] {
     const paths = toolPathsForRulesFile(host, config.rulesFile);
+    paths.push(...Object.values(config.projectRules));
     // The tunnel key logs in to the model server, so the agent may not read or replace it.
     if (config.tunnel !== null) {
         paths.push(config.tunnel.sshKey);
@@ -42,23 +43,38 @@ export function toolPathsForRulesFile(host: HostInfo, rulesFile: string | null):
     return paths;
 }
 
+function readRules(rulesFile: string, missingFix: string, notAFileFix: string): string {
+    if (!fs.existsSync(rulesFile)) {
+        throw new HarnessError(`the rules file ${rulesFile} does not exist`, missingFix);
+    }
+    if (!fs.statSync(rulesFile).isFile()) {
+        throw new HarnessError(`the rules file ${rulesFile} is not a file`, notAFileFix);
+    }
+    return fs.readFileSync(rulesFile, "utf8");
+}
+
 export function readRulesFile(host: HostInfo, config: HarnessConfig): string {
     if (config.rulesFile === null) {
         return "";
     }
-    if (!fs.existsSync(config.rulesFile)) {
-        throw new HarnessError(
-            `the rules file ${config.rulesFile} does not exist`,
-            `fix rulesFile in ${configFilePath(host)}, or set it to null`,
+    return readRules(
+        config.rulesFile,
+        `fix rulesFile in ${configFilePath(host)}, or set it to null`,
+        `set rulesFile in ${configFilePath(host)} to a text file, or set it to null`,
+    );
+}
+
+// The text of the rules of each project.
+export function readProjectRules(host: HostInfo, config: HarnessConfig): Record<string, string> {
+    const rulesByProject: Record<string, string> = {};
+    for (const [project, rulesFile] of Object.entries(config.projectRules)) {
+        rulesByProject[project] = readRules(
+            rulesFile,
+            `fix the file of "${project}" in projectRules in ${configFilePath(host)}, or remove it there`,
+            `name a text file for "${project}" in projectRules in ${configFilePath(host)}, or remove it there`,
         );
     }
-    if (!fs.statSync(config.rulesFile).isFile()) {
-        throw new HarnessError(
-            `the rules file ${config.rulesFile} is not a file`,
-            `set rulesFile in ${configFilePath(host)} to a text file, or set it to null`,
-        );
-    }
-    return fs.readFileSync(config.rulesFile, "utf8");
+    return rulesByProject;
 }
 
 export function checkTunnelFiles(host: HostInfo, tunnel: TunnelSettings): void {
@@ -130,6 +146,7 @@ export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeCo
     fs.mkdirSync(runDir, { recursive: true });
     fs.writeFileSync(hostPath.join(runDir, "opencode.json"), renderOpencodeConfig(findOpencodeTemplate(), config));
     fs.writeFileSync(hostPath.join(runDir, "opencode-rules.md"), readRulesFile(host, config));
+    fs.writeFileSync(hostPath.join(runDir, "project-rules.json"), JSON.stringify(readProjectRules(host, config)));
     fs.writeFileSync(hostPath.join(runDir, "test-commands.json"), JSON.stringify(config.testCommands));
     writeAgentFiles(hostPath.join(runDir, "agents"), config);
 

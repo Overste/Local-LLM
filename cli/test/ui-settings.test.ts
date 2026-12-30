@@ -55,7 +55,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
     const names = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
     const { tunnel: _tunnel, model, harness, ...others } = config;
     const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
-    const { steps, ...harnessFields } = harness;
+    const { steps, reasoningEffort, ...harnessFields } = harness;
     const expected = [
         ...Object.keys(others),
         "model",
@@ -65,6 +65,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
         ...["temperature", "top_p", "top_k", "min_p"].map((name) => `model.sampling.${name}`),
         ...Object.keys(harnessFields).map((name) => `harness.${name}`),
         ...Object.keys(steps).map((name) => `harness.steps.${name}`),
+        ...Object.keys(reasoningEffort).map((name) => `harness.reasoningEffort.${name}`),
     ];
     expect(names.toSorted()).toEqual(expected.toSorted());
 });
@@ -117,11 +118,30 @@ test("another server uses the model itself, and back again", () => {
 });
 
 test("the tests of the projects are saved together", () => {
-    const rows = [{ project: "my.app ", command: " npm test" }, { project: "group/api", command: "go test ./..." }];
+    const rows = [{ project: "my.app ", value: " npm test" }, { project: "group/api", value: "go test ./..." }];
     config = saveOnPage({ testCommands: rows, languages: ["go"] });
     expect(config.testCommands).toEqual({ "my.app": "npm test", "group/api": "go test ./..." });
     expect(config.languages).toEqual(["go"]);
     expect(saveOnPage({ testCommands: [] }).testCommands).toEqual({});
+});
+
+// The host of these tests is a Linux one, and a real file on Windows has no Linux path.
+test.skipIf(process.platform === "win32")("the rules of the projects are saved", () => {
+    const rulesFile = path.join(tempDir, "shop-rules.md");
+    fs.writeFileSync(rulesFile, "Use tabs.");
+    config = saveOnPage({ projectRules: [{ project: "shop", value: rulesFile }] });
+    expect(config.projectRules).toEqual({ shop: rulesFile });
+});
+
+test("the protected files are saved, one on each line", () => {
+    config = saveOnPage({ protectedFiles: "LICENSE\n\n *.sql \n" });
+    expect(config.protectedFiles).toEqual(["LICENSE", "*.sql"]);
+    expect(makeDraft(config).protectedFiles).toBe("LICENSE\n*.sql");
+});
+
+test("the rules of a project need the full path of a file", () => {
+    expect(errorOf("projectRules", [{ project: "shop", value: "rules.md" }])).toContain("volledige pad");
+    expect(errorOf("projectRules", [{ project: "shop", value: "" }])).toContain("regels van shop");
 });
 
 test("a wrong value gets a Dutch error before it is sent", () => {
@@ -134,9 +154,9 @@ test("a wrong value gets a Dutch error before it is sent", () => {
     expect(errorOf("projectsDir", "projecten")).toContain("volledige pad");
     expect(errorOf("timeZone", "Europe/Amsterdm")).toContain("bestaat niet");
     expect(errorOf("model", " ")).toContain("naam van het model");
-    expect(errorOf("testCommands", [{ project: "../etc", command: "x" }])).toContain("../etc");
-    expect(errorOf("testCommands", [{ project: "a", command: "" }])).toContain("testcommando in voor a");
-    expect(errorOf("testCommands", [{ project: "a", command: "x" }, { project: "a", command: "y" }])).toContain("twee keer");
+    expect(errorOf("testCommands", [{ project: "../etc", value: "x" }])).toContain("../etc");
+    expect(errorOf("testCommands", [{ project: "a", value: "" }])).toContain("testcommando in voor a");
+    expect(errorOf("testCommands", [{ project: "a", value: "x" }, { project: "a", value: "y" }])).toContain("twee keer");
 });
 
 test("a value of before is not checked again, so it cannot block another change", () => {

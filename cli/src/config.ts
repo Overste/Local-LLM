@@ -46,6 +46,12 @@ export interface HarnessConfig {
     model: ModelSettings;
     tunnel: TunnelSettings | null;
     rulesFile: string | null;
+    // The file with the coding rules of one project, by its folder below projectsDir, such as
+    // "my-app". They come after those of rulesFile: see opencode/config/plugins/project-rules.ts.
+    projectRules: Record<string, string>;
+    // Files and folders of a project that no agent may write, besides those that the plugin
+    // protect-files.ts always refuses, such as "LICENSE" or "*.sql".
+    protectedFiles: string[];
     timeZone: string;
     // Runtimes the opencode image always holds besides Node, PHP and Python, also when no project uses
     // them: see language-packs.ts.
@@ -72,6 +78,20 @@ export interface HarnessSettings {
     // Whether build and plan get the code that a search finds for the first message of a session:
     // see opencode/config/plugins/found-code.ts.
     foundCode: boolean;
+    // How long each agent thinks. null leaves it to model.reasoningEffort. See
+    // opencode/config/plugins/agent-thinking.ts.
+    reasoningEffort: AgentReasoningEffort;
+    // The most memory that the opencode container may use, and so may the test runner.
+    memoryGigabytes: number;
+    // A run of the command in testCommands stops after this many minutes.
+    testMinutes: number;
+}
+
+export interface AgentReasoningEffort {
+    build: string | null;
+    plan: string | null;
+    explore: string | null;
+    review: string | null;
 }
 
 export interface AgentSteps {
@@ -90,9 +110,22 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     outputTokens: 16384,
     contextShare: 0.75,
     foundCode: true,
+    reasoningEffort: { build: null, plan: null, explore: null, review: null },
+    memoryGigabytes: 8,
+    testMinutes: 5,
 };
 
-const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare", "foundCode"];
+const HARNESS_FIELD_NAMES = [
+    "steps",
+    "toolOutputLines",
+    "toolOutputBytes",
+    "outputTokens",
+    "contextShare",
+    "foundCode",
+    "reasoningEffort",
+    "memoryGigabytes",
+    "testMinutes",
+];
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 const MAXIMUM_KEEP_ALIVE_MINUTES = 1440;
@@ -254,13 +287,13 @@ function parseKeepAliveMinutes(value: unknown, source: string): number | null {
 
 const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-function parseReasoningEffort(value: unknown, source: string): string | null {
+function parseReasoningEffort(value: unknown, source: string, field: string): string | null {
     // A config from before this field has none.
     if (value === undefined || value === null) {
         return null;
     }
     if (typeof value !== "string" || !REASONING_EFFORTS.includes(value)) {
-        throw configError(source, "model.reasoningEffort", `must be null or one of ${REASONING_EFFORTS.join(", ")}, not ${describeValue(value)}`);
+        throw configError(source, field, `must be null or one of ${REASONING_EFFORTS.join(", ")}, not ${describeValue(value)}`);
     }
     return value;
 }
@@ -293,7 +326,7 @@ function parseModel(value: unknown, source: string): ModelSettings {
         ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
         sampling: parseSampling(model.sampling, source),
         keepAliveMinutes: parseKeepAliveMinutes(model.keepAliveMinutes, source),
-        reasoningEffort: parseReasoningEffort(model.reasoningEffort, source),
+        reasoningEffort: parseReasoningEffort(model.reasoningEffort, source, "model.reasoningEffort"),
         draftTokens: parseDraftTokens(model.draftTokens, source),
     };
 }
@@ -350,6 +383,64 @@ function parseLanguages(value: unknown, source: string): string[] {
     return languages;
 }
 
+// True for "my-app" and "shop/api": a path that stays in the folder it starts from.
+function hasOnlyFolderNames(relativePath: string): boolean {
+    const names = relativePath.split("/");
+    return !relativePath.includes("\\") && names.every((name) => name !== "" && name !== "." && name !== "..");
+}
+
+// The name becomes a path in the container, which must stay in the projects folder.
+function refuseWrongProject(project: string, source: string, field: string): void {
+    if (!hasOnlyFolderNames(project)) {
+        throw configError(
+            source,
+            field,
+            `must name each project by its folder in projectsDir, with "/" between folders, not ${describeValue(project)}`,
+        );
+    }
+}
+
+function parseProjectRules(value: unknown, source: string, host: HostInfo): Record<string, string> {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return {};
+    }
+    const projectRules = requireRecord(value, source, "projectRules");
+    const result: Record<string, string> = {};
+    for (const [project, rulesFile] of Object.entries(projectRules)) {
+        refuseWrongProject(project, source, "projectRules");
+        if (typeof rulesFile !== "string" || !pathFor(host).isAbsolute(rulesFile)) {
+            throw configError(source, "projectRules", `must hold the full path of a file for ${describeValue(project)}, not ${describeValue(rulesFile)}`);
+        }
+        refuseControlCharacters(rulesFile, source, "projectRules");
+        result[project] = rulesFile;
+    }
+    return result;
+}
+
+function parseProtectedFiles(value: unknown, source: string): string[] {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw configError(source, "protectedFiles", `must be a list such as ["LICENSE"], not ${describeValue(value)}`);
+    }
+    const protectedFiles: string[] = [];
+    for (const pattern of value as unknown[]) {
+        if (typeof pattern !== "string" || !hasOnlyFolderNames(pattern)) {
+            throw configError(
+                source,
+                "protectedFiles",
+                `may hold only names and paths in a project, such as "LICENSE", "*.sql" or "config/secrets", not ${describeValue(pattern)}`,
+            );
+        }
+        refuseControlCharacters(pattern, source, "protectedFiles");
+        protectedFiles.push(pattern);
+    }
+    return protectedFiles;
+}
+
 function parseTestCommands(value: unknown, source: string): Record<string, string> {
     // A config from before this field has none: no project is tested.
     if (value === undefined) {
@@ -358,19 +449,32 @@ function parseTestCommands(value: unknown, source: string): Record<string, strin
     const testCommands = requireRecord(value, source, "testCommands");
     const result: Record<string, string> = {};
     for (const [project, command] of Object.entries(testCommands)) {
-        // The name becomes a path in the test container, which must stay in the projects folder.
-        const hasOnlyFolderNames = project.split("/").every((name) => name !== "" && name !== "." && name !== "..");
-        if (!hasOnlyFolderNames || project.includes("\\")) {
-            throw configError(
-                source,
-                "testCommands",
-                `must name each project by its folder in projectsDir, with "/" between folders, not ${describeValue(project)}`,
-            );
-        }
+        refuseWrongProject(project, source, "testCommands");
         if (typeof command !== "string" || command.trim() === "") {
             throw configError(source, "testCommands", `must hold a command for ${describeValue(project)}, not ${describeValue(command)}`);
         }
         result[project] = command;
+    }
+    return result;
+}
+
+function refuseUnknownAgents(settings: Record<string, unknown>, source: string, field: string): void {
+    for (const name of Object.keys(settings)) {
+        if (!(AGENT_NAMES as readonly string[]).includes(name)) {
+            throw configError(source, `${field}.${name}`, `is not an agent; use ${AGENT_NAMES.join(", ")}`);
+        }
+    }
+}
+
+function parseAgentReasoningEffort(value: unknown, source: string): AgentReasoningEffort {
+    const result: AgentReasoningEffort = { ...DEFAULT_HARNESS_SETTINGS.reasoningEffort };
+    if (value === undefined) {
+        return result;
+    }
+    const efforts = requireRecord(value, source, "harness.reasoningEffort");
+    refuseUnknownAgents(efforts, source, "harness.reasoningEffort");
+    for (const name of AGENT_NAMES) {
+        result[name] = parseReasoningEffort(efforts[name], source, `harness.reasoningEffort.${name}`);
     }
     return result;
 }
@@ -380,11 +484,7 @@ function parseSteps(value: unknown, source: string): AgentSteps {
         return { ...DEFAULT_HARNESS_SETTINGS.steps };
     }
     const steps = requireRecord(value, source, "harness.steps");
-    for (const name of Object.keys(steps)) {
-        if (!(AGENT_NAMES as readonly string[]).includes(name)) {
-            throw configError(source, `harness.steps.${name}`, `is not an agent; use ${AGENT_NAMES.join(", ")}`);
-        }
-    }
+    refuseUnknownAgents(steps, source, "harness.steps");
 
     const result: AgentSteps = { ...DEFAULT_HARNESS_SETTINGS.steps };
     for (const name of AGENT_NAMES) {
@@ -398,7 +498,7 @@ function parseSteps(value: unknown, source: string): AgentSteps {
 function parseHarness(value: unknown, source: string, contextTokens: number): HarnessSettings {
     // A config from before this field has none: OpenCode gets the defaults.
     if (value === undefined) {
-        return { ...DEFAULT_HARNESS_SETTINGS, steps: { ...DEFAULT_HARNESS_SETTINGS.steps } };
+        return structuredClone(DEFAULT_HARNESS_SETTINGS);
     }
     const harness = requireRecord(value, source, "harness");
 
@@ -412,6 +512,7 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     const result: HarnessSettings = {
         ...DEFAULT_HARNESS_SETTINGS,
         steps: parseSteps(harness.steps, source),
+        reasoningEffort: parseAgentReasoningEffort(harness.reasoningEffort, source),
     };
     if (harness.toolOutputLines !== undefined) {
         result.toolOutputLines = requireInteger(harness.toolOutputLines, source, "harness.toolOutputLines", 50, 10000);
@@ -424,6 +525,12 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     }
     if (harness.foundCode !== undefined) {
         result.foundCode = requireBoolean(harness.foundCode, source, "harness.foundCode");
+    }
+    if (harness.memoryGigabytes !== undefined) {
+        result.memoryGigabytes = requireInteger(harness.memoryGigabytes, source, "harness.memoryGigabytes", 2, 256);
+    }
+    if (harness.testMinutes !== undefined) {
+        result.testMinutes = requireInteger(harness.testMinutes, source, "harness.testMinutes", 1, 120);
     }
     if (harness.outputTokens !== undefined) {
         result.outputTokens = requireInteger(harness.outputTokens, source, "harness.outputTokens", 256, null);
@@ -465,6 +572,8 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         model,
         tunnel: parseTunnel(config.tunnel, source, host),
         rulesFile,
+        projectRules: parseProjectRules(config.projectRules, source, host),
+        protectedFiles: parseProtectedFiles(config.protectedFiles, source),
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
         testCommands: parseTestCommands(config.testCommands, source),
@@ -481,6 +590,12 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.rulesFile !== undefined) {
         merged.rulesFile = overrideFields.rulesFile;
+    }
+    if (overrideFields.projectRules !== undefined) {
+        merged.projectRules = overrideFields.projectRules;
+    }
+    if (overrideFields.protectedFiles !== undefined) {
+        merged.protectedFiles = overrideFields.protectedFiles;
     }
     if (overrideFields.timeZone !== undefined) {
         merged.timeZone = overrideFields.timeZone;
@@ -504,6 +619,10 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
         if (harnessOverride.steps !== undefined) {
             const stepsOverride = requireRecord(harnessOverride.steps, source, "harness.steps");
             harness.steps = { ...base.harness.steps, ...stepsOverride };
+        }
+        if (harnessOverride.reasoningEffort !== undefined) {
+            const effortOverride = requireRecord(harnessOverride.reasoningEffort, source, "harness.reasoningEffort");
+            harness.reasoningEffort = { ...base.harness.reasoningEffort, ...effortOverride };
         }
         merged.harness = harness;
     }

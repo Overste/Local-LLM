@@ -5,6 +5,27 @@ import { languageCode, translate } from "./language.js";
 
 const NO_CHOICE = "";
 
+const THINKING_CHOICES = [
+    { value: "none", label: "Niet nadenken" },
+    { value: "minimal", label: "Heel kort" },
+    { value: "low", label: "Kort" },
+    { value: "medium", label: "Gemiddeld" },
+    { value: "high", label: "Lang" },
+    { value: "xhigh", label: "Heel lang" },
+    { value: "max", label: "Zo lang mogelijk" },
+];
+
+function agentThinkingField(agent, label) {
+    return {
+        name: `harness.reasoningEffort.${agent}`,
+        kind: "choice",
+        label,
+        choices: [{ value: NO_CHOICE, label: "Niet apart ingesteld" }, ...THINKING_CHOICES],
+        agent,
+        help: "Alleen voor de agent {agent}. Anders geldt de keuze bij Nadenken voor het antwoord.",
+    };
+}
+
 // The agent gets the rules with every request, so long rules leave less room for code.
 const MAXIMUM_RULES_LENGTH = 20_000;
 
@@ -48,7 +69,16 @@ export const SECTIONS = [
     {
         title: "Tests",
         explanation: "Als de agent code heeft gewijzigd, draait Local-LLM vanzelf de tests van dat project. Falen er tests, dan herstelt de agent zijn wijziging.",
-        fields: [{ name: "testCommands", kind: "tests", label: "Testcommando’s", help: "Bijvoorbeeld projectmap mijn-app met testcommando npm test. De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest." }],
+        fields: [
+            {
+                name: "testCommands",
+                kind: "projects",
+                label: "Testcommando’s",
+                valueLabel: "Testcommando",
+                missingValue: "Vul een testcommando in voor {project}, zoals npm test, of verwijder het project.",
+                help: "Bijvoorbeeld projectmap mijn-app met testcommando npm test. De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest.",
+            },
+        ],
     },
     {
         title: "Je codeerregels",
@@ -71,6 +101,22 @@ export const MORE_SECTIONS = [
         explanation: "Hoe de agent aan je vraag begint.",
         fields: [
             { name: "rulesFile", kind: "path", label: "Bestand met je codeerregels", optional: true, help: "Alleen nodig als je al een tekstbestand met regels hebt. Vul dan het volledige pad in. Het bestand moet buiten je projectenmap staan. Anders typ je de regels hierboven bij Je codeerregels." },
+            {
+                name: "projectRules",
+                kind: "projects",
+                label: "Codeerregels per project",
+                showsLabel: true,
+                valueLabel: "Bestand met regels",
+                valueIsPath: true,
+                missingValue: "Vul het bestand met de regels van {project} in, of verwijder het project.",
+                help: "Deze regels gelden alleen in dat project, en komen bij je algemene regels. Vul het volledige pad van een tekstbestand in. Het bestand moet buiten je projectenmap staan.",
+            },
+            {
+                name: "protectedFiles",
+                kind: "lines",
+                label: "Bestanden die de agent niet mag veranderen",
+                help: "Zet elk bestand op een nieuwe regel, zoals LICENSE, *.sql of config/geheim. Dit geldt in elk project.",
+            },
             { name: "harness.foundCode", kind: "switch", label: "Zoek passende code bij je eerste vraag", help: "Local-LLM zoekt dan eerst zelf in je project welke code bij je vraag past, en geeft die mee aan de agent. Dit werkt alleen als de context groot genoeg is: standaard vanaf ongeveer 22.000 tokens." },
             { name: "timeZone", kind: "time-zone", label: "Tijdzone", help: "Voor de datum en tijd in de container van de agent, zoals Europe/Amsterdam." },
         ],
@@ -110,18 +156,13 @@ export const MORE_SECTIONS = [
                 name: "model.reasoningEffort",
                 kind: "choice",
                 label: "Nadenken voor het antwoord",
-                choices: [
-                    { value: NO_CHOICE, label: "Het model kiest" },
-                    { value: "none", label: "Niet nadenken" },
-                    { value: "minimal", label: "Heel kort" },
-                    { value: "low", label: "Kort" },
-                    { value: "medium", label: "Gemiddeld" },
-                    { value: "high", label: "Lang" },
-                    { value: "xhigh", label: "Heel lang" },
-                    { value: "max", label: "Zo lang mogelijk" },
-                ],
+                choices: [{ value: NO_CHOICE, label: "Het model kiest" }, ...THINKING_CHOICES],
                 help: "Langer nadenken geeft vaak een beter antwoord, maar je wacht langer. Niet elk model kent elke keuze. Kent het deze niet, dan kiest het zelf.",
             },
+            agentThinkingField("build", "Nadenken bij bouwen"),
+            agentThinkingField("plan", "Nadenken bij plannen"),
+            agentThinkingField("explore", "Nadenken bij code verkennen"),
+            agentThinkingField("review", "Nadenken bij nakijken"),
             { name: "model.draftTokens", kind: "number", label: "Vooruit gokken, in tokens", minimum: 0, maximum: 16, optional: true, onlyOllama: true, help: "Hoeveel woorddelen het model alvast raadt en daarna controleert. Dat is sneller, maar kost geheugen op je GPU. 0 zet het uit." },
             { name: "model.sampling.temperature", kind: "number", label: "Temperatuur", minimum: 0, maximum: 2, decimals: true, optional: true, onlyOllama: true, help: "Hoeveel toeval meespeelt bij het kiezen van woorden, van 0 tot en met 2. Laag is voorspelbaar, hoog geeft meer variatie." },
             { name: "model.sampling.top_p", kind: "number", label: "Top P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Laat de minst waarschijnlijke woorden weg, van 0 tot en met 1. Lager laat er meer weg." },
@@ -131,12 +172,14 @@ export const MORE_SECTIONS = [
     },
     {
         title: "Limieten",
-        explanation: "Hoeveel tekst de agent tegelijk naar het model stuurt. Te veel tekst maakt een klein model trager en slordiger. Met een groot model en veel context kun je deze getallen verhogen.",
+        explanation: "Hoeveel geheugen en tijd de agent krijgt, en hoeveel tekst hij tegelijk naar het model stuurt. Te veel tekst maakt een klein model trager en slordiger. Met een groot model en veel context kun je deze getallen verhogen.",
         fields: [
             { name: "harness.toolOutputLines", kind: "number", label: "Uitvoer per opdracht, in regels", minimum: 50, maximum: 10000, help: "Is de uitvoer van een commando langer, dan ziet de agent maar een deel. Standaard 400." },
             { name: "harness.toolOutputBytes", kind: "number", label: "Uitvoer per opdracht, in KB", minimum: 4, maximum: 1024, unit: 1024, help: "Dezelfde grens, maar dan in KB. De grens die het eerst is bereikt, telt. Standaard 16." },
             { name: "harness.outputTokens", kind: "number", label: "Langste antwoord, in tokens", minimum: 256, maximum: null, help: "Hoe lang één antwoord van het model mag zijn. Standaard 16384." },
             { name: "harness.contextShare", kind: "number", label: "Deel van de context, in procent", minimum: 50, maximum: 95, unit: 0.01, help: "Welk deel van de context de agent gebruikt. De rest is reserve, omdat hij tokens niet precies kan tellen. Standaard 75." },
+            { name: "harness.memoryGigabytes", kind: "number", label: "Geheugen van de container, in GB", minimum: 2, maximum: 256, help: "Hoeveel werkgeheugen de agent en zijn commando’s samen mogen gebruiken. Neem minder op een kleine pc en meer voor een groot project. Standaard 8." },
+            { name: "harness.testMinutes", kind: "number", label: "Langste testrun, in minuten", minimum: 1, maximum: 120, help: "Duren de tests van een project langer, dan stopt Local-LLM ze. Standaard 5." },
         ],
     },
 ];
@@ -171,7 +214,7 @@ function textToNumber(text) {
 }
 
 // What the fields hold when the page opens: text for most of them, true or false for a switch, and a
-// list for the languages and the tests.
+// list for the languages and the projects.
 /** @returns {Record<string, any>} */
 export function makeDraft(config, rulesText = "") {
     /** @type {Record<string, any>} */
@@ -181,8 +224,10 @@ export function makeDraft(config, rulesText = "") {
             draft[field.name] = config.model.ollamaBase ?? config.model.name;
         } else if (field.kind === "long-text") {
             draft[field.name] = rulesText;
-        } else if (field.kind === "tests") {
-            draft[field.name] = Object.entries(config.testCommands).map(([project, command]) => ({ project, command }));
+        } else if (field.kind === "projects") {
+            draft[field.name] = Object.entries(readConfigValue(config, field.name)).map(([project, value]) => ({ project, value }));
+        } else if (field.kind === "lines") {
+            draft[field.name] = readConfigValue(config, field.name).join("\n");
         } else if (field.kind === "number") {
             draft[field.name] = numberToText(readConfigValue(config, field.name), field);
         } else {
@@ -260,12 +305,12 @@ function timeZoneError(name) {
     }
 }
 
-function testsError(rows) {
+function projectsError(field, rows, os) {
     const projects = new Set();
     for (const row of rows) {
         const project = row.project.trim();
         if (project === "") {
-            return translate("Vul bij elk testcommando de map van het project in.");
+            return translate("Vul bij elk project de map in.");
         }
         const hasWrongName = project.split("/").some((name) => name === "" || name === "." || name === "..");
         if (hasWrongName || project.includes("\\")) {
@@ -275,8 +320,12 @@ function testsError(rows) {
             return translate("Het project {project} staat er twee keer.", { project });
         }
         projects.add(project);
-        if (row.command.trim() === "") {
-            return translate("Vul een testcommando in voor {project}, zoals npm test, of verwijder het project.", { project });
+        if (row.value.trim() === "") {
+            return translate(field.missingValue, { project });
+        }
+        const wrongPath = field.valueIsPath ? pathError(field, row.value, os) : null;
+        if (wrongPath !== null) {
+            return wrongPath;
         }
     }
     return null;
@@ -292,8 +341,8 @@ function fieldError(field, value, os) {
     if (field.kind === "time-zone") {
         return timeZoneError(value.trim());
     }
-    if (field.kind === "tests") {
-        return testsError(value);
+    if (field.kind === "projects") {
+        return projectsError(field, value, os);
     }
     if (field.kind === "long-text" && value.length > MAXIMUM_RULES_LENGTH) {
         return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: MAXIMUM_RULES_LENGTH });
@@ -330,8 +379,11 @@ function fieldValue(field, value) {
         // 55 percent is 0.55, not 0.55000000000001.
         return field.unit === undefined ? number : Math.round(number * field.unit * 1000) / 1000;
     }
-    if (field.kind === "tests") {
-        return Object.fromEntries(value.map((row) => [row.project.trim(), row.command.trim()]));
+    if (field.kind === "projects") {
+        return Object.fromEntries(value.map((row) => [row.project.trim(), row.value.trim()]));
+    }
+    if (field.kind === "lines") {
+        return value.split("\n").map((line) => line.trim()).filter((line) => line !== "");
     }
     if (typeof value === "string") {
         return value.trim() === "" ? null : value.trim();

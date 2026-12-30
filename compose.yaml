@@ -109,7 +109,7 @@ services:
       - /home/opencode:size=1g
       - /home/opencode/.config/opencode:size=128m
     pids_limit: 1024
-    mem_limit: 8g
+    mem_limit: ${MEMORY_LIMIT}
     # On Linux and macOS, PROJECTS_DIR has the same path inside the container as
     # on the host, so the project paths Zed sends over ACP also exist in here.
     # On Windows the folder is mounted at /projects.
@@ -131,6 +131,12 @@ services:
       LOCAL_LLM_FOUND_CODE: ${FOUND_CODE}
       # Read by the plugin test-after-change.ts. Empty when the config has no testCommands.
       LOCAL_LLM_TEST_SOCKET: ${TEST_SOCKET}
+      # Read by the plugin agent-thinking.ts, as JSON. "{}" when no agent has a value of its own.
+      LOCAL_LLM_AGENT_THINKING: ${AGENT_THINKING}
+      # Read by the plugin protect-files.ts, as a JSON list: protectedFiles of the config.
+      LOCAL_LLM_PROTECTED_FILES: ${PROTECTED_FILES}
+      # Read by the plugin project-rules.ts.
+      LOCAL_LLM_PROJECT_RULES: /etc/local-llm/project-rules.json
       # git reads no config of the user, in ~/.gitconfig or ~/.config/git. Such a file, written
       # by a command you approved, could name a program in core.fsmonitor or diff.external, and
       # the git status and git diff that build runs without asking would start it. The system
@@ -161,6 +167,8 @@ services:
       # global AGENTS.md.
       # OpenCode 2.x ignores the "instructions" key of opencode.json.
       - { type: bind, source: "${RUN_DIR}/opencode-rules.md", target: /home/opencode/.config/opencode/AGENTS.md, read_only: true }
+      # The text of each file in projectRules of the config, by project.
+      - { type: bind, source: "${RUN_DIR}/project-rules.json", target: /etc/local-llm/project-rules.json, read_only: true }
       # The agents and plugins from this repo. Only these folders are mounted:
       # OpenCode writes its own state into its config folder, so that cannot be
       # read-only. The CLI writes the agents into RUN_DIR with the steps of the
@@ -196,11 +204,11 @@ services:
       - /tmp:exec,size=1g
       - /home/opencode:size=1g
     pids_limit: 1024
-    mem_limit: 8g
+    mem_limit: ${MEMORY_LIMIT}
     environment:
       TZ: ${TZ}
       PROJECTS_DIR: ${PROJECTS_DIR}
-      TEST_TIME_LIMIT_SECONDS: "300"
+      TEST_TIME_LIMIT_SECONDS: ${TEST_TIME_LIMIT_SECONDS}
       GOTOOLCHAIN: local
     volumes:
       - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}", read_only: true }

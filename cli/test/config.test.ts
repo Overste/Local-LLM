@@ -23,6 +23,8 @@ const validConfig = {
     timeZone: "Europe/Amsterdam",
     languages: [],
     testCommands: {},
+    projectRules: {},
+    protectedFiles: [],
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
@@ -246,5 +248,51 @@ test("reasoningEffort and draftTokens are optional, and a wrong value is refused
     expect(applyOverride(config, override, "override.json", linuxHost).model).toMatchObject({ reasoningEffort: "none", draftTokens: 0 });
     for (const model of [{ reasoningEffort: "off" }, { reasoningEffort: false }, { draftTokens: -1 }, { draftTokens: "0" }]) {
         expect(() => applyOverride(config, { model }, "override.json", linuxHost)).toThrow(/model\.(reasoningEffort|draftTokens) must be/);
+    }
+});
+
+test("each agent can have its own reasoning effort, and an override changes only the ones it names", () => {
+    const harness = { reasoningEffort: { build: "none", plan: "high" } };
+    const config = parseConfig({ ...validConfig, harness }, "config.json", linuxHost);
+    expect(config.harness.reasoningEffort).toEqual({ build: "none", plan: "high", explore: null, review: null });
+    const overridden = applyOverride(config, { harness: { reasoningEffort: { build: "low" } } }, "override.json", linuxHost);
+    expect(overridden.harness.reasoningEffort).toEqual({ build: "low", plan: "high", explore: null, review: null });
+
+    const parse = (reasoningEffort: unknown) => () => parseConfig({ ...validConfig, harness: { reasoningEffort } }, "/x/config.json", linuxHost);
+    expect(parse({ build: "a lot" })).toThrow(/harness\.reasoningEffort\.build must be null or one of none/);
+    expect(parse({ general: "low" })).toThrow(/harness\.reasoningEffort\.general is not an agent/);
+});
+
+test("memoryGigabytes and testMinutes have a default and a range", () => {
+    const parse = (harness: unknown) => parseConfig({ ...validConfig, harness }, "/x/config.json", linuxHost).harness;
+    expect(parse({}).memoryGigabytes).toBe(8);
+    expect(parse({}).testMinutes).toBe(5);
+    expect(parse({ memoryGigabytes: 16, testMinutes: 20 })).toMatchObject({ memoryGigabytes: 16, testMinutes: 20 });
+    expect(() => parse({ memoryGigabytes: 0 })).toThrow(/harness\.memoryGigabytes must be an integer from 2 to 256/);
+    expect(() => parse({ testMinutes: 0 })).toThrow(/harness\.testMinutes must be an integer from 1 to 120/);
+});
+
+test("projectRules names a file with a full path for a folder in the projects folder", () => {
+    const parse = (projectRules: unknown) => parseConfig({ ...validConfig, projectRules }, "/x/config.json", linuxHost).projectRules;
+    expect(parse(undefined)).toEqual({});
+    expect(parse({ "shop/api": "/home/ann/rules/api.md" })).toEqual({ "shop/api": "/home/ann/rules/api.md" });
+    expect(() => parse({ "../etc": "/home/ann/rules.md" })).toThrow(/projectRules must name each project/);
+    expect(() => parse({ shop: "rules.md" })).toThrow(/projectRules must hold the full path of a file for "shop"/);
+});
+
+test("projectRules takes a Windows path on Windows", () => {
+    const projectRules = { shop: "C:\\Rules\\shop.md" };
+    const config = { ...validConfig, projectsDir: "C:\\Projects", projectRules };
+    expect(parseConfig(config, "config.json", windowsHost).projectRules).toEqual(projectRules);
+    expect(() => parseConfig({ ...validConfig, projectRules }, "config.json", linuxHost)).toThrow(/full path of a file for "shop"/);
+});
+
+test("protectedFiles holds names and paths that stay in the project", () => {
+    const parse = (protectedFiles: unknown) => parseConfig({ ...validConfig, protectedFiles }, "/x/config.json", linuxHost).protectedFiles;
+    expect(parse(undefined)).toEqual([]);
+    expect(parse(["LICENSE", "*.sql", "config/secrets"])).toEqual(["LICENSE", "*.sql", "config/secrets"]);
+    expect(() => parse("LICENSE")).toThrow(/protectedFiles must be a list/);
+    for (const pattern of ["", "/etc", "../other", "config/", "config\\secrets", 5]) {
+        expect(() => parse([pattern])).toThrow(/protectedFiles may hold only names and paths/);
     }
 });

@@ -17,6 +17,8 @@ function settingsForUp(config: HarnessConfig): unknown {
         projectsDir: config.projectsDir,
         languages: config.languages,
         timeZone: config.timeZone,
+        memoryGigabytes: config.harness.memoryGigabytes,
+        testMinutes: config.harness.testMinutes,
     };
 }
 
