@@ -16,6 +16,7 @@ function configWithName(name: string): HarnessConfig {
             testCommands: {},
             projectRules: {},
             protectedFiles: [],
+            packages: [],
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test",

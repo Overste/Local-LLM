@@ -29,6 +29,15 @@ function agentThinkingField(agent, label) {
 // The agent gets the rules with every request, so long rules leave less room for code.
 const MAXIMUM_RULES_LENGTH = 20_000;
 
+const LANGUAGE_CHOICES = [
+    { value: "cpp", label: "C en C++" },
+    { value: "elixir", label: "Elixir" },
+    { value: "go", label: "Go" },
+    { value: "java", label: "Java" },
+    { value: "ruby", label: "Ruby" },
+    { value: "rust", label: "Rust" },
+];
+
 // The page translates the texts here when it shows them.
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server. The page shows moreSections only when the user opens them.
@@ -93,19 +102,23 @@ export const GROUPS = [
         ],
         moreSections: [
             {
-                title: "Extra talen",
-                explanation: "Node, PHP en Python zitten er altijd in. Go, Java, Ruby en Rust komen er vanzelf bij als een project ze gebruikt. Kies hier alleen een taal die er altijd in moet zitten.",
+                title: "Programmeertalen",
+                explanation: "Dit gaat vanzelf. Node, PHP en Python zitten er altijd in. C, C++, Elixir, Go, Java, Ruby en Rust komen erbij zodra een project ze gebruikt.",
+                showsFoundLanguages: true,
                 fields: [
                     {
                         name: "languages",
                         kind: "choices",
-                        label: "Extra talen",
-                        choices: [
-                            { value: "go", label: "Go" },
-                            { value: "java", label: "Java" },
-                            { value: "ruby", label: "Ruby" },
-                            { value: "rust", label: "Rust" },
-                        ],
+                        label: "Altijd installeren",
+                        choices: LANGUAGE_CHOICES,
+                        help: "Alleen nodig voor een taal die Local-LLM niet zelf vindt, zoals Java in een project met Gradle.",
+                    },
+                    {
+                        name: "packages",
+                        kind: "lines",
+                        label: "Andere talen en programma’s",
+                        example: "Bijvoorbeeld:\nghc\nlua5.4",
+                        help: "Zet elk pakket van Debian op een nieuwe regel, zoals ghc voor Haskell, lua5.4 voor Lua of r-base-core voor R. Op packages.debian.org zoek je de naam op. Wat daar niet staat, zoals C# of Dart, kan er niet in.",
                     },
                 ],
             },
@@ -241,6 +254,18 @@ export const GROUPS = [
 export const SECTIONS = GROUPS.flatMap((group) => [...group.sections, ...group.moreSections]);
 
 const SAMPLING_PREFIX = "model.sampling.";
+
+/** @param {{ language: string, file: string }[]} foundLanguages */
+export function describeFoundLanguages(foundLanguages) {
+    if (foundLanguages.length === 0) {
+        return translate("Nu gevonden in je projecten: geen andere talen.");
+    }
+    const names = foundLanguages.map(({ language, file }) => {
+        const choice = LANGUAGE_CHOICES.find((candidate) => candidate.value === language);
+        return `${translate(choice.label)} (${file})`;
+    });
+    return translate("Nu gevonden in je projecten: {languages}.", { languages: names.join(", ") });
+}
 
 const ALL_FIELDS = SECTIONS.flatMap((section) => section.fields);
 

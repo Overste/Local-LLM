@@ -34,6 +34,7 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     rulesFile: "text-or-null",
     timeZone: "text",
     languages: "json",
+    packages: "json",
     testCommands: "json",
     projectRules: "json",
     protectedFiles: "json",

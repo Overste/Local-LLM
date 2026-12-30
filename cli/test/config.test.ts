@@ -25,6 +25,7 @@ const validConfig = {
     testCommands: {},
     projectRules: {},
     protectedFiles: [],
+    packages: [],
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
@@ -151,7 +152,7 @@ test("languages keeps each known language once", () => {
 
 test("languages refuses an unknown language and a value that is not a list", () => {
     expect(() => parseConfig({ ...validConfig, languages: ["cobol"] }, "/x/config.json", linuxHost)).toThrow(
-        /languages may hold only go, java, ruby, rust, not "cobol"/,
+        /languages may hold only cpp, elixir, go, java, ruby, rust, not "cobol"/,
     );
     expect(() => parseConfig({ ...validConfig, languages: "go" }, "/x/config.json", linuxHost)).toThrow(/languages must be a list/);
 });
@@ -296,4 +297,12 @@ test("protectedFiles holds names and paths that stay in the project", () => {
     for (const pattern of ["", "/etc", "../other", "config/", "config\\secrets", 5]) {
         expect(() => parse([pattern])).toThrow(/protectedFiles may hold only names and paths/);
     }
+});
+
+test("packages holds names of Debian packages, each once", () => {
+    const parse = (packages: unknown) => parseConfig({ ...validConfig, packages }, "/x/config.json", linuxHost).packages;
+    expect(parse(undefined)).toEqual([]);
+    expect(parse(["lua5.4", "ghc", "lua5.4"])).toEqual(["lua5.4", "ghc"]);
+    expect(() => parse("ghc")).toThrow(/packages must be a list/);
+    expect(() => parse(["bash-"])).toThrow(/packages may hold only names of Debian packages/);
 });

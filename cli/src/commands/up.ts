@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { configFilePath } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, hasTestCommands, runCompose, type ComposeContext } from "../docker.ts";
-import { updateFoundLanguages } from "../found-languages.ts";
+import { buildImage, updateFoundLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
@@ -62,6 +62,9 @@ export async function runUp(host: HostInfo): Promise<void> {
     if (context.runtime.kind === "other") {
         info(runtimeOtherNote(context.runtime.operatingSystem));
     }
+
+    info("building the container of the agent");
+    buildImage(context, sshConfigExists, runCommand);
 
     if (config.tunnel !== null) {
         checkTunnelFiles(host, config.tunnel);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { CONFIG_OVERRIDE_VARIABLE, DEFAULT_CONTEXT_TOKENS, DEFAULT_OLLAMA_PORT, TOOL_NAME } from "./constants.ts";
 import { configDir, pathFor, type HostInfo } from "./host.ts";
-import { LANGUAGE_NAMES } from "./language-packs.ts";
+import { isPackageName, LANGUAGE_NAMES } from "./language-packs.ts";
 import { HarnessError } from "./output.ts";
 
 export type ModelServerKind = "ollama" | "openai-compatible";
@@ -56,6 +56,8 @@ export interface HarnessConfig {
     // Runtimes the opencode image always holds besides Node, PHP and Python, also when no project uses
     // them: see language-packs.ts.
     languages: string[];
+    // Debian packages that the opencode image holds too, such as "ghc" for Haskell.
+    packages: string[];
     // The command that tests each project, by its folder below projectsDir, such as "my-app". A
     // project without one is not tested: see opencode/test-runner.ts.
     testCommands: Record<string, string>;
@@ -184,6 +186,7 @@ const FIELD_FIXES: Record<string, string> = {
     rulesFile: "set rulesFile to the full path of your coding rules, or to null",
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
     languages: "correct the list, or remove languages: the container then gets only the languages that your projects use",
+    packages: 'correct the list: it holds names such as "ghc" or "lua5.4", which you find on https://packages.debian.org/trixie/',
     testCommands: 'write each project folder with its command, such as { "my-app": "vendor/bin/phpunit" }, or remove testCommands',
     "harness.outputTokens": "lower harness.outputTokens or raise model.contextTokens, or remove harness.outputTokens for its default",
 };
@@ -387,6 +390,26 @@ function parseLanguages(value: unknown, source: string): string[] {
     return languages;
 }
 
+function parsePackages(value: unknown, source: string): string[] {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw configError(source, "packages", `must be a list such as ["ghc"], not ${describeValue(value)}`);
+    }
+    const packages: string[] = [];
+    for (const name of value as unknown[]) {
+        if (typeof name !== "string" || !isPackageName(name)) {
+            throw configError(source, "packages", `may hold only names of Debian packages, not ${describeValue(name)}`);
+        }
+        if (!packages.includes(name)) {
+            packages.push(name);
+        }
+    }
+    return packages;
+}
+
 // True for "my-app" and "shop/api": a path that stays in the folder it starts from.
 function hasOnlyFolderNames(relativePath: string): boolean {
     const names = relativePath.split("/");
@@ -583,6 +606,7 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         protectedFiles: parseProtectedFiles(config.protectedFiles, source),
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
+        packages: parsePackages(config.packages, source),
         testCommands: parseTestCommands(config.testCommands, source),
         harness: parseHarness(config.harness, source, model.contextTokens),
     };
@@ -609,6 +633,9 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.languages !== undefined) {
         merged.languages = overrideFields.languages;
+    }
+    if (overrideFields.packages !== undefined) {
+        merged.packages = overrideFields.packages;
     }
     if (overrideFields.testCommands !== undefined) {
         merged.testCommands = overrideFields.testCommands;
