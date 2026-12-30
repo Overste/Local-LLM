@@ -41,6 +41,7 @@ function standInConfig(host: HostInfo): HarnessConfig {
         rulesFile: null,
         timeZone: "UTC",
         languages: [],
+        packages: [],
         testCommands: {},
         projectRules: {},
         protectedFiles: [],

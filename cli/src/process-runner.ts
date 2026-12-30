@@ -15,6 +15,9 @@ export interface RunOptions {
 
 export type CommandRunner = (command: string, args: string[], options?: RunOptions) => CommandResult;
 
+// The log of a build that installs packages can pass the default of 1 MB, which would stop the build.
+const MAXIMUM_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 export const runCommand: CommandRunner = (command, args, options = {}) => {
     const result = spawnSync(command, args, {
         encoding: "utf8",
@@ -22,6 +25,7 @@ export const runCommand: CommandRunner = (command, args, options = {}) => {
         input: options.input,
         timeout: options.timeoutMs,
         cwd: options.cwd,
+        maxBuffer: MAXIMUM_OUTPUT_BYTES,
     });
     if (result.error !== undefined) {
         // The program could not start (not installed, not executable) or timed out.

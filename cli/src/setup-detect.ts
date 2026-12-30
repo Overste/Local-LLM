@@ -48,6 +48,7 @@ export function draftConfig(serverKind: ModelServerKind, port: number): HarnessC
         testCommands: {},
         projectRules: {},
         protectedFiles: [],
+        packages: [],
         harness: DEFAULT_HARNESS_SETTINGS,
     };
 }

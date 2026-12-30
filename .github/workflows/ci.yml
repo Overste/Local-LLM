@@ -263,13 +263,14 @@ jobs:
       - name: Show OpenCode's own help
         run: dist/local-llm-linux-x64 exec opencode --help
       # The default image above has no extra languages. This builds it with Go, which a go.mod asks
-      # for, and Ruby, which the "languages" field of the config asks for, and checks that their
-      # syntax checks run there. The proxy still runs, so "opencode" can start without a model.
-      - name: Build the image with Go and Ruby and run their syntax checks
+      # for, with those of the "languages" field of the config, and with a package of its "packages"
+      # field. It checks that they and the syntax checks run there. The proxy still runs, so
+      # "opencode" can start without a model.
+      - name: Build the image with extra languages and run them
         env:
           LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/languages.json
         run: |
-          echo '{"languages": ["ruby"]}' > "$RUNNER_TEMP/languages.json"
+          echo '{"languages": ["ruby", "cpp", "elixir"], "packages": ["lua5.4"]}' > "$RUNNER_TEMP/languages.json"
           mkdir -p "$HOME/projects-ci/go-app"
           printf 'module example.com/app\n' > "$HOME/projects-ci/go-app/go.mod"
           dist/local-llm-linux-x64 opencode --version
@@ -278,6 +279,10 @@ jobs:
           printf 'puts 1\n' > "$HOME/projects-ci/good.rb"
           printf 'def x\n  1\n' > "$HOME/projects-ci/broken.rb"
           dist/local-llm-linux-x64 exec go version
+          dist/local-llm-linux-x64 exec g++ --version
+          dist/local-llm-linux-x64 exec cmake --version
+          dist/local-llm-linux-x64 exec elixir --version
+          dist/local-llm-linux-x64 exec lua5.4 -v
           go_output="$(dist/local-llm-linux-x64 exec go-lint good.go)"
           echo "$go_output"
           grep -q "No syntax errors" <<<"$go_output"
@@ -292,6 +297,10 @@ jobs:
             echo "rb-lint passed a broken Ruby file"
             exit 1
           fi
+          echo '{"packages": ["no-such-language"]}' > "$RUNNER_TEMP/languages.json"
+          output="$(dist/local-llm-linux-x64 up 2>&1 || true)"
+          echo "$output"
+          grep -q "Debian has no package no-such-language" <<<"$output"
       # The first installation from the page. Without Ollama, setup finds the fake model, which passes
       # the checks of the agent too.
       - name: Install through the page's server

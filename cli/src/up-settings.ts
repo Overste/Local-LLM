@@ -3,7 +3,8 @@ import type { HarnessConfig } from "./config.ts";
 import { hasTestCommands } from "./docker.ts";
 import { dataDir, pathFor, type HostInfo } from "./host.ts";
 
-// The settings that only up puts to use. The others apply from the next start of OpenCode.
+// The settings that need up. The others apply from the next start of OpenCode. languages and packages
+// do too, but the build then takes minutes in which an editor shows nothing.
 function settingsForUp(config: HarnessConfig): unknown {
     const { keepAliveMinutes: _keepAliveMinutes, reasoningEffort: _reasoningEffort, ...model } = config.model;
     // Ollama's model for the review is built by up. undefined leaves the field out, as in the file of
@@ -11,9 +12,9 @@ function settingsForUp(config: HarnessConfig): unknown {
     const reviewBase = config.model.serverKind === "ollama" ? config.harness.review.model : null;
     const reviewModel = reviewBase ?? undefined;
     if (!hasTestCommands(config)) {
-        return { model, reviewModel, tunnel: config.tunnel };
+        return { model, reviewModel, tunnel: config.tunnel, languages: config.languages, packages: config.packages };
     }
-    // The test runner sees the projects folder, and its image holds the extra languages.
+    // The test runner sees the projects folder.
     return {
         model,
         reviewModel,
@@ -21,6 +22,7 @@ function settingsForUp(config: HarnessConfig): unknown {
         testCommands: config.testCommands,
         projectsDir: config.projectsDir,
         languages: config.languages,
+        packages: config.packages,
         timeZone: config.timeZone,
         memoryGigabytes: config.harness.memoryGigabytes,
         testMinutes: config.harness.testMinutes,
