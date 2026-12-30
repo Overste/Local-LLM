@@ -1450,7 +1450,7 @@ question about it, and reads what OpenCode sends the model. No model is needed.
 **`repeat guard refuses the third identical tool call in a row` fails in `verify`**
 This check has the build agent run `ls` three times in a row. The third time
 must end with the refusal of `opencode/config/plugins/repeat-guard.ts`.
-- *The third ls ended with status completed*: OpenCode no longer runs the
+- *3 of the 3 ls calls were not refused*: OpenCode no longer runs the
   plugin the way it was written, usually after a change of
   `OPENCODE_VERSION`. The agents still work, without the guard. Go back to the
   previous version until the plugin is fixed.
