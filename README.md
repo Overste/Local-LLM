@@ -1238,6 +1238,14 @@ of the Docker daemon, restart the daemon, and run `up` again. See
 [rootless Docker](#linux-with-rootless-docker). On another setup, check that
 the model server runs and that the model name in the config exists on it.
 
+**`Ollama gives the model the context of the config` fails in `verify`**
+OpenCode counts with `model.contextTokens`, but Ollama loaded the model with
+another context. With a smaller one, Ollama drops the oldest messages of a long
+conversation without a word, and the agent forgets what was said. This
+happens after a change of the config without `up`. Run `local-llm up`, then
+`verify` again. When the context stays smaller, the base model cannot take
+more: set `model.contextTokens` to the number that `verify` shows.
+
 **`the container cannot look up names on the internet` fails in `verify`**
 Docker's own DNS server passes a lookup from the container's internal network
 on to the internet. A lookup of a made-up name, such as `<data>.example.com`,
