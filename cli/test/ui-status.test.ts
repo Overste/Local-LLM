@@ -57,7 +57,7 @@ test("the services run when each one that the config needs runs", () => {
     const withTests = { ...config, testCommands: { "my-app": "npm test" } };
     expect(dockerStatus(running("relay", "ollama-proxy"), withTests).servicesRunning).toBe(false);
     expect(dockerStatus(running("relay", "ollama-proxy", "test-runner"), withTests).servicesRunning).toBe(true);
-    const withTunnel = { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false } };
+    const withTunnel = { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false, remotePort: null } };
     expect(dockerStatus(running("relay", "ollama-proxy"), withTunnel).servicesRunning).toBe(false);
 });
 

@@ -345,6 +345,48 @@ jobs:
           docker image inspect "$(cat "$RUNNER_TEMP/foreign-image")" > /dev/null
           test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
           kill "$ui_pid"
+      # The model on another computer, over SSH. This machine plays both computers: the tunnel logs in to
+      # it by its network address, and the fake model of the step before is the model there.
+      - name: Use a model on another computer through the page's server
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/remote-config
+        run: |
+          sudo systemctl start ssh
+          nohup dist/local-llm-linux-x64 ui --no-browser > "$RUNNER_TEMP/ui-remote.log" 2>&1 &
+          ui_pid=$!
+          sleep 2
+          address="$(grep -o 'http://[^ ]*' "$RUNNER_TEMP/ui-remote.log")"
+          server="${address%%/#token=*}/api"
+          token="${address##*#token=}"
+          api() {
+            curl -fsS -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"
+          }
+          place="{\"address\": \"$USER@$(hostname -I | cut -d' ' -f1)\", \"serverKind\": \"openai-compatible\", \"port\": 1234}"
+          mkdir -p ~/.ssh
+          api "$server/other-computer/access" -d '{"port": 1234}' | jq -r .line >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          fingerprint="$(api "$server/other-computer/connect" -d "{\"place\": $place}" | jq -r .fingerprint)"
+          ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub | grep -F "$fingerprint"
+          api "$server/other-computer/trust" -d "{\"hostKey\": {\"place\": $place, \"fingerprint\": \"$fingerprint\"}}"
+          connection="$(api "$server/other-computer/connect" -d "{\"place\": $place}")"
+          echo "$connection"
+          test "$(jq .connected <<<"$connection")" = true
+          model="$(jq -r '.models[0].name' <<<"$connection")"
+          api "$server/other-computer/use" -d "{\"choice\": {\"place\": $place, \"modelName\": \"$model\", \"projectsDir\": \"$HOME/projects-remote\"}}"
+          for _ in $(seq 150); do
+            if [ "$(api "$server/job" | jq '.job.finishedAt')" != null ]; then
+              break
+            fi
+            sleep 2
+          done
+          api "$server/job" | jq .job
+          test "$(api "$server/job" | jq .job.succeeded)" = true
+          # Back to this computer: up removes the tunnel.
+          test -n "$(docker ps -q --filter name=local-llm-tunnel)"
+          api "$server/other-computer/leave" -d '{}'
+          dist/local-llm-linux-x64 up
+          test -z "$(docker ps -q --filter name=local-llm-tunnel)"
+          kill "$ui_pid"
       - name: Show diagnostics
         if: failure()
         run: |

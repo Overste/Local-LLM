@@ -452,13 +452,24 @@ summary {
     gap: 20px;
 }
 
-.form-card {
-    margin: 0;
-    padding: 0 28px;
+#settings-jump {
+    margin-left: 0;
 }
 
-details.form-card {
-    padding: 16px 28px;
+.form-card {
+    margin: 0;
+    padding: 24px 28px 12px;
+    scroll-margin-top: 16px;
+}
+
+.form-card h2 {
+    font-size: 26px;
+}
+
+.form-more {
+    margin: 0;
+    padding: 12px 0;
+    border-top: 1.5px solid var(--line-soft);
 }
 
 .form-section {
@@ -469,11 +480,11 @@ details.form-card {
 }
 
 .form-section + .form-section,
-#settings-more .form-section {
+.form-more .form-section {
     border-top: 1.5px solid var(--line-soft);
 }
 
-#settings-more {
+.form-more .field-help + .form-section {
     margin-top: 20px;
 }
 
@@ -487,6 +498,25 @@ details.form-card {
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 20px;
     min-width: 0;
+}
+
+.form-ollama {
+    flex: 2 1 420px;
+    min-width: 0;
+}
+
+.form-ollama .rows {
+    margin-top: 0;
+}
+
+.form-ollama .rows li > :last-child {
+    white-space: nowrap;
+}
+
+.form-ollama pre {
+    margin-top: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .form-field {
@@ -870,7 +900,8 @@ textarea.field {
     padding-left: 22px;
 }
 
-.help a {
+.help a,
+.other-link a {
     color: var(--blue);
 }
 
@@ -1124,6 +1155,21 @@ progress::-moz-progress-bar {
 
 .install legend {
     padding: 0;
+}
+
+#other-problem:empty,
+#other-result:empty {
+    display: none;
+}
+
+#install > .other-link {
+    margin: 16px 0;
+}
+
+.other-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
 }
 
 .file-change {

@@ -11,6 +11,8 @@ import { checkInstallAnswers, readInstall } from "../ui/install.ts";
 import { addToJetBrains } from "../ui/jetbrains.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
+import { readOllama } from "../ui/ollama.ts";
+import { OtherComputer } from "../ui/other-computer.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
 import { saveRules } from "../ui/rules.ts";
 import { startUiServer } from "../ui/server.ts";
@@ -44,9 +46,11 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
             readBuilds: () => readBuilds(runCommandInBackground),
             removeBuilds: (ids) => removeBuilds(ids, runCommandInBackground),
         },
+        otherComputer: new OtherComputer(host, runCommand),
         readStatus: () => readStatus(host),
         readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
+        readOllama: () => readOllama(host, runCommand),
         readHelp: () => readHelp(host),
         listFolder: (path) => listFolder(host, path),
         addToJetBrains: () => addToJetBrains(host, programPath(), new Date()),

@@ -6,6 +6,7 @@ import { JobRunner } from "../src/ui/job.ts";
 import { readHelp } from "../src/ui/help.ts";
 import type { UiInstall } from "../src/ui/install.ts";
 import { ModelManager } from "../src/ui/models.ts";
+import { OtherComputer } from "../src/ui/other-computer.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
 import type { UiSystem } from "../src/ui/system.ts";
@@ -39,6 +40,7 @@ beforeEach(() => {
         jobs,
         readStatus: async () => STATUS,
         models: new ModelManager(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
+        otherComputer: new OtherComputer(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         readSystem: async () => SYSTEM,
         docker: {
             restartContainer: async (id) => {
@@ -50,6 +52,7 @@ beforeEach(() => {
                 dockerCalls.push(`remove ${ids.join()}`);
             },
         },
+        readOllama: () => ({ place: "unknown", containerName: null, values: {} }),
         readHelp: () => readHelp(linuxHost),
         listFolder: (path) => ({ path: path ?? "/home/ann", parent: "/home", folders: [], files: [] }),
         readSettings: async () => {
@@ -102,7 +105,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/docker-page.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/cookies.js", "/info.js", "/path-chooser.js", "/theme.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/docker-page.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/cookies.js", "/info.js", "/path-chooser.js", "/theme.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/ollama-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -124,6 +127,8 @@ test("the status needs the token", async () => {
 
     expect((await send("GET", "/api/system", { Host: host })).status).toBe(401);
     expect(JSON.parse((await send("GET", "/api/system", rightHeaders())).body)).toEqual(SYSTEM);
+    expect((await send("GET", "/api/ollama", { Host: host })).status).toBe(401);
+    expect(JSON.parse((await send("GET", "/api/ollama", rightHeaders())).body).ollama.place).toBe("unknown");
     expect((await send("GET", "/api/folders?path=/srv", { Host: host })).status).toBe(401);
     expect(JSON.parse((await send("GET", "/api/folders?path=/srv", rightHeaders())).body).path).toBe("/srv");
 });

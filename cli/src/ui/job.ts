@@ -156,6 +156,11 @@ export class JobRunner {
         return this.startWith("setup", ["setup", "--yes", `--projects-dir=${answers.projectsDir}`, `--model=${answers.modelName}`]);
     }
 
+    // The config exists already, so setup asks for no answers: it starts everything and checks it.
+    startSetupOfConfig(): boolean {
+        return this.startWith("setup", ["setup", "--yes"]);
+    }
+
     private startWith(name: JobName, args: string[]): boolean {
         if (this.isBusy()) {
             return false;
