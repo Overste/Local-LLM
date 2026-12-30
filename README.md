@@ -1638,6 +1638,17 @@ point release and the Node `-trixie-slim` image, and raise the constants in
 `docs/releases/<tag>.md`, such as `docs/releases/v0.3.0.md`: the release
 workflow puts it on the page when you push the tag, and stops without it.
 
+After a release, `bun scripts/winget-manifest.ts <version>` in `cli` writes the
+files that describe it for winget to `out/winget/<version>/`. Local-LLM is not in
+winget yet. Try the files on Windows first, in PowerShell as administrator for the
+first line:
+
+```powershell
+winget settings --enable LocalManifestFiles
+winget validate --manifest <folder with the files>
+winget install --manifest <folder with the files>
+```
+
 CI also checks the shell scripts with shellcheck and the workflows: actionlint
 for mistakes, zizmor for security problems, both without network.
 
