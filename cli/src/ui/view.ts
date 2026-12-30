@@ -1,6 +1,7 @@
 import type { Job } from "./job.ts";
 import type { Download } from "./models.ts";
 import type { UiStatus } from "./status.ts";
+import type { Container, UiSystem } from "./system.ts";
 
 // What another device on the network may see. It has the shape of what the page on this computer gets,
 // so both pages describe it with the same code, but every private part is empty.
@@ -10,6 +11,10 @@ export interface UiView {
     lastCheck: Job | null;
     // Null when nothing downloads now.
     download: Download | null;
+}
+
+export interface UiViewSystem extends Omit<UiSystem, "containers"> {
+    containers: Pick<Container, "service" | "state">[] | null;
 }
 
 // Each function below names every field, instead of removing the private ones. A new field then has no
@@ -76,5 +81,22 @@ export function makeView(status: UiStatus, job: Job | null, lastCheck: Job | nul
         job: shareJob(job),
         lastCheck: shareJob(lastCheck),
         download: shareDownload(download),
+    };
+}
+
+// Without what the page on this computer needs to do something with a container.
+export function shareSystem(system: UiSystem): UiViewSystem {
+    let containers: UiViewSystem["containers"] = null;
+    if (system.containers !== null) {
+        containers = system.containers.map((container) => ({ service: container.service, state: container.state }));
+    }
+    return {
+        modelIsElsewhere: system.modelIsElsewhere,
+        graphicsCards: system.graphicsCards,
+        loadedModels: system.loadedModels,
+        memory: system.memory,
+        disk: system.disk,
+        containers,
+        versions: system.versions,
     };
 }

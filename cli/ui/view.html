@@ -13,7 +13,10 @@
         <header class="top">
             <strong class="product">Local-LLM</strong>
             <span class="quiet" id="version"></span>
-            <select class="language" id="language" aria-label="Taal"></select>
+            <div class="page-choices">
+                <select class="page-choice" id="theme" aria-label="Thema"></select>
+                <select class="page-choice" id="language" aria-label="Taal"></select>
+            </div>
         </header>
 
         <main id="login-page" hidden>
@@ -52,7 +55,6 @@
                     <p id="check-summary"></p>
                 </section>
             </div>
-            <p id="system-message" class="bad" aria-live="polite"></p>
             <div class="system" id="system-content" hidden>
                 <p class="card" id="system-elsewhere" hidden>Het model draait op nog een andere pc. De GPU, het geheugen en de schijf hieronder zijn die van de pc met Local-LLM.</p>
                 <section class="card">

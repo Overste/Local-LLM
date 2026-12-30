@@ -4,8 +4,7 @@ import os from "node:os";
 import type { EmbeddedFile } from "../assets.ts";
 import { HarnessError } from "../output.ts";
 import { fileResponse, hasToken, jsonResponse, readBodyField, RequestError } from "./server.ts";
-import type { UiSystem } from "./system.ts";
-import type { UiView } from "./view.ts";
+import type { UiView, UiViewSystem } from "./view.ts";
 
 // The server for other devices on the network. It is not the server of the page on this computer with
 // fewer rights: it is another one, that gets no function that changes, starts or stops something.
@@ -14,7 +13,7 @@ export interface ViewServerOptions {
     password: string;
     port: number;
     readView: () => Promise<UiView>;
-    readSystem: () => Promise<UiSystem>;
+    readSystem: () => Promise<UiViewSystem>;
 }
 
 export interface ViewServer {

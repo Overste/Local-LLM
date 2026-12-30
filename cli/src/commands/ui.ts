@@ -16,7 +16,7 @@ import { startUiServer } from "../ui/server.ts";
 import { readSettings, saveSettings } from "../ui/settings.ts";
 import { readStatus } from "../ui/status.ts";
 import { readSystem } from "../ui/system.ts";
-import { makeView } from "../ui/view.ts";
+import { makeView, shareSystem } from "../ui/view.ts";
 import { describeViewAccess, networkAddresses, readsMirroredNetwork } from "../ui/view-access.ts";
 import { makePassword, startViewServer, VIEW_PORT, type ViewServer } from "../ui/view-server.ts";
 
@@ -39,7 +39,7 @@ function startView(host: HostInfo, jobs: JobRunner, models: ModelManager): ViewS
         password,
         port: VIEW_PORT,
         readView: async () => makeView(await readStatus(host), jobs.currentJob, jobs.lastCheck, models.currentDownload()),
-        readSystem: () => readSystem(host),
+        readSystem: async () => shareSystem(await readSystem(host)),
     });
     const access = describeViewAccess({
         runsInWsl: runsInWsl(host),

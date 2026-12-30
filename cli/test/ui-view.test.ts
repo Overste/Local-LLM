@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import fs from "node:fs";
 import http from "node:http";
 import type { NetworkInterfaceInfo } from "node:os";
+import path from "node:path";
 import { UI_FILES } from "../src/generated/assets.ts";
 import type { Job } from "../src/ui/job.ts";
 import type { UiStatus } from "../src/ui/status.ts";
 import type { UiSystem } from "../src/ui/system.ts";
-import { makeView } from "../src/ui/view.ts";
+import { makeView, shareSystem } from "../src/ui/view.ts";
 import { describeViewAccess, networkAddresses, readsMirroredNetwork } from "../src/ui/view-access.ts";
 import { makePassword, startViewServer, type ViewServer } from "../src/ui/view-server.ts";
 import { describeSituation } from "../ui/situation.js";
@@ -119,12 +121,12 @@ test("after many wrong passwords the right one waits too, but who is in stays in
 
 test("nothing can be changed, started, stopped or read besides the view, also with the token", async () => {
     const headers = await tokenHeaders();
-    for (const path of ["/api/job", "/api/settings", "/api/rules", "/api/models/download", "/api/models/remove", "/api/view", "/"]) {
+    for (const path of ["/api/job", "/api/settings", "/api/rules", "/api/models/download", "/api/models/remove", "/api/jetbrains", "/api/docker/restart", "/api/docker/remove-builds", "/api/view", "/"]) {
         for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
             expect((await send(method, path, headers, '{"name": "stop"}')).status).toBe(405);
         }
     }
-    for (const path of ["/api/job", "/api/settings", "/api/help", "/api/models", "/api/models/search?text=x"]) {
+    for (const path of ["/api/job", "/api/settings", "/api/help", "/api/models", "/api/models/search?text=x", "/api/docker/log?id=x", "/api/docker/builds", "/api/folders", "/api/ollama"]) {
         expect((await send("GET", path, headers)).status).toBe(404);
     }
 });
@@ -169,6 +171,38 @@ test("the view holds no paths, addresses or messages, and still gives the right 
         const headline = describeSituation(shared.status, shared.job, shared.lastCheck).headline;
         expect(headline).toBe(describeSituation(status, FAILED_CHECK, FAILED_CHECK).headline);
     }
+});
+
+test("of a container, only its name and state are shared", () => {
+    const container = { service: "relay", state: "running", id: "secret" };
+    const shared = shareSystem({ ...SYSTEM, containers: [container] } as unknown as UiSystem);
+    expect(shared.containers).toEqual([{ service: "relay", state: "running" }]);
+    expect(shareSystem({ ...SYSTEM, containers: null }).containers).toBeNull();
+});
+
+// Every file that view.js loads, also through another file.
+function filesOfViewPage(): string[] {
+    const fileNames = ["view.js"];
+    for (const fileName of fileNames) {
+        const code = fs.readFileSync(path.resolve(import.meta.dir, "..", "ui", fileName), "utf8");
+        for (const match of code.matchAll(/^import .*"\.\/(.+)";$/gm)) {
+            if (!fileNames.includes(match[1])) {
+                fileNames.push(match[1]);
+            }
+        }
+    }
+    return fileNames;
+}
+
+test("the page asks the server only for what it has, and no file that it shares asks for more", () => {
+    const calls: string[] = [];
+    for (const fileName of filesOfViewPage()) {
+        const code = fs.readFileSync(path.resolve(import.meta.dir, "..", "ui", fileName), "utf8");
+        for (const match of code.matchAll(/callServer\("([^"]+)"/g)) {
+            calls.push(`${fileName} ${match[1]}`);
+        }
+    }
+    expect(calls.toSorted()).toEqual(["view.js /api/login", "view.js /api/system", "view.js /api/view"]);
 });
 
 test("each start makes another password that is easy to type", () => {

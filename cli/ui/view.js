@@ -3,12 +3,13 @@
 
 // First: it chooses the language before the other files make anything.
 import "./language-page.js";
+import "./theme.js";
 import { element, setText } from "./elements.js";
 import { formatTime, translate } from "./language.js";
 import { describeDownload } from "./models-text.js";
 import { callServer, hasToken, removeToken, saveToken, ServerError } from "./server.js";
 import { describeAgent, describeCheck, describeSituation } from "./situation.js";
-import { refreshSystem } from "./system-page.js";
+import { computerElements, containerRows, graphicsElements, loadedModelElements, versionRows } from "./system-elements.js";
 
 const POLL_MS = 5000;
 
@@ -38,6 +39,16 @@ function show(view) {
     setText("view-connection", translate("Bijgewerkt om {time}.", { time: formatTime(new Date()) }));
 }
 
+function showSystem(system) {
+    element("system-elsewhere").hidden = !system.modelIsElsewhere;
+    element("system-graphics").replaceChildren(...graphicsElements(system));
+    element("system-models").replaceChildren(...loadedModelElements(system));
+    element("system-computer").replaceChildren(...computerElements(system));
+    element("system-containers").replaceChildren(...containerRows(system));
+    element("system-versions").replaceChildren(...versionRows(system));
+    element("system-content").hidden = false;
+}
+
 function showError(error) {
     if (error instanceof ServerError && error.status === 401) {
         // The command was started again, with another password.
@@ -57,7 +68,7 @@ async function keepLooking() {
     if (!document.hidden) {
         try {
             show(await callServer("/api/view"));
-            await refreshSystem();
+            showSystem(await callServer("/api/system"));
         } catch (error) {
             console.error(error);
             showError(error);
