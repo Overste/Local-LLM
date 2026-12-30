@@ -997,6 +997,15 @@ bin/eval-build-agent-tasks.sh --tasks video-formats  # try it with one task, 6 r
 bin/eval-build-agent-tasks.sh --report               # the results so far
 ```
 
+`bin/compare-models.sh` gives several Ollama models those same tasks and compares
+them. The models are the files in `eval/models`, chosen for a GPU with 24 GB; see
+[Comparing models](eval/build-agent/README.md#comparing-models) there:
+
+```sh
+bin/compare-models.sh --try  # one task per model, to see that each works
+bin/compare-models.sh        # 30 runs per model
+```
+
 ### Measuring the search
 
 What the search does not find, a small model rarely finds after it.
@@ -1414,6 +1423,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/build-agent/` | How `bin/eval-build-agent.sh` and `bin/eval-build-agent-tasks.sh` measure, when the found code helps enough, the questions and the tasks |
 | `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search finds the files of an answer |
 | `bin/eval-explore-search.sh` | Measure the search on three existing projects, without a model |
+| `bin/compare-models.sh` | Compare the models in `eval/models` as the `build` agent, on changes in code |
 | `bin/eval-build-agent.sh` | Measure whether the plugin `found-code.ts` helps the `build` agent, with your local model |
 | `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
 | `bin/eval-build-agent-tasks.sh` | Measure whether the found code helps the `build` agent change code, with your local model |

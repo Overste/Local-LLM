@@ -2,6 +2,7 @@
 // how its run ended, and the tables at the end.
 import type { SearchHit } from "../../opencode/config/search/explore-search.ts";
 import { filesOfFoundCodeTitle, foundCodeBeforeRequest } from "../../opencode/config/search/found-code.ts";
+import type { ModelSettings } from "./config.ts";
 import { comparableResults, sum } from "./eval-questions.ts";
 import { formatShare } from "./explore-search-score.ts";
 import { parseRunAnswer, parseRunStats, parseSessionId, parseToolUses } from "./verify-events.ts";
@@ -107,6 +108,12 @@ export function filesGivenByPlugin(exportedSession: string): string[] {
     return [];
 }
 
+// The name of the model in the results. For Ollama that is the model that "up" builds the agent model
+// from: the agent model itself has the same name for every base model.
+export function measuredModelName(model: Pick<ModelSettings, "name" | "ollamaBase">): string {
+    return model.ollamaBase ?? model.name;
+}
+
 // The run of a result, without its outcome. A measurement that starts again skips the runs it has.
 export function resultKey(
     result: Pick<BuildAgentResult, "commit" | "model" | "contextTokens" | "set" | "question" | "variant" | "attempt">,
@@ -168,6 +175,35 @@ export function questionRows(results: BuildAgentResult[]): string[][] {
         const ofQuestion = compared.filter((result) => `${result.set} ${result.question}` === name);
         const cells = variants.map((variant) => rightOfAll(ofQuestion.filter((result) => result.variant === variant)));
         rows.push([ofQuestion[0].set, ofQuestion[0].question, ...cells]);
+    }
+    return rows;
+}
+
+// One row per model and context, best first, for the runs with the plugin, as in daily use.
+export function modelRows(results: BuildAgentResult[]): string[][] {
+    const groups = new Map<string, BuildAgentResult[]>();
+    for (const result of results) {
+        if (result.variant !== "plugin") {
+            continue;
+        }
+        const key = `${result.commit} ${result.model} ${result.contextTokens}`;
+        groups.set(key, [...(groups.get(key) ?? []), result]);
+    }
+    const sortedGroups = [...groups.values()].sort((first, second) => countRight(second) / second.length - countRight(first) / first.length);
+    const rows = [["model", "context", "commit", "right", "one file", "several files", "no answer", "seconds", "tool calls", "output tokens"]];
+    for (const group of sortedGroups) {
+        rows.push([
+            group[0].model,
+            String(group[0].contextTokens),
+            group[0].commit,
+            formatShare(countRight(group), group.length),
+            rightOfAll(group.filter((result) => !result.severalFiles)),
+            rightOfAll(group.filter((result) => result.severalFiles)),
+            String(group.filter((result) => result.answer === "").length),
+            average(group.map((result) => result.seconds)).toFixed(1),
+            average(group.map((result) => result.stats.toolCalls)).toFixed(1),
+            average(group.map((result) => result.stats.outputTokens)).toFixed(0),
+        ]);
     }
     return rows;
 }

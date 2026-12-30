@@ -104,6 +104,34 @@ export function taskRows(results: BuildAgentTaskResult[]): string[][] {
     return rows;
 }
 
+// One row per model and context, best first, for the runs with the found code, as in daily use.
+export function taskModelRows(results: BuildAgentTaskResult[]): string[][] {
+    const groups = new Map<string, BuildAgentTaskResult[]>();
+    for (const result of results) {
+        if (result.variant !== "with_code") {
+            continue;
+        }
+        const key = `${result.commit} ${result.model} ${result.contextTokens}`;
+        groups.set(key, [...(groups.get(key) ?? []), result]);
+    }
+    const sortedGroups = [...groups.values()].sort((first, second) => countSolved(second) / second.length - countSolved(first) / first.length);
+    const rows = [["model", "context", "commit", "solved", "right files", "seconds", "tool calls", "failed tool calls", "output tokens"]];
+    for (const group of sortedGroups) {
+        rows.push([
+            group[0].model,
+            String(group[0].contextTokens),
+            group[0].commit,
+            formatShare(countSolved(group), group.length),
+            formatShare(countRightFiles(group), group.length),
+            average(group.map((result) => result.seconds)).toFixed(1),
+            average(group.map((result) => result.stats.toolCalls)).toFixed(1),
+            average(group.map((result) => result.stats.failedToolCalls)).toFixed(1),
+            average(group.map((result) => result.stats.outputTokens)).toFixed(0),
+        ]);
+    }
+    return rows;
+}
+
 // What decides whether the search helps, see eval/build-agent/README.md.
 export function taskDifferenceLine(results: BuildAgentTaskResult[]): string {
     const compared = comparableResults(results, TASK_VARIANTS);

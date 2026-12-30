@@ -95,32 +95,35 @@ async function postJson(url: string, body: unknown, timeoutMs: number, method = 
     }
 }
 
+// Loads a model and tells how much of it lies in the GPU's memory.
+export async function loadAndReadGpuUse(serverUrl: string, modelName: string): Promise<GpuUse> {
+    // A request without a prompt is meant to load the model, but an Ollama in a container
+    // answered it without loading. One token of an answer surely loads it.
+    await postJson(
+        `${serverUrl}/api/generate`,
+        {
+            model: modelName,
+            prompt: "OK",
+            keep_alive: LOADED_SECONDS,
+            stream: false,
+            options: { num_predict: 1 },
+        },
+        LOAD_TIMEOUT_MS,
+    );
+    const response = await fetch(`${serverUrl}/api/ps`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const body = (await response.json()) as unknown;
+    const use = parseLoadedModel(body, modelName);
+    if (use === null) {
+        throw new Error(`${serverUrl}/api/ps does not list ${modelName} with its size; it lists: ${JSON.stringify(body).slice(0, 300)}`);
+    }
+    return use;
+}
+
 async function measureGpuUse(serverUrl: string, base: string, contextTokens: number, sampling: SamplingSettings): Promise<GpuUse> {
     const createRequest = ollamaCreateRequest(GPU_CHECK_MODEL_NAME, base, contextTokens, sampling);
     await postJson(`${serverUrl}/api/create`, createRequest, REQUEST_TIMEOUT_MS);
     try {
-        // A request without a prompt is meant to load the model, but an Ollama in a container
-        // answered it without loading. One token of an answer surely loads it.
-        await postJson(
-            `${serverUrl}/api/generate`,
-            {
-                model: GPU_CHECK_MODEL_NAME,
-                prompt: "OK",
-                keep_alive: LOADED_SECONDS,
-                stream: false,
-                options: { num_predict: 1 },
-            },
-            LOAD_TIMEOUT_MS,
-        );
-        const response = await fetch(`${serverUrl}/api/ps`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-        const body = (await response.json()) as unknown;
-        const use = parseLoadedModel(body, GPU_CHECK_MODEL_NAME);
-        if (use === null) {
-            throw new Error(
-                `${serverUrl}/api/ps does not list ${GPU_CHECK_MODEL_NAME} with its size; it lists: ${JSON.stringify(body).slice(0, 300)}`,
-            );
-        }
-        return use;
+        return await loadAndReadGpuUse(serverUrl, GPU_CHECK_MODEL_NAME);
     } finally {
         await postJson(
             `${serverUrl}/api/generate`,

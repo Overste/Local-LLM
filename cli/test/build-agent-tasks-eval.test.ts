@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Variant } from "../src/build-agent-eval.ts";
-import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskRows, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
+import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskModelRows, taskRows, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
 import type { BuildAgentTaskResult } from "../src/build-agent-tasks-eval.ts";
 
 const TASKS_DIR = path.join(import.meta.dir, "../../eval/build-agent/tasks");
@@ -60,6 +60,22 @@ test("the report compares only runs that both variants have done", () => {
     expect(withCode[header.indexOf("seconds")]).toBe("14.0");
     expect(taskRows(results)[1]).toEqual(["bookstack", "faster-pump", "0/1", "1/1", "1/1", "1/1"]);
     expect(taskDifferenceLine(results)).toBe("with_code compared with without_code: +1 solved and 0 with the right files, of 1");
+});
+
+test("taskModelRows compares the models on the runs with the found code, best first", () => {
+    const results = [
+        makeResult("with_code", false, { model: "small", hasRightFiles: true }),
+        makeResult("without_code", true, { model: "small" }),
+        makeResult("with_code", true, { model: "large", seconds: 30 }),
+    ];
+    const [header, first, second, ...others] = taskModelRows(results);
+    expect(first[header.indexOf("model")]).toBe("large");
+    expect(first[header.indexOf("solved")]).toStartWith("1/1 ");
+    expect(first[header.indexOf("seconds")]).toBe("30.0");
+    expect(second[header.indexOf("model")]).toBe("small");
+    expect(second[header.indexOf("solved")]).toStartWith("0/1 ");
+    expect(second[header.indexOf("right files")]).toStartWith("1/1 ");
+    expect(others).toEqual([]);
 });
 
 test("each task has a prompt that does not name its files, a check and a solution of those files", () => {

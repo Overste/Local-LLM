@@ -1,0 +1,1 @@
+{"model": {"ollamaBase": "qwen3.8:27b-q4_K_M", "contextTokens": 65536, "sampling": {}}}

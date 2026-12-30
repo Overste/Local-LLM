@@ -12,7 +12,9 @@
 #                                                        a model
 # Options:
 #   --tasks <ids>   only these tasks
+#   --variants <names>  without_code,with_code (default both)
 #   --repeat <n>    how often each task is done in each way, default 3
+#   --require-gpu   stop when a part of the model runs on the CPU (Ollama)
 # It uses the local model of your local-llm config, and nothing online except
 # to fetch the three projects once. After Ctrl-C, the same command goes on where
 # it stopped. It runs on Linux, macOS or WSL.

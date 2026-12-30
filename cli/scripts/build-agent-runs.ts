@@ -6,8 +6,9 @@ import { findCode as searchForRequest } from "../../opencode/config/search/found
 import { filesGivenByPlugin, readBuildAgentRun } from "../src/build-agent-eval.ts";
 import type { BuildAgentRun } from "../src/build-agent-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
-import { chatModel, setOllamaKeepAlive } from "../src/model-server.ts";
-import { info, LOCAL_LLM, REPO_ROOT, run } from "./project-questions.ts";
+import { cpuPercent, fitsOnGpu, loadAndReadGpuUse } from "../src/gpu-fit.ts";
+import { chatModel, modelServerUrl, setOllamaKeepAlive } from "../src/model-server.ts";
+import { EvalError, info, LOCAL_LLM, REPO_ROOT, run } from "./project-questions.ts";
 
 // After this many runs in a row that did not reach the model, something is wrong.
 export const MAXIMUM_PROBLEMS_IN_A_ROW = 2;
@@ -31,6 +32,23 @@ export async function loadModel(config: HarnessConfig): Promise<void> {
     }
     info(`Loading the model ${config.model.name}`);
     await setOllamaKeepAlive(config, LOAD_KEEP_ALIVE_SECONDS);
+}
+
+// A model that runs partly on the CPU is several times slower, so its answers can miss the time limit
+// although the model knows them.
+export async function checkWholeModelOnGpu(config: HarnessConfig): Promise<void> {
+    if (config.model.serverKind !== "ollama") {
+        throw new EvalError("--require-gpu works only with Ollama", "leave out --require-gpu");
+    }
+    const use = await loadAndReadGpuUse(modelServerUrl(config), config.model.name);
+    const gigabytes = (use.sizeBytes / 1024 ** 3).toFixed(1);
+    if (!fitsOnGpu(use)) {
+        throw new EvalError(
+            `the model takes ${gigabytes} GiB with ${config.model.contextTokens} tokens of context, and ${cpuPercent(use)}% of it runs on the CPU`,
+            "close programs that use the GPU, set Ollama's memory settings (see the README), or lower contextTokens",
+        );
+    }
+    info(`The whole model is in the GPU's memory: ${gigabytes} GiB with ${config.model.contextTokens} tokens of context`);
 }
 
 // The same search as the plugin found-code.ts does.

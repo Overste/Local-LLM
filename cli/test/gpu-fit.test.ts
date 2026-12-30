@@ -5,6 +5,7 @@ import {
     fitsOnGpu,
     GPU_CHECK_MODEL_NAME,
     largestContextOnGpu,
+    loadAndReadGpuUse,
     parseLoadedModel,
 } from "../src/gpu-fit.ts";
 
@@ -94,4 +95,28 @@ test("largestContextOnGpu reports a machine without GPU", async () => {
 test("largestContextOnGpu reports a server error as unknown", async () => {
     const fit = await largestContextOnGpu("http://127.0.0.1:9", "qwen3.5:9b", {}, 32768, () => {});
     expect(fit.kind).toBe("unknown");
+});
+
+test("loadAndReadGpuUse loads the model with a prompt before it reads its size", async () => {
+    let loadedModel = "";
+    const server = Bun.serve({
+        port: 0,
+        async fetch(request) {
+            if (new URL(request.url).pathname === "/api/generate") {
+                const body = (await request.json()) as { model: string; prompt?: string };
+                if (body.prompt !== undefined) {
+                    loadedModel = body.model;
+                }
+                return Response.json({});
+            }
+            return Response.json({ models: [{ name: `${loadedModel}:latest`, size: 200, size_vram: 150 }] });
+        },
+    });
+    try {
+        const use = await loadAndReadGpuUse(`http://127.0.0.1:${server.port}`, "agent");
+        expect(use).toEqual({ sizeBytes: 200, vramBytes: 150 });
+        expect(fitsOnGpu(use)).toBe(false);
+    } finally {
+        await server.stop(true);
+    }
 });
