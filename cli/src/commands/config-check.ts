@@ -14,7 +14,7 @@ export interface ConfigReport {
     pathsSkipped: boolean;
 }
 
-function findWarnings(source: ConfigSource, host: HostInfo): HarnessError[] {
+export function findWarnings(source: ConfigSource, host: HostInfo): HarnessError[] {
     const warnings = findUnknownFields(source, host);
     const timeZoneProblem = findTimeZoneProblem(source);
     if (timeZoneProblem !== null) {
@@ -35,7 +35,7 @@ function collectError(errors: HarnessError[], check: () => void): void {
 }
 
 // The same checks that up does before it starts a container.
-function findPathErrors(config: HarnessConfig, host: HostInfo, runCommand: CommandRunner): HarnessError[] {
+export function findPathErrors(config: HarnessConfig, host: HostInfo, runCommand: CommandRunner): HarnessError[] {
     const errors: HarnessError[] = [];
     collectError(errors, () => {
         validateProjectsDir(config.projectsDir, { host, toolPaths: toolPaths(host, config) }, runCommand);
@@ -81,6 +81,14 @@ function formatProblem(label: string, problem: HarnessError): string {
     return `${firstLine}       fix: ${problem.fix}\n`;
 }
 
+export function formatProblems(label: string, problems: HarnessError[]): string {
+    let text = "";
+    for (const problem of problems) {
+        text += formatProblem(label, problem);
+    }
+    return text;
+}
+
 function formatCount(count: number, word: string): string {
     if (count === 1) {
         return `1 ${word}`;
@@ -89,13 +97,7 @@ function formatCount(count: number, word: string): string {
 }
 
 export function formatConfigReport(host: HostInfo, report: ConfigReport): string {
-    let text = "";
-    for (const error of report.errors) {
-        text += formatProblem("ERROR", error);
-    }
-    for (const warning of report.warnings) {
-        text += formatProblem("WARN", warning);
-    }
+    let text = formatProblems("ERROR", report.errors) + formatProblems("WARN", report.warnings);
 
     if (report.errors.length === 0) {
         text += `OK     ${configFilePath(host)}: no errors`;

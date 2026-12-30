@@ -478,14 +478,27 @@ and examples of one command, and does not run it.
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
 | `config` | Prints the loaded config as JSON |
 | `config check` | Looks for errors in the config and says how to fix each one. See [Configuration](#configuration) |
+| `config set <field> <value> ...` | Changes one or more fields of the config, and saves nothing when the result has an error. See [Configuration](#configuration) |
 | `update` | For a [run from source](#run-from-source): `git pull --ff-only`, then `up` with the new version. Changes nothing when local work is in the way |
 | `version` | Prints the version |
 
 ## Configuration
 
-`setup` writes the config file. Edit it by hand to change an answer later.
-Then run `local-llm config check`. It names every wrong field in one run and
-says how to fix it:
+`setup` writes the config file. To change an answer later, use
+`local-llm config set` with a field and its value, or several pairs at once:
+
+```sh
+local-llm config set model.contextTokens 65536
+local-llm config set testCommands.my-app "npm test" timeZone Europe/Amsterdam
+local-llm config set languages '["go", "rust"]'
+```
+
+It checks the whole config with the new values, and saves nothing when there
+is an error. It says when you have to run `up` to use the change. The rest of
+the file stays as it is.
+
+You can also edit the file by hand. Then run `local-llm config check`. It
+names every wrong field in one run and says how to fix it:
 
 ```
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
