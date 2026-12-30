@@ -366,4 +366,13 @@ export const ENGLISH_TEXTS = {
     "Zoals mijn-app": "Such as my-app",
     "Zoals npm test": "Such as npm test",
     "Zoals /home/ann/regels.md": "Such as /home/ann/rules.md",
+    "Bladeren": "Browse",
+    "Bladeren voor {subject}": "Browse for {subject}",
+    "↑ Map hierboven": "\u2191 Folder above",
+    "Kies een bestand": "Choose a file",
+    "Kies een map": "Choose a folder",
+    "Deze map kiezen": "Choose this folder",
+    "Annuleren": "Cancel",
+    "Je ziet alleen tekstbestanden: .md, .markdown en .txt.": "You see only text files: .md, .markdown and .txt.",
+    "Deze map is niet te lezen. De reden, in het Engels:\n{reason}": "This folder cannot be read. The reason:\n{reason}",
 };

@@ -1,6 +1,7 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
+import { choosePath } from "./path-chooser.js";
 import { callServer } from "./server.js";
 import {
     fieldOfServerError,
@@ -63,6 +64,20 @@ function makeInput(field) {
     input.value = draft[field.name];
     input.addEventListener("input", () => changeDraft(field.name, input.value));
     return input;
+}
+
+// The button that fills in the path of a chosen folder or file.
+function makeBrowseButton(kind, input, subject) {
+    const button = makeButton("button", translate("Bladeren"), () => {
+        choosePath(kind, input.value, (path) => {
+            input.value = path;
+            // The same as when the user types it.
+            input.dispatchEvent(new Event("input"));
+            button.focus();
+        });
+    });
+    button.setAttribute("aria-label", translate("Bladeren voor {subject}", { subject }));
+    return button;
 }
 
 function makeSelect(field, choices) {
@@ -214,6 +229,10 @@ function makeProjectRow(field, row, index) {
         const wrapper = makeElement("label", "field-label", translate(label));
         wrapper.append(input);
         rowElement.append(wrapper);
+        if (name === "value" && field.valueIsPath) {
+            rowElement.classList.add("with-browse");
+            rowElement.append(makeBrowseButton("file", input, translate(label)));
+        }
     }
     const removeButton = makeButton("button", translate("Verwijderen"), () => {
         changeDraft(field.name, draft[field.name].filter((_row, rowIndex) => rowIndex !== index));
@@ -269,6 +288,12 @@ function makeLabelRow(field, label) {
     return row;
 }
 
+function makePathRow(field, input) {
+    const row = makeElement("div", "path-row", "");
+    row.append(input, makeBrowseButton(field.chooses, input, translate(field.label)));
+    return row;
+}
+
 function makeError(field) {
     const error = makeElement("p", "field-error", "");
     error.id = errorId(field);
@@ -294,7 +319,7 @@ function makeField(field) {
         const input = makeFieldInput(field);
         input.id = inputId(field);
         input.setAttribute("aria-describedby", `${errorId(field)} ${helpId(field)}`);
-        fieldElement.append(makeLabelRow(field, label), input);
+        fieldElement.append(makeLabelRow(field, label), field.kind === "path" ? makePathRow(field, input) : input);
     }
     fieldElement.append(makeError(field));
     if (field.kind === "long-text") {

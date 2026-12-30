@@ -3,6 +3,7 @@ import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
+import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
 import { isJobName, type JobRunner } from "./job.ts";
 import type { ModelManager } from "./models.ts";
@@ -18,6 +19,7 @@ export interface UiServerOptions {
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
     readHelp: () => UiHelp;
+    listFolder: (path: string | null) => FolderList;
     models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
     saveRules: (text: string, previousText: string) => void;
@@ -192,6 +194,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/help" && request.method === "GET") {
         return jsonResponse(200, options.readHelp());
+    }
+    if (urlPath === "/api/folders" && request.method === "GET") {
+        return jsonResponse(200, options.listFolder(new URL(request.url).searchParams.get("path")));
     }
     if (urlPath === "/api/job" && request.method === "GET") {
         return jsonResponse(200, { job: options.jobs.currentJob, lastCheck: options.jobs.lastCheck });

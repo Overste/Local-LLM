@@ -36,7 +36,7 @@ export const SECTIONS = [
     {
         title: "Projectenmap",
         explanation: "De enige map die de agent mag lezen en veranderen.",
-        fields: [{ name: "projectsDir", kind: "path", label: "Volledig pad van de map", help: "Zet hierin elk project in een eigen map." }],
+        fields: [{ name: "projectsDir", kind: "path", chooses: "folder", label: "Volledig pad van de map", help: "Zet hierin elk project in een eigen map." }],
     },
     {
         title: "Model",
@@ -98,6 +98,7 @@ export const SECTIONS = [
                 label: "Volledig pad van het bestand",
                 optional: true,
                 onlyUnreadableRules: true,
+                chooses: "file",
                 help: "Vul het pad van een ander bestand in. Maak je dit veld leeg, dan kun je na het opslaan nieuwe regels typen.",
             },
             {

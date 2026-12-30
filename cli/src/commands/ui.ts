@@ -3,6 +3,7 @@ import { UI_FILES } from "../generated/assets.ts";
 import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
 import { runCommand } from "../process-runner.ts";
+import { listFolder } from "../ui/folders.ts";
 import { readHelp } from "../ui/help.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
@@ -37,6 +38,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
         readHelp: () => readHelp(host),
+        listFolder: (path) => listFolder(host, path),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
         saveRules: (text, previousText) => saveRules(host, text, previousText, runCommand),
     });
