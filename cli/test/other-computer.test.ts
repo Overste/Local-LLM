@@ -14,6 +14,9 @@ import { accessCommand, addressError, describeProblem, portError } from "../ui/o
 const noCommands: CommandRunner = () => ({ status: 1, stdout: "", stderr: "" });
 const PLACE = { address: "ann@192.168.1.20", serverKind: "ollama" as const, port: 11434 };
 
+// These pretend to run on Linux with a real home folder, which on Windows has no Linux path.
+const testWithHome = test.skipIf(process.platform === "win32");
+
 let homeDir = "";
 let host: HostInfo;
 let otherComputer: OtherComputer;
@@ -28,7 +31,7 @@ afterEach(() => {
     fs.rmSync(homeDir, { recursive: true, force: true });
 });
 
-test("the first installation makes a config with the tunnel", async () => {
+testWithHome("the first installation makes a config with the tunnel", async () => {
     expect(otherComputer.read().projectsDir).not.toBeNull();
     const answer = await otherComputer.use({ place: PLACE, modelName: "qwen3.6:27b", projectsDir: "~/Projects" });
     expect(answer).toEqual({ saved: true, isFirstInstall: true });
@@ -42,7 +45,7 @@ test("the first installation makes a config with the tunnel", async () => {
     expect(otherComputer.read()).toEqual({ current: PLACE, projectsDir: null });
 });
 
-test("an existing config keeps its other settings, and can go back to this computer", async () => {
+testWithHome("an existing config keeps its other settings, and can go back to this computer", async () => {
     await otherComputer.use({ place: PLACE, modelName: "gemma4:e4b", projectsDir: "~/Projects" });
     otherComputer.leave();
     expect(loadConfig(host).tunnel).toBeNull();
