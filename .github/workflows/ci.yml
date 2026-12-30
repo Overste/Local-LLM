@@ -195,6 +195,9 @@ jobs:
           output="$(timeout 120 dist/local-llm-linux-x64 opencode run --agent build --title test "Say hi." 2>&1 || true)"
           echo "$output"
           grep -q "The model server does not answer" <<<"$output"
+      # "local-llm opencode --help" shows the help of local-llm and names this command for OpenCode's own.
+      - name: Show OpenCode's own help
+        run: dist/local-llm-linux-x64 exec opencode --help
       # The default image above has no extra languages. This builds it with Go and Ruby, as the
       # "languages" field of the config asks, and checks that their syntax checks run there.
       - name: Build the image with Go and Ruby and run their syntax checks
