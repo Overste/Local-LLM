@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { HarnessConfig } from "./config.ts";
+import { useProfile, type HarnessConfig } from "./config.ts";
 import { hasTestCommands } from "./docker.ts";
 import { dataDir, pathFor, type HostInfo } from "./host.ts";
 
@@ -24,8 +24,11 @@ function settingsForUp(config: HarnessConfig): unknown {
     };
 }
 
-export function needsUp(before: HarnessConfig, after: HarnessConfig): boolean {
-    return !Bun.deepEquals(settingsForUp(before), settingsForUp(after));
+// Both are the config as the file holds it, so before the profile that it chooses.
+export function needsUp(before: HarnessConfig, after: HarnessConfig, host: HostInfo): boolean {
+    const settingsBefore = settingsForUp(useProfile(before, before.profile, host));
+    const settingsAfter = settingsForUp(useProfile(after, after.profile, host));
+    return !Bun.deepEquals(settingsBefore, settingsAfter);
 }
 
 function lastUpFilePath(host: HostInfo): string {

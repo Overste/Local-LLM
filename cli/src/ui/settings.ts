@@ -1,6 +1,6 @@
 import { PathFieldError } from "../commands/config-check.ts";
 import { changeConfig, type ConfigChange } from "../commands/config-set.ts";
-import { ConfigFieldError, isRecord, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
+import { ConfigFieldError, isRecord, modelsOfProfiles, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
 import { findLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo, type OperatingSystem } from "../host.ts";
 import { listModels } from "../model-server.ts";
@@ -48,15 +48,17 @@ export function isSettingChanges(value: unknown): value is ConfigChange[] {
     });
 }
 
-async function modelsToChoose(config: HarnessConfig): Promise<string[]> {
+async function modelsToChoose(config: HarnessConfig, host: HostInfo): Promise<string[]> {
     let names: string[];
     try {
         names = await listModels(config);
     } catch {
         return [];
     }
-    const builtName = config.model.ollamaBase === null ? null : config.model.name;
-    return names.filter((name) => name !== builtName && name !== `${builtName}:latest`).sort();
+    const builtNames = modelsOfProfiles(config, host)
+        .filter((model) => model.ollamaBase !== null)
+        .map((model) => model.name);
+    return names.filter((name) => !builtNames.includes(name.replace(/:latest$/, ""))).sort();
 }
 
 export function foundLanguages(projectsDir: string, host: HostInfo): FoundLanguage[] {
@@ -77,7 +79,7 @@ export async function readSettings(host: HostInfo): Promise<UiSettings> {
         filePath: configFile.filePath,
         os: host.os,
         config,
-        models: await modelsToChoose(config),
+        models: await modelsToChoose(config, host),
         rules: readRules(host, config.rulesFile),
         foundLanguages: foundLanguages(config.projectsDir, host),
     };

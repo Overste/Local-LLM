@@ -2,7 +2,7 @@ import { element, makeButton, makeElement, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "./models-text.js";
 import { callServer } from "./server.js";
-import { findChanges, makeDraft } from "./settings-form.js";
+import { draftWithModel, findChanges, makeDraft } from "./settings-form.js";
 
 // Asking after each letter would send many requests to ollama.com.
 const SUGGESTION_DELAY_MS = 400;
@@ -37,7 +37,7 @@ async function run(action) {
 async function chooseModel(name) {
     const settings = await callServer("/api/settings");
     const saved = makeDraft(settings.config);
-    const answer = await callServer("/api/settings", { changes: findChanges(saved, { ...saved, model: name }) });
+    const answer = await callServer("/api/settings", { changes: findChanges(saved, draftWithModel(settings.config, name)) });
     if (!answer.saved) {
         throw new Error(answer.errors.map((error) => error.what).join("\n"));
     }
