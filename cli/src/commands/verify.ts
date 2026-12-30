@@ -28,6 +28,7 @@ import {
     parseToolUses,
     refusedCallResult,
 } from "../verify-events.ts";
+import { checkLlamaServerContext, checkLlamaServerFetchesNoUrls } from "../server-checks.ts";
 import type { CheckResult, ToolUse } from "../verify-events.ts";
 import { containerRunArgs, currentContainerOwner, gitReadOnlyMounts, hostToContainerPath } from "./opencode.ts";
 
@@ -839,6 +840,9 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         if (state.config.model.serverKind === "ollama") {
             record(await checkModelContext(state.config));
             record(checkOllamaCloudOff(state, folder.containerPath));
+        } else {
+            record(await checkLlamaServerContext(state.config));
+            record(await checkLlamaServerFetchesNoUrls(state.config));
         }
         record(checkNoOtherWayOut(state, folder.containerPath));
         record(checkNoNameLookup(state, folder.containerPath));

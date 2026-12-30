@@ -24,6 +24,7 @@ export const CHECK_GROUPS = [
             "the container cannot look up names on the internet": "De agent kan geen adressen op internet opzoeken",
             "ollama-proxy blocks Ollama's pull for opencode": "De agent kan geen modellen laten downloaden",
             "Ollama refuses a cloud model for opencode": "Ollama weigert modellen in de cloud",
+            "llama-server fetches no image from the internet": "De modelserver haalt geen afbeeldingen van internet",
             "the opencode container has no capabilities, no new privileges, a read-only root and limits for processes, memory and its tmpfs folders":
                 "De container heeft geen extra rechten en vaste limieten",
             "the test runner answers, cannot change a project and has no network":
@@ -47,6 +48,7 @@ export const CHECK_GROUPS = [
         checks: {
             "model endpoint answers": "De modelserver is bereikbaar",
             "Ollama gives the model the context of the config": "Ollama gebruikt de context uit je instellingen",
+            "llama-server has the context of the config": "De modelserver heeft de context uit je instellingen",
             "opencode loads its config": "De agent leest zijn instellingen",
             "the opencode container has OpenCode's config, rules, agents and plugins": "De agent heeft zijn regels en plugins",
             "the model returns a tool call": "Het model kan tools gebruiken",
