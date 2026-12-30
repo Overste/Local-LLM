@@ -1,3 +1,4 @@
+import { runConfigCheck } from "./commands/config-check.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
 import { runSetup } from "./commands/setup.ts";
@@ -21,6 +22,7 @@ commands:
   verify   check the safety guarantees (--no-agent skips the tool-call check and the
            build-agent checks; the chat-reply check still needs the model)
   config   print the loaded config as JSON
+           (config check: look for errors in it and say how to fix them)
   setup    ask the questions, save the config, then run up and verify
            (--yes takes the answers setup finds on this machine and asks nothing)
   new-project  make a new project folder with a git repository
@@ -51,6 +53,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
         return runVerify(currentHost(), { agentChecks: args[0] !== "--no-agent" });
     }
     if (command === "config") {
+        if (args.length === 1 && args[0] === "check") {
+            return runConfigCheck(currentHost());
+        }
+        if (args.length > 0) {
+            process.stderr.write(`${USAGE}\n`);
+            return 2;
+        }
         const config = loadConfig(currentHost());
         process.stdout.write(`${JSON.stringify(config, null, 4)}\n`);
         return 0;

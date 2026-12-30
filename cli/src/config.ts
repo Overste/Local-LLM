@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { CONFIG_OVERRIDE_VARIABLE, TOOL_NAME } from "./constants.ts";
+import { CONFIG_OVERRIDE_VARIABLE, DEFAULT_CONTEXT_TOKENS, DEFAULT_OLLAMA_PORT, TOOL_NAME } from "./constants.ts";
 import { configDir, pathFor, type HostInfo } from "./host.ts";
 import { LANGUAGE_NAMES } from "./language-packs.ts";
 import { HarnessError } from "./output.ts";
@@ -88,16 +88,54 @@ export function configFilePath(host: HostInfo): string {
     return pathFor(host).join(configDir(host), "config.json");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function describeValue(value: unknown): string {
-    return JSON.stringify(value) ?? String(value);
+    if (value === undefined) {
+        return "left out";
+    }
+    return JSON.stringify(value);
 }
 
-function configError(source: string, field: string, problem: string, fix?: string): HarnessError {
-    return new HarnessError(`${source}: ${field} ${problem}`, fix);
+// A wrong value in the config, with the field that holds it, such as "model.port".
+export class ConfigFieldError extends HarnessError {
+    readonly field: string;
+
+    constructor(source: string, field: string, problem: string, fix: string) {
+        super(`${source}: ${field} ${problem}`, fix);
+        this.field = field;
+    }
+}
+
+// setup keeps a config that exists, so with a wrong one it stops on the same error.
+const START_OVER_FIX = `To start over, rename the file and run: ${TOOL_NAME} setup`;
+
+const FIELD_FIXES: Record<string, string> = {
+    config: START_OVER_FIX,
+    override: 'write an object with only the fields to change, such as { "timeZone": "UTC" }',
+    projectsDir: "set projectsDir to the full path of the folder that OpenCode may change",
+    model: `set the fields of model as the README describes. ${START_OVER_FIX}`,
+    "model.serverKind": 'set model.serverKind to "ollama" for Ollama, or "openai-compatible" for another server',
+    "model.port": `set model.port to the port of your model server, by default ${DEFAULT_OLLAMA_PORT} for Ollama; a number has no quotes`,
+    "model.name": 'set model.name to "agent" for Ollama, or to the name the model has on your server',
+    "model.contextTokens": `set model.contextTokens to the context size, such as ${DEFAULT_CONTEXT_TOKENS}; a number has no quotes`,
+    "model.ollamaBase": "set model.ollamaBase to a model from `ollama list`, or to null for another server than Ollama",
+    "model.sampling": "set model.sampling to {} to keep the values of the base model",
+    tunnel: "set tunnel to null for a model server on this computer, or to an object with sshHost, sshKey and useAgent",
+    "tunnel.sshHost": 'set tunnel.sshHost to the SSH address of the model server, such as "ann@gpu-pc"',
+    "tunnel.sshKey": `set tunnel.sshKey to the full path of the tunnel's key, which ${TOOL_NAME} setup creates`,
+    "tunnel.useAgent": "set tunnel.useAgent to false, or to true to use the SSH agent",
+    rulesFile: "set rulesFile to the full path of your coding rules, or to null",
+    timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
+    languages: "correct the list, or remove languages: the container then holds Node, PHP and Python only",
+    "harness.outputTokens": "lower harness.outputTokens or raise model.contextTokens, or remove harness.outputTokens for its default",
+};
+
+function configError(source: string, field: string, problem: string, fix?: string): ConfigFieldError {
+    const fieldFix = fix ?? FIELD_FIXES[field] ?? `correct ${field}, or remove it to get its default`;
+    return new ConfigFieldError(source, field, problem, fieldFix);
 }
 
 function requireRecord(value: unknown, source: string, field: string): Record<string, unknown> {
@@ -112,6 +150,18 @@ function requireNonEmptyString(value: unknown, source: string, field: string): s
         throw configError(source, field, `must be a non-empty string, not ${describeValue(value)}`);
     }
     return value;
+}
+
+// JSON reads "E:\repositories" as a path with a carriage return in it.
+function refuseControlCharacters(filePath: string, source: string, field: string): void {
+    if (/[\u0000-\u001f]/.test(filePath)) {
+        throw configError(
+            source,
+            field,
+            `holds a control character: ${describeValue(filePath)}`,
+            'write each backslash in a Windows path twice, such as "E:\\\\projects"',
+        );
+    }
 }
 
 function requireNullableNonEmptyString(value: unknown, source: string, field: string): string | null {
@@ -214,6 +264,7 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
     }
 
     const sshKey = requireNonEmptyString(tunnel.sshKey, source, "tunnel.sshKey");
+    refuseControlCharacters(sshKey, source, "tunnel.sshKey");
 
     const useAgent = requireBoolean(tunnel.useAgent, source, "tunnel.useAgent");
     if (useAgent && host.os === "win32") {
@@ -322,17 +373,23 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
     const config = requireRecord(value, source, "config");
 
     const projectsDir = requireNonEmptyString(config.projectsDir, source, "projectsDir");
+    refuseControlCharacters(projectsDir, source, "projectsDir");
     if (!pathFor(host).isAbsolute(projectsDir)) {
         throw configError(source, "projectsDir", `must be an absolute path, not ${describeValue(projectsDir)}`);
     }
 
     const model = parseModel(config.model, source);
 
+    const rulesFile = requireNullableNonEmptyString(config.rulesFile, source, "rulesFile");
+    if (rulesFile !== null) {
+        refuseControlCharacters(rulesFile, source, "rulesFile");
+    }
+
     return {
         projectsDir,
         model,
         tunnel: parseTunnel(config.tunnel, source, host),
-        rulesFile: requireNullableNonEmptyString(config.rulesFile, source, "rulesFile"),
+        rulesFile,
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
         harness: parseHarness(config.harness, source, model.contextTokens),
@@ -375,6 +432,10 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     return parseConfig(merged, source, host);
 }
 
+const JSON_FIX =
+    "look for a comma after the last field, a missing comma or quote, or a single backslash in a Windows path " +
+    `(write "E:\\\\projects"). ${START_OVER_FIX}`;
+
 function readJsonFile(filePath: string): unknown {
     let text: string;
     try {
@@ -388,26 +449,48 @@ function readJsonFile(filePath: string): unknown {
         return JSON.parse(text);
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        throw new HarnessError(`${filePath} is not valid JSON: ${reason}`, `fix the file, or run: ${TOOL_NAME} setup`);
+        throw new HarnessError(`${filePath} is not valid JSON: ${reason}`, JSON_FIX);
     }
 }
 
-export function loadConfig(host: HostInfo): HarnessConfig {
+// A JSON file as it was read, before its fields are checked.
+export interface ConfigSource {
+    filePath: string;
+    value: unknown;
+}
+
+export function readConfigFile(host: HostInfo): ConfigSource {
     const filePath = configFilePath(host);
     if (!fs.existsSync(filePath)) {
         throw new HarnessError(`no config at ${filePath}`, `run: ${TOOL_NAME} setup`);
     }
+    return { filePath, value: readJsonFile(filePath) };
+}
 
-    const config = parseConfig(readJsonFile(filePath), filePath, host);
+// The file that LOCAL_LLM_CONFIG_OVERRIDE names, or null when it names none.
+export function readOverrideFile(host: HostInfo): ConfigSource | null {
+    const filePath = host.env[CONFIG_OVERRIDE_VARIABLE];
+    if (filePath === undefined || filePath === "") {
+        return null;
+    }
+    if (!fs.existsSync(filePath)) {
+        throw new HarnessError(
+            `no override file at ${filePath} (named by ${CONFIG_OVERRIDE_VARIABLE})`,
+            `correct the path in ${CONFIG_OVERRIDE_VARIABLE}, or unset it`,
+        );
+    }
+    return { filePath, value: readJsonFile(filePath) };
+}
 
-    const overridePath = host.env[CONFIG_OVERRIDE_VARIABLE];
-    if (overridePath === undefined || overridePath === "") {
+export function loadConfig(host: HostInfo): HarnessConfig {
+    const configFile = readConfigFile(host);
+    const config = parseConfig(configFile.value, configFile.filePath, host);
+
+    const overrideFile = readOverrideFile(host);
+    if (overrideFile === null) {
         return config;
     }
-    if (!fs.existsSync(overridePath)) {
-        throw new HarnessError(`no override file at ${overridePath} (named by ${CONFIG_OVERRIDE_VARIABLE})`);
-    }
-    return applyOverride(config, readJsonFile(overridePath), overridePath, host);
+    return applyOverride(config, overrideFile.value, overrideFile.filePath, host);
 }
 
 export function saveConfig(host: HostInfo, config: HarnessConfig): string {

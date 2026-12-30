@@ -473,12 +473,31 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `new-project [name]` | Creates a project folder with a git repository |
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
 | `config` | Prints the loaded config as JSON |
+| `config check` | Looks for errors in the config and says how to fix each one. See [Configuration](#configuration) |
 | `update` | For a [run from source](#run-from-source): `git pull --ff-only`, then `up` with the new version. Changes nothing when local work is in the way |
 | `version` | Prints the version |
 
 ## Configuration
 
 `setup` writes the config file. Edit it by hand to change an answer later.
+Then run `local-llm config check`. It names every wrong field in one run and
+says how to fix it:
+
+```
+ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
+       fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
+WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, harness
+
+1 error, 1 warning
+```
+
+An error stops the other commands, and the exit code is 1. A warning does not:
+a name the tool does not know, or an unknown time zone, for which the container
+uses UTC. Once each field is right, it also checks the projects folder, the
+rules file and the tunnel's key. The file that `LOCAL_LLM_CONFIG_OVERRIDE`
+names is checked too. It starts no container and does not contact the model
+server; `verify` does that.
 
 | OS | Config file |
 |---|---|
