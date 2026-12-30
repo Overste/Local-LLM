@@ -4,9 +4,11 @@ import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
 import { openHelp } from "./help-page.js";
 import { formatTime, translate } from "./language.js";
+import { hideInstall, showInstall } from "./install-form.js";
+import { installSteps } from "./install-text.js";
 import { isDownloading, refreshModels } from "./models-page.js";
 import { openSettings } from "./settings-page.js";
-import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
+import { canInstall, describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
 import { refreshSystem } from "./system-page.js";
 import { groupChecks, stepText } from "./texts.js";
 
@@ -73,7 +75,14 @@ function showProgress() {
     }
     const items = [];
     const isCheck = job.name === "quick-check" || job.name === "full-check";
-    if (isCheck) {
+    if (job.name === "setup") {
+        installSteps(job).forEach((step, index, steps) => {
+            const isLast = index === steps.length - 1;
+            const item = makeElement("li", isLast ? "current" : "", step.text);
+            item.append(makeElement("span", isLast ? "" : "good", isLast ? step.progress : translate("Klaar")));
+            items.push(item);
+        });
+    } else if (isCheck) {
         const item = makeElement("li", "current", translate("{count} punten gecontroleerd", { count: job.checks.length }));
         item.append(makeElement("span", "", translate("Bezig…")));
         items.push(item);
@@ -84,9 +93,9 @@ function showProgress() {
             item.append(makeElement("span", isLast ? "" : "good", isLast ? translate("Bezig…") : translate("Klaar")));
             items.push(item);
         });
-        if (items.length === 0) {
-            items.push(makeElement("li", "current", translate("Even voorbereiden…")));
-        }
+    }
+    if (items.length === 0) {
+        items.push(makeElement("li", "current", translate("Even voorbereiden…")));
     }
     element("progress-steps").replaceChildren(...items);
 }
@@ -174,6 +183,11 @@ function show() {
     setText("confirm-stop-text", describeStopQuestion(status.docker.sessions));
     showProblem(situation);
     showProgress();
+    if (canInstall(status, job)) {
+        void showInstall(() => refresh());
+    } else {
+        hideInstall();
+    }
     showRoute();
     showCheck();
     const waitsForRestart = status.changedSinceLastUp && status.docker.anyServiceRunning && !jobRuns();
@@ -223,7 +237,7 @@ function showEnd(headline, explanation) {
     setText("headline", headline);
     setText("explanation", explanation);
     element("actions").replaceChildren();
-    for (const id of ["confirm-stop", "problem", "progress", "route", "check"]) {
+    for (const id of ["confirm-stop", "problem", "progress", "install", "route", "check"]) {
         element(id).hidden = true;
     }
     showPage();

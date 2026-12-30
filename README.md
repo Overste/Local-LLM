@@ -159,7 +159,8 @@ No WSL distribution, bash or Node is needed.
    its final folder, one that is on your `PATH`. Do this before `setup`:
    `setup` writes the full path of the executable into the editor snippets, so
    moving it later breaks the editor config.
-5. Run `local-llm setup`.
+5. Run `local-llm setup`, or `local-llm ui` to do the same
+   [in your browser](#the-page-in-your-browser).
    It offers to run `git config --global safe.bareRepository explicit`. Say yes,
    unless you work with bare repositories: see [Security](#security). It needs
    git 2.38 or later. With `--yes`, `setup` leaves this to you.
@@ -199,7 +200,8 @@ from WSL, and as instructions for an Ollama in a Docker container (which reads
 them only when it is created), systemd or macOS. Ollama reads them only when
 it starts, so restart it afterwards. `local-llm setup --yes` takes all of those
 answers and asks nothing; it stops with an error when it cannot find one, for
-example for a model server on another machine.
+example for a model server on another machine. Name the folder or the model
+yourself with `--projects-dir <folder>` and `--model <name>`.
 
 ## Linux with rootless Docker
 
@@ -510,7 +512,7 @@ and examples of one command, and does not run it.
 
 | Command | Does |
 |---|---|
-| `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
+| `setup` | Asks the questions (`--yes`: takes the answers it finds; `--projects-dir` and `--model` name them), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `down` | Stops the containers that `up` started, until the next `up`. The model server keeps running |
@@ -530,6 +532,13 @@ and examples of one command, and does not run it.
 `local-llm ui` opens a page that shows whether Docker, the containers and the
 model server run, and what to do when one does not. It has buttons to start,
 stop and check, which run `up`, `down` and `verify`.
+
+Without a config, the page asks for the projects folder and the model, and then
+runs `setup --yes` with those answers. It shows the models that Ollama has and
+those of `setup`'s short list, with what each needs. It shows how far the
+download and the checks are. For a model server on another machine or another
+port, run `setup` in the terminal. The page leaves out git's setting
+`safe.bareRepository`, which `setup` offers: see [Security](#security).
 
 The page is in Dutch or English: the first of the languages of your browser that
 it knows, which are usually those of your system, or else English. At the top
@@ -575,7 +584,7 @@ address.
 - The server refuses a request from another website, and the page loads
   nothing from the internet. Only what you type in the search
   for a model goes to ollama.com.
-- The page can start only those commands, manage the models in Ollama and change
+- The page can start only those commands and `setup` while there is no config, manage the models in Ollama and change
   the config, which has no field that turns off a safety guarantee.
 
 ## Configuration

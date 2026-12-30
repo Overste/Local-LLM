@@ -12,6 +12,7 @@ import {
     isValidSshHost,
     parseContextTokens,
     parsePort,
+    parseSetupOptions,
     recommendedSampling,
     tunnelKeyPath,
 } from "../src/commands/setup.ts";
@@ -39,6 +40,18 @@ test("input checks", () => {
 test("a model that runs on ollama.com is refused as the base of the agent", () => {
     expect(checkOllamaBase("gemma4:e4b")).toEqual({ ok: true, value: "gemma4:e4b" });
     expect(checkOllamaBase("kimi-k2.6:cloud").ok).toBe(false);
+});
+
+test("setup takes the folder and the model from its options", () => {
+    expect(parseSetupOptions([])).toEqual({ acceptDefaults: false, projectsDir: null, modelName: null });
+    expect(parseSetupOptions(["--yes", "--projects-dir", "/srv/work", "--model=gemma4:e4b"])).toEqual({
+        acceptDefaults: true,
+        projectsDir: "/srv/work",
+        modelName: "gemma4:e4b",
+    });
+    for (const args of [["yes"], ["--unknown"], ["--model"], ["--yes", "extra"]]) {
+        expect(parseSetupOptions(args)).toBeNull();
+    }
 });
 
 const noNetworkDrive = (): CommandResult => ({ status: 1, stdout: "", stderr: "" });

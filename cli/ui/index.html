@@ -50,6 +50,37 @@
                 <ul class="steps" id="progress-steps"></ul>
             </section>
 
+            <section id="install" aria-label="Installeren" hidden>
+                <div class="problem" id="install-no-server" hidden>
+                    <h2>Er antwoordt nog geen model op deze pc</h2>
+                    <ol>
+                        <li>Installeer Ollama van <a href="https://ollama.com/download" target="_blank" rel="noreferrer">ollama.com/download</a>. Heb je het al, start het dan.</li>
+                        <li>Klik hieronder op Opnieuw kijken.</li>
+                    </ol>
+                    <p>Draait je model op een andere pc of op een andere poort? Typ dan <span class="mono">local-llm setup</span> in de terminal.</p>
+                    <button type="button" class="button main" id="install-look-again">Opnieuw kijken</button>
+                </div>
+                <p id="install-problem" class="bad lines" aria-live="polite"></p>
+                <form class="card install" id="install-form" hidden>
+                    <div>
+                        <label class="field-label" for="install-folder">Projectenmap</label>
+                        <input class="field mono" id="install-folder" autocomplete="off" spellcheck="false" aria-describedby="install-folder-error install-folder-help">
+                        <p class="field-error" id="install-folder-error" aria-live="polite"></p>
+                        <p class="field-help" id="install-folder-help">De agent ziet alleen deze map en kan alleen hier bestanden wijzigen. Zet je projecten er dus in. Bestaat de map nog niet, dan wordt hij gemaakt.</p>
+                    </div>
+                    <fieldset aria-describedby="install-model-error">
+                        <legend class="field-label">Model</legend>
+                        <p class="field-error" id="install-model-error" aria-live="polite"></p>
+                        <div class="model-choices" id="install-models"></div>
+                    </fieldset>
+                    <div class="install-end">
+                        <button type="submit" class="button main" id="install-start">Installeren</button>
+                        <p class="field-help">Local-LLM downloadt het model als dat nodig is, zet de afgeschermde container klaar en controleert of alles veilig werkt. Zonder download duurt dat enkele minuten.</p>
+                        <p class="field-help">Past het model niet helemaal in je GPU, dan krijgt het een kleinere context. Draait Ollama op Windows, dan zet Local-LLM daar ook twee instellingen aan die geheugen besparen.</p>
+                    </div>
+                </form>
+            </section>
+
             <section id="route" aria-label="Wat er draait" hidden>
                 <div class="route">
                     <div class="card">

@@ -857,3 +857,56 @@ progress::-moz-progress-bar {
         border-left-width: 4px;
     }
 }
+
+.install {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.install fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.model-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.model-choice {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px;
+    border: 1.5px solid #c3cdd5;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.model-choice:has(input:checked) {
+    border-color: var(--ink);
+}
+
+.model-choice .model-text {
+    display: flex;
+    flex-direction: column;
+}
+
+.model-choice input {
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+}
+
+#install-problem:empty {
+    display: none;
+}
+
+.install legend {
+    padding: 0;
+}

@@ -81,7 +81,37 @@ test("a command that cannot start ends the job with a problem", async () => {
 
 test("only the names of jobs are a job", () => {
     expect(isJobName("start")).toBe(true);
-    for (const value of ["up", "toString", "", null, 1, ["start"]]) {
+    for (const value of ["up", "setup", "toString", "", null, 1, ["start"]]) {
         expect(isJobName(value)).toBe(false);
     }
+});
+
+test("an installation gives setup the answers of the page, and keeps the steps, the download and the checks", async () => {
+    const startedWith: string[][] = [];
+    const jobs = new JobRunner(async (args, onLine) => {
+        startedWith.push(args);
+        onLine("==> downloading gemma4:e4b; when you stop it");
+        onLine("      42% (2.8 of 6.6 GB)");
+        expect(jobs.currentJob?.downloadPercent).toBe(42);
+        onLine("==> downloaded gemma4:e4b");
+        expect(jobs.currentJob?.downloadPercent).toBeNull();
+        onLine("FAIL  Ollama refuses");
+        onLine("      answered 200");
+        onLine("Warning: verify failed; the FAIL lines above name the checks.");
+        return 1;
+    });
+
+    expect(jobs.startSetup({ projectsDir: "/srv/work", modelName: "gemma4:e4b" })).toBe(true);
+    await Bun.sleep(0);
+    expect(startedWith).toEqual([["setup", "--yes", "--projects-dir=/srv/work", "--model=gemma4:e4b"]]);
+    expect(jobs.currentJob?.name).toBe("setup");
+    expect(jobs.lastCheck?.checks).toEqual([{ name: "Ollama refuses", result: "fail", detail: "answered 200" }]);
+});
+
+test("an installation that stops before the checks leaves no check", async () => {
+    const jobs = new JobRunner(commandThatPrints(["error: no space"], 1));
+    jobs.startSetup({ projectsDir: "/srv/work", modelName: "gemma4:e4b" });
+    await Bun.sleep(0);
+    expect(jobs.currentJob?.problem?.what).toBe("no space");
+    expect(jobs.lastCheck).toBeNull();
 });

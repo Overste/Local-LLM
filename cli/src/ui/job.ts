@@ -12,7 +12,15 @@ const JOB_COMMANDS = {
     "full-check": ["verify"],
 };
 
-export type JobName = keyof typeof JOB_COMMANDS;
+type ButtonJobName = keyof typeof JOB_COMMANDS;
+
+// setup needs answers, so no button starts it by its name alone.
+export type JobName = ButtonJobName | "setup";
+
+export interface SetupAnswers {
+    projectsDir: string;
+    modelName: string;
+}
 
 export interface JobCheck {
     name: string;
@@ -27,6 +35,8 @@ export interface Job {
     finishedAt: string | null;
     succeeded: boolean;
     steps: string[];
+    // How far the download of a model is. Null when nothing downloads.
+    downloadPercent: number | null;
     checks: JobCheck[];
     // The error that ended the command.
     problem: Problem | null;
@@ -34,15 +44,16 @@ export interface Job {
 
 export type StartCommand = (args: string[], onLine: (line: string) => void) => Promise<number>;
 
-export function isJobName(value: unknown): value is JobName {
+export function isJobName(value: unknown): value is ButtonJobName {
     return typeof value === "string" && Object.hasOwn(JOB_COMMANDS, value);
 }
 
-// Reads one line that up, down or verify prints: see info and formatError in output.ts, and
+// Reads one line that up, down, verify or setup prints: see info and formatError in output.ts, and
 // printResult in commands/verify.ts.
 export function addLine(job: Job, line: string): void {
     if (line.startsWith("==> ")) {
         job.steps.push(line.slice("==> ".length));
+        job.downloadPercent = null;
         return;
     }
     if (line.startsWith("PASS  ")) {
@@ -63,8 +74,17 @@ export function addLine(job: Job, line: string): void {
         job.problem = { what: line.slice("error: ".length), fix: null };
         return;
     }
+    // What setup prints at its end about the checks, which the page shows itself.
+    if (line.startsWith("Warning: ")) {
+        return;
+    }
     const text = line.trim();
     if (text === "") {
+        return;
+    }
+    const download = /^(\d+)% \(/.exec(text);
+    if (download !== null) {
+        job.downloadPercent = Number.parseInt(download[1], 10);
         return;
     }
     if (job.problem !== null) {
@@ -127,7 +147,15 @@ export class JobRunner {
     }
 
     // Returns at once: the page asks for the progress. False when another job still runs.
-    start(name: JobName): boolean {
+    start(name: ButtonJobName): boolean {
+        return this.startWith(name, JOB_COMMANDS[name]);
+    }
+
+    startSetup(answers: SetupAnswers): boolean {
+        return this.startWith("setup", ["setup", "--yes", `--projects-dir=${answers.projectsDir}`, `--model=${answers.modelName}`]);
+    }
+
+    private startWith(name: JobName, args: string[]): boolean {
         if (this.isBusy()) {
             return false;
         }
@@ -137,27 +165,30 @@ export class JobRunner {
             finishedAt: null,
             succeeded: false,
             steps: [],
+            downloadPercent: null,
             checks: [],
             problem: null,
         };
         this.currentJob = job;
-        void this.run(job);
+        void this.run(job, args);
         return true;
     }
 
-    private async run(job: Job): Promise<void> {
+    private async run(job: Job, args: string[]): Promise<void> {
         try {
-            const exitCode = await this.startCommand(JOB_COMMANDS[job.name], (line) => addLine(job, line));
+            const exitCode = await this.startCommand(args, (line) => addLine(job, line));
             job.succeeded = exitCode === 0;
         } catch (error) {
             job.problem = { what: String(error), fix: null };
         }
         job.finishedAt = new Date().toISOString();
-        if (job.name === "start" || job.name === "stop") {
+        const isCheck = job.name === "quick-check" || job.name === "full-check";
+        const setupChecked = job.name === "setup" && job.checks.length > 0;
+        if (isCheck || setupChecked) {
+            this.lastCheck = job;
+        } else {
             // The earlier check says nothing about the containers of now.
             this.lastCheck = null;
-        } else {
-            this.lastCheck = job;
         }
     }
 }
