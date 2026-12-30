@@ -193,6 +193,14 @@ jobs:
           wait_for_job
           test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
           test "$(api "$server/api/status" | jq .changedSinceLastUp)" = false
+          # The search reads web pages of ollama.com, which can change at any time. That is no
+          # reason to stop a merge, so this only warns.
+          versions="$(api "$server/api/models/versions?name=qwen2.5" | jq '[.versions[] | select(.downloadGigabytes != null)] | length' || echo 0)"
+          found="$(api "$server/api/models/search?text=qwen" | jq '.names | length' || echo 0)"
+          echo "ollama.com: $found models found, $versions versions of qwen2.5 with a size"
+          if [ "${found:-0}" = 0 ] || [ "${versions:-0}" = 0 ]; then
+            echo "::warning::The search on ollama.com finds nothing: see cli/src/ui/model-search.ts"
+          fi
           kill "$ui_pid"
       # The agent checks need a model that makes the one tool call each check asks for. A small
       # model does not do that reliably, so a fake model answers them. The checks then test

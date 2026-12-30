@@ -1,0 +1,205 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
+import type { HostInfo } from "../src/host.ts";
+import type { CommandRunner } from "../src/process-runner.ts";
+import { ModelManager } from "../src/ui/models.ts";
+import { listVersions, parseSearchPage, parseVersionsPage, searchModels } from "../src/ui/model-search.ts";
+import { describeDownload, describeModel, isFullModelName, searchError } from "../ui/models-text.js";
+import { linuxHost } from "./hosts.ts";
+
+const GIGABYTE = 1_000_000_000;
+const cardOf8Gigabytes: CommandRunner = () => ({ status: 0, stdout: "8192\n", stderr: "" });
+
+let tempDir = "";
+let host: HostInfo;
+let config: HarnessConfig;
+let ollama: Bun.Server<undefined>;
+let removedNames: string[] = [];
+// Sends the rest of a download, or ends it.
+let pull: ReadableStreamDefaultController<string>;
+
+beforeEach(() => {
+    removedNames = [];
+    ollama = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        async fetch(request) {
+            const urlPath = new URL(request.url).pathname;
+            if (urlPath === "/api/pull") {
+                return new Response(new ReadableStream({ start: (controller) => void (pull = controller) }) as ReadableStream);
+            }
+            if (urlPath === "/api/delete") {
+                removedNames.push(((await request.json()) as { model: string }).model);
+                return new Response("");
+            }
+            return Response.json({
+                models: [
+                    { name: "qwen3.5:9b", size: 6.6 * GIGABYTE },
+                    { name: "agent:latest", size: 9 * GIGABYTE },
+                    { name: "gemma4:e4b", size: 9 * GIGABYTE },
+                ],
+            });
+        },
+    });
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-models-test-"));
+    host = { os: "linux", homeDir: linuxHost.homeDir, env: { XDG_CONFIG_HOME: tempDir, XDG_DATA_HOME: tempDir } };
+    const value = {
+        projectsDir: "/srv/projects",
+        model: { serverKind: "ollama", port: ollama.port, name: "agent", contextTokens: 32768, ollamaBase: "gemma4:e4b" },
+        tunnel: null,
+        rulesFile: null,
+        timeZone: "UTC",
+    };
+    config = parseConfig(value, "config.json", host);
+    saveConfig(host, config);
+});
+
+afterEach(async () => {
+    await ollama.stop(true);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+async function waitUntil(condition: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+        if (await condition()) {
+            return;
+        }
+        await Bun.sleep(5);
+    }
+    throw new Error("this did not happen in time");
+}
+
+test("the list has the models of Ollama without the one that up builds", async () => {
+    const models = await new ModelManager(host, cardOf8Gigabytes).read();
+    expect(models.installed).toEqual([
+        { name: "gemma4:e4b", gigabytes: 9, isChosen: true },
+        { name: "qwen3.5:9b", gigabytes: 6.6, isChosen: false },
+    ]);
+    expect(models.gpuGigabytes).toBe(8);
+    expect(models.suggested.length).toBeGreaterThan(0);
+});
+
+test("the card of this computer says nothing about a model on another one", async () => {
+    saveConfig(host, { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false } });
+    expect((await new ModelManager(host, cardOf8Gigabytes).read()).gpuGigabytes).toBeNull();
+});
+
+test("another server than Ollama has no models to manage", async () => {
+    saveConfig(host, { ...config, model: { ...config.model, serverKind: "openai-compatible" } });
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    expect(await manager.read()).toMatchObject({ usesOllama: false, installed: null });
+    expect(() => manager.startDownload("gemma4:e4b")).toThrow("another model server");
+    expect(manager.remove("qwen3.5:9b")).rejects.toThrow("another model server");
+});
+
+test("a download shows its progress, can be paused, and goes on", async () => {
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    manager.startDownload("gpt-oss:20b");
+    expect(() => manager.startDownload("qwen3.5:4b")).toThrow("still downloading");
+    await waitUntil(async () => pull !== undefined);
+    pull.enqueue('{"status":"pulling","digest":"a","total":100,"completed":40}\n');
+    await waitUntil(async () => (await manager.read()).download?.completedBytes === 40);
+    expect((await manager.read()).download).toMatchObject({ name: "gpt-oss:20b", state: "running", totalBytes: 100 });
+
+    manager.pauseDownload();
+    await waitUntil(async () => (await manager.read()).download?.state === "paused");
+    expect(manager.isDownloading()).toBe(false);
+
+    const pausedPull = pull;
+    manager.startDownload("gpt-oss:20b");
+    await waitUntil(async () => pull !== pausedPull);
+    pull.enqueue('{"status":"success"}\n');
+    pull.close();
+    await waitUntil(async () => (await manager.read()).download?.state === "finished");
+
+    await manager.remove("gpt-oss:20b");
+    expect((await manager.read()).download).toBeNull();
+});
+
+test("a download of a cloud model fails with the reason", async () => {
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    manager.startDownload("gpt-oss:120b-cloud");
+    await waitUntil(async () => !manager.isDownloading());
+    const download = (await manager.read()).download;
+    expect(download?.state).toBe("failed");
+    expect(download?.problem).toContain("runs on ollama.com");
+});
+
+test("a model that the agent uses is not removed", async () => {
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    for (const name of ["gemma4:e4b", "agent", "agent:latest"]) {
+        expect(manager.remove(name)).rejects.toThrow("the agent uses");
+    }
+    await manager.remove("qwen3.5:9b");
+    expect(removedNames).toEqual(["qwen3.5:9b"]);
+});
+
+test("a search page gives each model once", () => {
+    const html = '<a href="/library/qwen3.8" class="x">Qwen</a><a href="/library/qwen3.8">again</a><a href="/library/qwen4">4</a><a href="/someone/other">other</a><a href="/library">all</a>';
+    expect(parseSearchPage(html)).toEqual(["qwen3.8", "qwen4"]);
+    expect(parseSearchPage("<p>No models found</p>")).toEqual([]);
+});
+
+test("a page with versions gives the size of each, without those in the cloud", () => {
+    const html = `
+        <a href="/library/qwen3.5:latest" class="md:hidden"><p>qwen3.5:latest</p></a>
+        <a href="/library/qwen3.5:latest">qwen3.5:latest</a><p class="w-2">6.6GB</p><p>256K</p>
+        <a href="/library/qwen3.5:0.8b">qwen3.5:0.8b</a><p>988 MB</p>
+        <a href="/library/qwen3.5:cloud">qwen3.5:cloud</a><p>-</p>
+        <a href="/library/qwen3.5:odd">qwen3.5:odd</a><p>-</p>`;
+    expect(parseVersionsPage(html)).toEqual([
+        { name: "qwen3.5:latest", downloadGigabytes: 6.6 },
+        { name: "qwen3.5:0.8b", downloadGigabytes: 0.988 },
+        { name: "qwen3.5:odd", downloadGigabytes: null },
+    ]);
+});
+
+test("a search sends the words safely, and names a site that fails", async () => {
+    const requestedUrls: string[] = [];
+    const library = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch(request) {
+            requestedUrls.push(request.url.slice(request.url.indexOf("/", 8)));
+            return new Response('<a href="/library/qwen4:9b">', { status: request.url.includes("broken") ? 500 : 200 });
+        },
+    });
+    const libraryUrl = `http://127.0.0.1:${library.port}`;
+    await searchModels("a&c=b", libraryUrl);
+    expect(await listVersions("qwen4", libraryUrl)).toEqual([{ name: "qwen4:9b", downloadGigabytes: null }]);
+    expect(requestedUrls).toEqual(["/search?q=a%26c%3Db&c=tools", "/library/qwen4/tags"]);
+    expect(searchModels("broken", libraryUrl)).rejects.toThrow("answered 500");
+    expect(listVersions("../search", libraryUrl)).rejects.toThrow("not the name");
+    await library.stop(true);
+});
+
+test("the page says in Dutch whether a model fits", () => {
+    const suggested = [{ name: "qwen3.5:9b", downloadGigabytes: 6.6, gpuGigabytes: 12 }];
+    const models = { suggested, gpuGigabytes: 8 };
+    // The measured need counts, not the size of the download.
+    expect(describeModel("qwen3.5:9b", 5, models)).toBe("5 GB. Past waarschijnlijk niet helemaal in je GPU en is dan traag.");
+    expect(describeModel("other:4b", 3.4, models)).toBe("3,4 GB. Past waarschijnlijk in je GPU.");
+    expect(describeModel("other:4b", 3.4, { suggested, gpuGigabytes: null })).toBe("3,4 GB.");
+    expect(describeModel("qwen3.5:9b", 6.6, { suggested, gpuGigabytes: null })).toContain("met 12 GB of meer");
+    expect(describeModel("other:4b", null, models)).toBe("De grootte is niet bekend.");
+});
+
+test("the page says in Dutch how far a download is", () => {
+    const download = { name: "m:1b", state: "running", completedBytes: 1.5 * GIGABYTE, totalBytes: 6 * GIGABYTE, problem: null };
+    expect(describeDownload(download)).toBe("m:1b downloaden: 1,5 GB van 6 GB.");
+    expect(describeDownload({ ...download, completedBytes: 0, totalBytes: 0 })).toContain("begint");
+    expect(describeDownload({ ...download, state: "paused" })).toContain("gepauzeerd bij 1,5 GB");
+    expect(describeDownload({ ...download, state: "failed", problem: "no space" })).toContain("no space");
+});
+
+test("a search for a cloud model or for nothing gives an error, and a full name needs no search", () => {
+    expect(searchError("")).not.toBe("");
+    expect(searchError("gpt-oss:120b-cloud")).toContain("ollama.com");
+    expect(searchError("glm:cloud")).toContain("ollama.com");
+    expect(searchError("cloud")).toBe("");
+    expect(isFullModelName("gemma4:e4b")).toBe(true);
+    expect(isFullModelName("qwen")).toBe(false);
+});

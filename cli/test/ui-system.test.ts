@@ -87,7 +87,7 @@ test("the system reads Ollama and the disk of the projects", async () => {
             return Response.json({ models: [] });
         },
     });
-    // The host says Linux, so a path such as C:\\Temp is refused. "/" exists on Windows too.
+    // The host says Linux, so a path such as C:\Temp is refused. "/" exists on Windows too.
     saveConfig(host, { ...config, projectsDir: "/", model: { ...config.model, port: Number(ollama.port) } });
     const system = await readSystem(host);
     await ollama.stop(true);

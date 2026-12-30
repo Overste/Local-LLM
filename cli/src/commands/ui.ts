@@ -4,6 +4,7 @@ import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
 import { runCommand } from "../process-runner.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
+import { ModelManager } from "../ui/models.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
 import { startUiServer } from "../ui/server.ts";
 import { readSettings, saveSettings } from "../ui/settings.ts";
@@ -24,10 +25,12 @@ export function pageAddress(host: HostInfo, port: number, token: string): string
 export async function runUi(host: HostInfo, options: { opensBrowser: boolean }): Promise<void> {
     const token = randomBytes(32).toString("base64url");
     const jobs = new JobRunner(startOwnCommand);
+    const models = new ModelManager(host, runCommand);
     const server = startUiServer({
         files: UI_FILES,
         token,
         jobs,
+        models,
         readStatus: () => readStatus(host),
         readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
@@ -41,7 +44,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         openBrowser(host, address);
     }
 
-    while (jobs.isBusy() || Date.now() - server.lastUsedAt() < IDLE_MINUTES * 60_000) {
+    while (jobs.isBusy() || models.isDownloading() || Date.now() - server.lastUsedAt() < IDLE_MINUTES * 60_000) {
         await Bun.sleep(IDLE_CHECK_MS);
     }
     await server.stop();
