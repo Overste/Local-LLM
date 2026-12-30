@@ -1,6 +1,9 @@
+// First: it chooses the language before the other files make anything.
+import "./language-page.js";
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
 import { openHelp } from "./help-page.js";
+import { formatTime, translate } from "./language.js";
 import { isDownloading, refreshModels } from "./models-page.js";
 import { openSettings } from "./settings-page.js";
 import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
@@ -52,7 +55,7 @@ function showActions(actions) {
     container.dataset.labels = labels;
     container.replaceChildren();
     for (const action of actions) {
-        container.append(makeButton(action.main ? "button main" : "button", action.label, () => runAction(action.name)));
+        container.append(makeButton(action.main ? "button main" : "button", translate(action.label), () => runAction(action.name)));
     }
 }
 
@@ -71,18 +74,18 @@ function showProgress() {
     const items = [];
     const isCheck = job.name === "quick-check" || job.name === "full-check";
     if (isCheck) {
-        const item = makeElement("li", "current", `${job.checks.length} punten gecontroleerd`);
-        item.append(makeElement("span", "", "Bezig…"));
+        const item = makeElement("li", "current", translate("{count} punten gecontroleerd", { count: job.checks.length }));
+        item.append(makeElement("span", "", translate("Bezig…")));
         items.push(item);
     } else {
         job.steps.forEach((step, index) => {
             const isLast = index === job.steps.length - 1;
             const item = makeElement("li", isLast ? "current" : "", stepText(step));
-            item.append(makeElement("span", isLast ? "" : "good", isLast ? "Bezig…" : "Klaar"));
+            item.append(makeElement("span", isLast ? "" : "good", isLast ? translate("Bezig…") : translate("Klaar")));
             items.push(item);
         });
         if (items.length === 0) {
-            items.push(makeElement("li", "current", "Even voorbereiden…"));
+            items.push(makeElement("li", "current", translate("Even voorbereiden…")));
         }
     }
     element("progress-steps").replaceChildren(...items);
@@ -99,7 +102,7 @@ function showRoute() {
 
     showPath("projects-dir", status.projectsDir);
     element("docker").classList.toggle("down", !dockerRuns);
-    setText("docker-status", dockerRuns ? "Docker draait" : "Docker staat uit");
+    setText("docker-status", dockerRuns ? translate("Docker draait") : translate("Docker staat uit"));
     setText("agent-status", agent.status);
     setText("agent-detail", agent.detail);
     document.querySelector(".agent").classList.toggle("ready", agent.ready);
@@ -108,13 +111,13 @@ function showRoute() {
     const isBroken = status.docker.servicesRunning && !model.answers;
     element("model-link").classList.toggle("connected", agent.ready);
     element("model-link").classList.toggle("broken", isBroken);
-    setText("model-link-text", agent.ready ? "enige weg naar buiten" : "geen verbinding");
-    setText("model-status", model.answers ? "Geeft antwoord" : "Niet bereikbaar");
+    setText("model-link-text", agent.ready ? translate("enige weg naar buiten") : translate("geen verbinding"));
+    setText("model-status", model.answers ? translate("Geeft antwoord") : translate("Niet bereikbaar"));
     element("model-status").classList.toggle("good", model.answers);
     element("model-status").classList.toggle("bad", !model.answers);
     setText("model-name", model.name);
-    const serverName = model.serverKind === "ollama" ? "Ollama" : "Andere server";
-    setText("model-detail", `${serverName}, poort ${new URL(model.url).port}`);
+    const serverName = model.serverKind === "ollama" ? "Ollama" : translate("Andere server");
+    setText("model-detail", translate("{server}, poort {port}", { server: serverName, port: new URL(model.url).port }));
 }
 
 function showCheckDetails() {
@@ -136,7 +139,7 @@ function showCheckDetails() {
         for (const check of group.checks) {
             const result = CHECK_RESULTS[check.result];
             const item = document.createElement("li");
-            item.append(makeElement("span", `strong ${result.className}`, result.label), ` ${check.text}`);
+            item.append(makeElement("span", `strong ${result.className}`, translate(result.label)), ` ${check.text}`);
             if (check.result === "fail") {
                 item.append(makeElement("span", "mono bad", check.detail));
             }
@@ -151,7 +154,7 @@ function showCheckDetails() {
 
 function showCheck() {
     element("check").hidden = status.config.state !== "right";
-    const time = lastCheck === null ? "" : new Date(lastCheck.finishedAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    const time = lastCheck === null ? "" : formatTime(new Date(lastCheck.finishedAt));
     const summary = describeCheck(lastCheck, time);
     setText("check-summary", summary.text);
     element("check-summary").className = summary.kind;
@@ -251,12 +254,15 @@ async function refresh() {
     } catch (error) {
         console.error(error);
         if (error instanceof ServerError && error.status === 401) {
-            showEnd("Deze link werkt niet meer", "Typ local-llm ui in de terminal en open de link die je dan krijgt.");
+            showEnd(translate("Deze link werkt niet meer"), translate("Typ local-llm ui in de terminal en open de link die je dan krijgt."));
         } else if (error instanceof TypeError) {
             // fetch throws a TypeError when nothing answers.
-            showEnd("Deze pagina is gestopt", "Local-LLM zelf draait gewoon door. Typ local-llm ui in de terminal om de pagina weer te openen.");
+            showEnd(
+                translate("Deze pagina is gestopt"),
+                translate("Local-LLM zelf draait gewoon door. Typ local-llm ui in de terminal om de pagina weer te openen."),
+            );
         } else {
-            setText("headline", "Er ging iets mis op deze pagina");
+            setText("headline", translate("Er ging iets mis op deze pagina"));
             setText("explanation", error.message);
         }
     } finally {
@@ -342,7 +348,10 @@ document.addEventListener("visibilitychange", () => {
 
 showPage();
 if (!hasToken()) {
-    showEnd("Open deze pagina met de link uit de terminal", "Typ local-llm ui in de terminal. De link die je dan krijgt, geeft toegang.");
+    showEnd(
+        translate("Open deze pagina met de link uit de terminal"),
+        translate("Typ local-llm ui in de terminal. De link die je dan krijgt, geeft toegang."),
+    );
 } else {
     void keepLooking();
 }

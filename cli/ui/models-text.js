@@ -1,5 +1,7 @@
 // The Dutch texts of the models page. It touches no element of the page, so the tests can call it.
 
+import { formatNumber, translate } from "./language.js";
+
 const BYTES_PER_GIGABYTE = 1_000_000_000;
 
 // A guess at the memory that the context needs next to the model itself.
@@ -7,48 +9,52 @@ const CONTEXT_GIGABYTES = 2;
 
 export function formatSize(gigabytes) {
     const digits = gigabytes < 10 ? 1 : 0;
-    return `${gigabytes.toLocaleString("nl-NL", { maximumFractionDigits: digits })} GB`;
+    return `${formatNumber(gigabytes, digits)} GB`;
 }
 
 // Whether a model fits in the memory of the GPU. suggested holds the models whose need is measured.
 export function describeFit(name, gigabytes, suggested, gpuGigabytes) {
     const knownModel = suggested.find((model) => model.name === name);
     if (gpuGigabytes === null) {
-        return knownModel === undefined ? "" : `Bedoeld voor een GPU met ${knownModel.gpuGigabytes} GB of meer.`;
+        if (knownModel === undefined) {
+            return "";
+        }
+        return translate("Bedoeld voor een GPU met {gigabytes} GB of meer.", { gigabytes: knownModel.gpuGigabytes });
     }
     const neededGigabytes = knownModel === undefined ? gigabytes + CONTEXT_GIGABYTES : knownModel.gpuGigabytes;
     if (neededGigabytes <= gpuGigabytes) {
-        return "Past waarschijnlijk in je GPU.";
+        return translate("Past waarschijnlijk in je GPU.");
     }
-    return "Past waarschijnlijk niet helemaal in je GPU en is dan traag.";
+    return translate("Past waarschijnlijk niet helemaal in je GPU en is dan traag.");
 }
 
 export function describeModel(name, gigabytes, models) {
     if (gigabytes === null) {
-        return "De grootte is niet bekend.";
+        return translate("De grootte is niet bekend.");
     }
     return `${formatSize(gigabytes)}. ${describeFit(name, gigabytes, models.suggested, models.gpuGigabytes)}`.trim();
 }
 
 export function describeDownload(download) {
+    const name = download.name;
     if (download.state === "finished") {
-        return `${download.name} is gedownload. Je vindt het hierboven bij je modellen.`;
+        return translate("{name} is gedownload. Je vindt het hierboven bij je modellen.", { name });
     }
     if (download.state === "failed") {
-        return `${download.name} is niet gedownload. De reden, in het Engels:\n${download.problem}`;
+        return translate("{name} is niet gedownload. De reden, in het Engels:\n{reason}", { name, reason: download.problem });
     }
     const completed = formatSize(download.completedBytes / BYTES_PER_GIGABYTE);
     const total = formatSize(download.totalBytes / BYTES_PER_GIGABYTE);
     if (download.state === "paused") {
-        return `${download.name} is gepauzeerd bij ${completed}. Verder downloaden begint waar je was gebleven.`;
+        return translate("{name} is gepauzeerd bij {completed}. Verder downloaden begint waar je was gebleven.", { name, completed });
     }
     if (download.totalBytes === 0) {
-        return `${download.name} downloaden begint…`;
+        return translate("{name} downloaden begint…", { name });
     }
     if (download.completedBytes === download.totalBytes) {
-        return `${download.name} is binnen. Ollama controleert het nog.`;
+        return translate("{name} is binnen. Ollama controleert het nog.", { name });
     }
-    return `${download.name} downloaden: ${completed} van ${total}.`;
+    return translate("{name} downloaden: {completed} van {total}.", { name, completed, total });
 }
 
 function isCloudName(text) {
@@ -57,10 +63,10 @@ function isCloudName(text) {
 
 export function searchError(text) {
     if (text === "") {
-        return "Vul een zoekwoord in, zoals qwen.";
+        return translate("Vul een zoekwoord in, zoals qwen.");
     }
     if (isCloudName(text)) {
-        return "Dit model draait op ollama.com, niet op je pc. Je code zou dan naar buiten gaan, dus dit kan niet.";
+        return translate("Dit model draait op ollama.com, niet op je pc. Je code zou dan naar buiten gaan, dus dit kan niet.");
     }
     return "";
 }

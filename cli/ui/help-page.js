@@ -1,4 +1,5 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
+import { translate } from "./language.js";
 import { callServer } from "./server.js";
 
 const EDITOR_NOTES = {
@@ -19,12 +20,12 @@ function selectText(textElement) {
 async function copyText(textElement, message) {
     try {
         await navigator.clipboard.writeText(textElement.textContent);
-        message.textContent = "Gekopieerd.";
+        message.textContent = translate("Gekopieerd.");
     } catch (error) {
         // The browser can refuse access to the clipboard.
         console.error(error);
         selectText(textElement);
-        message.textContent = "Kopiëren mag niet van je browser. De tekst is geselecteerd: druk op Ctrl+C.";
+        message.textContent = translate("Kopiëren mag niet van je browser. De tekst is geselecteerd: druk op Ctrl+C.");
     }
 }
 
@@ -32,7 +33,7 @@ function makeCopyBox(text, buttonLabel) {
     const code = makeElement("pre", "mono", text);
     const message = makeElement("p", "small", "");
     message.setAttribute("aria-live", "polite");
-    const button = makeButton("button", "Kopiëren", () => copyText(code, message));
+    const button = makeButton("button", translate("Kopiëren"), () => copyText(code, message));
     button.setAttribute("aria-label", buttonLabel);
 
     const actions = makeElement("div", "copy-actions", "");
@@ -44,19 +45,19 @@ function makeCopyBox(text, buttonLabel) {
 
 function makeEditor(entry) {
     const box = document.createElement("details");
-    const place = makeElement("p", "", "Zet dit in: ");
+    const place = makeElement("p", "", translate("Zet dit in: "));
     place.append(makeElement("span", "mono", entry.settingsFile));
     box.append(
         makeElement("summary", "", entry.editor),
         place,
-        makeCopyBox(entry.snippet, `Instelling voor ${entry.editor} kopiëren`),
-        makeElement("p", "field-help", EDITOR_NOTES[entry.editor] ?? ""),
+        makeCopyBox(entry.snippet, translate("Instelling voor {editor} kopiëren", { editor: entry.editor })),
+        makeElement("p", "field-help", translate(EDITOR_NOTES[entry.editor] ?? "")),
     );
     return box;
 }
 
 for (const command of document.querySelectorAll("[data-copy]")) {
-    command.replaceWith(makeCopyBox(command.textContent, `${command.textContent} kopiëren`));
+    command.replaceWith(makeCopyBox(command.textContent, translate("{name} {action}", { name: command.textContent, action: translate("Kopiëren").toLowerCase() })));
 }
 
 // Once is enough: the editors do not change while the page is open.
@@ -72,6 +73,6 @@ export async function openHelp() {
         isShown = true;
     } catch (error) {
         console.error(error);
-        setText("help-message", `De instellingen voor je editor zijn niet te lezen: ${error.message}`);
+        setText("help-message", translate("De instellingen voor je editor zijn niet te lezen: {reason}", { reason: error.message }));
     }
 }

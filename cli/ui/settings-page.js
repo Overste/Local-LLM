@@ -1,4 +1,5 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
+import { translate } from "./language.js";
 import { callServer } from "./server.js";
 import {
     fieldOfServerError,
@@ -61,7 +62,7 @@ function makeSelect(field, choices) {
     const select = document.createElement("select");
     select.className = "field";
     for (const choice of choices) {
-        const option = new Option(choice.label, choice.value);
+        const option = new Option(translate(choice.label), choice.value);
         select.add(option);
     }
     select.value = draft[field.name];
@@ -83,7 +84,7 @@ function makeLongText(field) {
     const input = document.createElement("textarea");
     input.className = "field";
     input.rows = 7;
-    input.placeholder = field.example;
+    input.placeholder = translate(field.example);
     input.value = draft[field.name];
     // Without a readable file there is nothing to change.
     input.disabled = settings.rules.text === null;
@@ -114,9 +115,9 @@ function makeCheckbox(label, isChecked, onChange) {
 function makeChoices(field) {
     const group = makeElement("div", "checkboxes", "");
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", field.label);
+    group.setAttribute("aria-label", translate(field.label));
     for (const choice of field.choices) {
-        const checkbox = makeCheckbox(choice.label, draft[field.name].includes(choice.value), (isChecked) => {
+        const checkbox = makeCheckbox(translate(choice.label), draft[field.name].includes(choice.value), (isChecked) => {
             const others = draft[field.name].filter((value) => value !== choice.value);
             changeDraft(field.name, isChecked ? [...others, choice.value].sort() : others);
         });
@@ -137,15 +138,15 @@ function makeTestRow(field, row, index) {
             row[name] = input.value;
             changeDraft(field.name, draft[field.name]);
         });
-        const wrapper = makeElement("label", "field-label", label);
+        const wrapper = makeElement("label", "field-label", translate(label));
         wrapper.append(input);
         rowElement.append(wrapper);
     }
-    const removeButton = makeButton("button", "Verwijderen", () => {
+    const removeButton = makeButton("button", translate("Verwijderen"), () => {
         changeDraft(field.name, draft[field.name].filter((_row, rowIndex) => rowIndex !== index));
         showForm();
     });
-    removeButton.setAttribute("aria-label", `Testcommando van ${row.project || "dit project"} verwijderen`);
+    removeButton.setAttribute("aria-label", translate("Testcommando van {project} verwijderen", { project: row.project || translate("dit project") }));
     rowElement.append(removeButton);
     return rowElement;
 }
@@ -153,7 +154,7 @@ function makeTestRow(field, row, index) {
 function makeTests(field) {
     const list = makeElement("div", "test-rows", "");
     draft[field.name].forEach((row, index) => list.append(makeTestRow(field, row, index)));
-    const addButton = makeButton("button", "Project toevoegen", () => {
+    const addButton = makeButton("button", translate("Project toevoegen"), () => {
         changeDraft(field.name, [...draft[field.name], { project: "", command: "" }]);
         showForm();
         document.querySelector(".test-row:last-of-type input").focus();
@@ -182,9 +183,9 @@ function makeField(field) {
     } else if (field.kind === "choices") {
         fieldElement.append(makeChoices(field));
     } else if (field.kind === "switch") {
-        fieldElement.append(makeCheckbox(field.label, draft[field.name], (isChecked) => changeDraft(field.name, isChecked)));
+        fieldElement.append(makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked)));
     } else {
-        const label = makeElement("label", "field-label", field.label);
+        const label = makeElement("label", "field-label", translate(field.label));
         const input = makeFieldInput(field);
         label.htmlFor = inputId(field);
         input.id = inputId(field);
@@ -197,7 +198,7 @@ function makeField(field) {
     error.setAttribute("aria-live", "polite");
     fieldElement.append(error);
     if (field.help !== undefined) {
-        fieldElement.append(makeElement("p", "field-help", field.help.replace("{regelbestand}", settings.rules.filePath)));
+        fieldElement.append(makeElement("p", "field-help", translate(field.help, { rulesFile: settings.rules.filePath })));
     }
     return fieldElement;
 }
@@ -205,7 +206,7 @@ function makeField(field) {
 function makeSection(section) {
     const sectionElement = makeElement("section", "form-section", "");
     const intro = makeElement("div", "form-intro", "");
-    intro.append(makeElement("h2", "", section.title), makeElement("p", "field-help", section.explanation));
+    intro.append(makeElement("h2", "", translate(section.title)), makeElement("p", "field-help", translate(section.explanation)));
     const fields = makeElement("div", "form-fields", "");
     for (const field of section.fields) {
         if (isShown(field, draft)) {
@@ -224,21 +225,21 @@ function showForm() {
 
 function saveMessage(errorCount) {
     if (isSaving) {
-        return "Bezig met opslaan…";
+        return translate("Bezig met opslaan…");
     }
     if (generalError !== "") {
         return generalError;
     }
     if (errorCount === 1) {
-        return "Er is 1 fout. Verbeter die om op te slaan.";
+        return translate("Er is 1 fout. Verbeter die om op te slaan.");
     }
     if (errorCount > 1) {
-        return `Er zijn ${errorCount} fouten. Verbeter die om op te slaan.`;
+        return translate("Er zijn {count} fouten. Verbeter die om op te slaan.", { count: errorCount });
     }
     if (hasUnsavedSettings()) {
-        return "Je hebt wijzigingen die nog niet zijn opgeslagen.";
+        return translate("Je hebt wijzigingen die nog niet zijn opgeslagen.");
     }
-    return savedText === "" ? "Alles is opgeslagen." : savedText;
+    return savedText === "" ? translate("Alles is opgeslagen.") : savedText;
 }
 
 // Shows the errors and the bar with the buttons. The fields themselves stay, so the cursor does too.
@@ -268,7 +269,9 @@ function takeSettings(newSettings) {
     draft = structuredClone(saved);
     serverErrors = {};
     if (settings.rules.text === null) {
-        serverErrors.rulesFile = `Het bestand ${settings.rules.filePath} is niet te lezen. Vul een ander bestand in, of maak dit veld leeg.`;
+        serverErrors.rulesFile = translate("Het bestand {rulesFile} is niet te lezen. Vul een ander bestand in, of maak dit veld leeg.", {
+            rulesFile: settings.rules.filePath,
+        });
     }
     generalError = "";
     setText("settings-file", settings.filePath);
@@ -280,16 +283,16 @@ function takeSettings(newSettings) {
 function serverErrorText(error) {
     const reason = error.fix === null ? error.what : `${error.what}\nfix: ${error.fix}`;
     if (error.field === "projectsDir") {
-        return `Deze map mag niet. De reden, in het Engels:\n${reason}`;
+        return translate("Deze map mag niet. De reden, in het Engels:\n{reason}", { reason });
     }
-    return `Local-LLM kan dit niet gebruiken. De reden, in het Engels:\n${reason}`;
+    return translate("Local-LLM kan dit niet gebruiken. De reden, in het Engels:\n{reason}", { reason });
 }
 
 function takeServerErrors(errors) {
     for (const error of errors) {
         const fieldName = fieldOfServerError(error.field);
         if (fieldName === null) {
-            generalError = `Niet opgeslagen. ${serverErrorText(error)}`;
+            generalError = translate("Niet opgeslagen. {reason}", { reason: serverErrorText(error) });
         } else {
             serverErrors[fieldName] = serverErrorText(error);
         }
@@ -309,14 +312,14 @@ async function save() {
         if (answer.saved) {
             takeSettings(await callServer("/api/settings"));
             savedText = answer.needsUp
-                ? "Opgeslagen. Start opnieuw om de wijzigingen te gebruiken."
-                : "Opgeslagen. Dit geldt vanaf de volgende start van de agent.";
+                ? translate("Opgeslagen. Start opnieuw om de wijzigingen te gebruiken.")
+                : translate("Opgeslagen. Dit geldt vanaf de volgende start van de agent.");
         } else {
             takeServerErrors(answer.errors);
         }
     } catch (error) {
         console.error(error);
-        generalError = `Niet opgeslagen. ${error.message}`;
+        generalError = translate("Niet opgeslagen. {reason}", { reason: error.message });
     } finally {
         isSaving = false;
         showState();

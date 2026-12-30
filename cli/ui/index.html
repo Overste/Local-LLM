@@ -20,7 +20,7 @@
                 <a href="#systeem" id="system-tab">Systeem</a>
                 <a href="#hulp" id="help-tab">Hulp</a>
             </nav>
-            <span class="quiet top-note">Alleen te openen op deze pc</span>
+            <select class="language" id="language" aria-label="Taal"></select>
         </header>
 
         <main id="status-page">
@@ -206,7 +206,7 @@
                         <li>Klik bij <a href="#">Status</a> op Starten. De eerste keer duurt dat enkele minuten.</li>
                         <li>Zet je project in je projectenmap. Welke map dat is, zie je bij <a href="#instellingen">Instellingen</a>.</li>
                         <li>
-                            Open een terminal in de map van je project en start de agent:
+                            <p>Open een terminal in de map van je project en start de agent:</p>
                             <p data-copy>local-llm opencode</p>
                         </li>
                         <li>Typ in gewone taal wat je wilt, bijvoorbeeld: <q>Voeg aan het contactformulier een veld voor een telefoonnummer toe.</q></li>
@@ -264,6 +264,8 @@
                 </section>
             </div>
         </main>
+
+        <footer class="quiet bottom">Alleen te openen op deze pc</footer>
     </div>
 </body>
 </html>

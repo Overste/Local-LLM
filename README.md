@@ -503,28 +503,33 @@ and examples of one command, and does not run it.
 
 `local-llm ui` opens a page that shows whether Docker, the containers and the
 model server run, and what to do when one does not. It has buttons to start,
-stop and check, which run `up`, `down` and `verify`. The page is in Dutch;
-an error of a command is shown in English, as the command prints it.
+stop and check, which run `up`, `down` and `verify`.
 
-Under Modellen you download a model with Ollama, choose the one that the agent
+The page is in Dutch or English: the first of the languages of your browser that
+it knows, which are usually those of your system, or else English. At the top
+you can choose one yourself. An error of a command is always shown in English,
+as the command prints it. To add a language, write a file such as
+`cli/ui/texts-en.js` and add it to `LANGUAGES` in `cli/ui/language.js`.
+
+Under Modellen (Models) you download a model with Ollama, choose the one that the agent
 uses, or remove one. You can search ollama.com, also for suggestions while you
 type, so that site sees what you type there and your internet address. Ollama has no API for that search, so the page
 reads the website, and a change there can break it. The full name of a model,
 such as `gemma4:e4b`, then still works. A model that runs on ollama.com itself
 is refused.
 
-Under Instellingen you change the [configuration](#configuration), except the
+Under Instellingen (Settings) you change the [configuration](#configuration), except the
 tunnel, which `setup` arranges. The page saves only what you changed, with the
 same checks as `config set`, and says when you have to start again to use it.
 You also type [your coding rules](#your-coding-rules) there. The page keeps them
 in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
 
-Under Systeem you see the memory of your GPU, whether the loaded model fits in
+Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
 GPU is shown only for an NVIDIA card, and the loaded model only for Ollama.
 Under WSL, the memory is what WSL may use, not all of the computer.
 
-Hulp explains in Dutch how to use the agent, what it may do and what to try when
+Hulp (Help) explains how to use the agent, what it may do and what to try when
 something does not work. It has the setting for each [editor](#editors), with a
 button to copy it.
 
