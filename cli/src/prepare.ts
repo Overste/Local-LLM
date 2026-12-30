@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { configFilePath, loadConfig, type HarnessConfig } from "./config.ts";
+import { configFilePath, loadConfig, type HarnessConfig, type TunnelSettings } from "./config.ts";
 import { TOOL_NAME } from "./constants.ts";
 import { detectDockerRuntime, type ComposeContext, type UserIds } from "./docker.ts";
 import { EMBEDDED_FILES } from "./generated/assets.ts";
@@ -41,7 +41,7 @@ export function toolPathsForRulesFile(host: HostInfo, rulesFile: string | null):
     return paths;
 }
 
-function readRulesFile(host: HostInfo, config: HarnessConfig): string {
+export function readRulesFile(host: HostInfo, config: HarnessConfig): string {
     if (config.rulesFile === null) {
         return "";
     }
@@ -51,7 +51,29 @@ function readRulesFile(host: HostInfo, config: HarnessConfig): string {
             `fix rulesFile in ${configFilePath(host)}, or set it to null`,
         );
     }
+    if (!fs.statSync(config.rulesFile).isFile()) {
+        throw new HarnessError(
+            `the rules file ${config.rulesFile} is not a file`,
+            `set rulesFile in ${configFilePath(host)} to a text file, or set it to null`,
+        );
+    }
     return fs.readFileSync(config.rulesFile, "utf8");
+}
+
+export function checkTunnelFiles(host: HostInfo, tunnel: TunnelSettings): void {
+    if (!fs.existsSync(tunnel.sshKey)) {
+        throw new HarnessError(
+            `the tunnel key ${tunnel.sshKey} does not exist`,
+            `run: ${TOOL_NAME} setup, which creates it, or set tunnel.sshKey in ${configFilePath(host)}`,
+        );
+    }
+    const knownHostsPath = pathFor(host).join(host.homeDir, ".ssh", "known_hosts");
+    if (!fs.existsSync(knownHostsPath)) {
+        throw new HarnessError(
+            `${knownHostsPath} does not exist, so the tunnel cannot check the identity of ${tunnel.sshHost}`,
+            `run: ${TOOL_NAME} setup, or log in once with: ssh ${tunnel.sshHost}`,
+        );
+    }
 }
 
 function findOpencodeTemplate(): string {

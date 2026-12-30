@@ -12,7 +12,7 @@ import {
 } from "../model-server.ts";
 import { startStoppedOllamaContainer } from "../ollama-container.ts";
 import { HarnessError, info } from "../output.ts";
-import { prepareRun } from "../prepare.ts";
+import { checkTunnelFiles, prepareRun } from "../prepare.ts";
 import { runCommand } from "../process-runner.ts";
 
 const ENDPOINT_WAIT_SECONDS = 30;
@@ -23,28 +23,6 @@ export function runtimeOtherNote(operatingSystem: string): string {
         `${operatingSystem} is not tested with this tool; ` +
         "run verify, which checks the safety guarantees on this machine."
     );
-}
-
-function checkTunnelFiles(context: ComposeContext): void {
-    const tunnel = context.config.tunnel;
-    if (tunnel === null) {
-        return;
-    }
-    const host = context.host;
-
-    if (!existsSync(tunnel.sshKey)) {
-        throw new HarnessError(
-            `the tunnel key ${tunnel.sshKey} does not exist`,
-            `run: ${TOOL_NAME} setup, which creates it, or set tunnel.sshKey in ${configFilePath(host)}`,
-        );
-    }
-    const knownHostsPath = pathFor(host).join(host.homeDir, ".ssh", "known_hosts");
-    if (!existsSync(knownHostsPath)) {
-        throw new HarnessError(
-            `${knownHostsPath} does not exist, so the tunnel cannot check the identity of ${tunnel.sshHost}`,
-            `run: ${TOOL_NAME} setup, or log in once with: ssh ${tunnel.sshHost}`,
-        );
-    }
 }
 
 // The tunnel container of this project may hold the port from an earlier run; that is fine.
@@ -84,7 +62,7 @@ export async function runUp(host: HostInfo): Promise<void> {
     }
 
     if (config.tunnel !== null) {
-        checkTunnelFiles(context);
+        checkTunnelFiles(host, config.tunnel);
         const tunnelArgs = composeFileArgs(context, ["tunnel"], sshConfigExists);
         await checkPortFree(context, tunnelArgs);
         info(`starting the tunnel to ${config.tunnel.sshHost}`);
