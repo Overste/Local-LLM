@@ -1,0 +1,335 @@
+import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
+import { groupChecks, stepText } from "./texts.js";
+
+const TOKEN_KEY = "local-llm-token";
+const JOB_POLL_MS = 1000;
+const STATUS_POLL_MS = 5000;
+// The server stops when nobody uses the page. So the page stops asking when nobody looks at it.
+const LOOKED_AWAY_AFTER_MS = 10 * 60_000;
+
+const CHECK_RESULTS = {
+    pass: { label: "Goed:", className: "good" },
+    skip: { label: "Overgeslagen:", className: "skipped" },
+    fail: { label: "Fout:", className: "bad" },
+};
+
+let status = null;
+let job = null;
+let lastCheck = null;
+let asksToStop = false;
+let isRefreshing = false;
+let lastStatusAt = 0;
+let lastUsedAt = Date.now();
+let hasEnded = false;
+
+// The address holds the token behind the #. It moves to the storage of this tab, so it does not stay
+// in the address bar, and reloading the page still works.
+function readToken() {
+    const match = /^#token=(.+)$/.exec(location.hash);
+    if (match !== null) {
+        sessionStorage.setItem(TOKEN_KEY, match[1]);
+        history.replaceState(null, "", location.pathname);
+    }
+    return sessionStorage.getItem(TOKEN_KEY);
+}
+
+const token = readToken();
+
+function element(id) {
+    return document.getElementById(id);
+}
+
+function setText(id, text) {
+    // Writing the same text again would make a screen reader repeat it.
+    if (element(id).textContent !== text) {
+        element(id).textContent = text;
+    }
+}
+
+// A long path then breaks onto the next line behind a slash, not in the middle of a name.
+function showPath(id, path) {
+    if (element(id).textContent === path) {
+        return;
+    }
+    element(id).replaceChildren();
+    for (const part of path.split(/(?<=[\\/])/)) {
+        element(id).append(part, document.createElement("wbr"));
+    }
+}
+
+function makeElement(tagName, className, text) {
+    const newElement = document.createElement(tagName);
+    newElement.className = className;
+    newElement.textContent = text;
+    return newElement;
+}
+
+async function callServer(path, body) {
+    const request = { headers: { Authorization: `Bearer ${token}` } };
+    if (body !== undefined) {
+        request.method = "POST";
+        request.headers["Content-Type"] = "application/json";
+        request.body = JSON.stringify(body);
+    }
+    const response = await fetch(path, request);
+    if (response.status === 401) {
+        throw new Error("wrong token");
+    }
+    // 409: another tab started a job just before. The next look shows it.
+    if (!response.ok && response.status !== 409) {
+        throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
+    }
+    return response.json();
+}
+
+function jobRuns() {
+    return job !== null && job.finishedAt === null;
+}
+
+function showActions(actions) {
+    const labels = actions.map((action) => action.label).join();
+    const container = element("actions");
+    // New buttons would take the keyboard focus away from the old ones.
+    if (container.dataset.labels === labels) {
+        return;
+    }
+    container.dataset.labels = labels;
+    container.replaceChildren();
+    for (const action of actions) {
+        const button = makeElement("button", action.main ? "button main" : "button", action.label);
+        button.type = "button";
+        button.addEventListener("click", () => runAction(action.name));
+        container.append(button);
+    }
+}
+
+function showProblem(situation) {
+    element("problem").hidden = situation.steps.length === 0;
+    element("problem-steps").replaceChildren(...situation.steps.map((step) => makeElement("li", "", step)));
+    setText("problem-detail", situation.detail);
+    element("problem-detail").hidden = situation.detail === "";
+}
+
+function showProgress() {
+    element("progress").hidden = !jobRuns();
+    if (!jobRuns()) {
+        return;
+    }
+    const items = [];
+    const isCheck = job.name === "quick-check" || job.name === "full-check";
+    if (isCheck) {
+        const item = makeElement("li", "current", `${job.checks.length} punten gecontroleerd`);
+        item.append(makeElement("span", "", "Bezig…"));
+        items.push(item);
+    } else {
+        job.steps.forEach((step, index) => {
+            const isLast = index === job.steps.length - 1;
+            const item = makeElement("li", isLast ? "current" : "", stepText(step));
+            item.append(makeElement("span", isLast ? "" : "good", isLast ? "Bezig…" : "Klaar"));
+            items.push(item);
+        });
+        if (items.length === 0) {
+            items.push(makeElement("li", "current", "Even voorbereiden…"));
+        }
+    }
+    element("progress-steps").replaceChildren(...items);
+}
+
+function showRoute() {
+    element("route").hidden = status.config.state !== "right";
+    if (status.config.state !== "right") {
+        return;
+    }
+    const agent = describeAgent(status);
+    const dockerRuns = status.docker.state === "running";
+    const model = status.model;
+
+    showPath("projects-dir", status.projectsDir);
+    element("docker").classList.toggle("down", !dockerRuns);
+    setText("docker-status", dockerRuns ? "Docker draait" : "Docker staat uit");
+    setText("agent-status", agent.status);
+    setText("agent-detail", agent.detail);
+    document.querySelector(".agent").classList.toggle("ready", agent.ready);
+    element("projects-link").classList.toggle("connected", agent.ready);
+
+    const isBroken = status.docker.servicesRunning && !model.answers;
+    element("model-link").classList.toggle("connected", agent.ready);
+    element("model-link").classList.toggle("broken", isBroken);
+    setText("model-link-text", agent.ready ? "enige weg naar buiten" : "geen verbinding");
+    setText("model-status", model.answers ? "Geeft antwoord" : "Niet bereikbaar");
+    element("model-status").classList.toggle("good", model.answers);
+    element("model-status").classList.toggle("bad", !model.answers);
+    setText("model-name", model.name);
+    const serverName = model.serverKind === "ollama" ? "Ollama" : "Andere server";
+    setText("model-detail", `${serverName}, poort ${new URL(model.url).port}`);
+}
+
+function showCheckDetails() {
+    element("check-details").hidden = lastCheck === null;
+    if (lastCheck === null) {
+        delete element("check-groups").dataset.check;
+        return;
+    }
+    // Only a new check fills the list again.
+    if (element("check-groups").dataset.check === lastCheck.finishedAt) {
+        return;
+    }
+    element("check-groups").dataset.check = lastCheck.finishedAt;
+    element("check-details").open = lastCheck.checks.some((check) => check.result === "fail");
+
+    const columns = [];
+    for (const group of groupChecks(lastCheck.checks)) {
+        const list = document.createElement("ul");
+        for (const check of group.checks) {
+            const result = CHECK_RESULTS[check.result];
+            const item = document.createElement("li");
+            item.append(makeElement("span", `strong ${result.className}`, result.label), ` ${check.text}`);
+            if (check.result === "fail") {
+                item.append(makeElement("span", "mono bad", check.detail));
+            }
+            list.append(item);
+        }
+        const column = document.createElement("div");
+        column.append(makeElement("h3", "", group.title), list);
+        columns.push(column);
+    }
+    element("check-groups").replaceChildren(...columns);
+}
+
+function showCheck() {
+    element("check").hidden = status.config.state !== "right";
+    const time = lastCheck === null ? "" : new Date(lastCheck.finishedAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+    const summary = describeCheck(lastCheck, time);
+    setText("check-summary", summary.text);
+    element("check-summary").className = summary.kind;
+    const canCheck = !jobRuns() && status.docker.servicesRunning && status.model !== null && status.model.answers;
+    element("quick-check").disabled = !canCheck;
+    element("full-check").disabled = !canCheck;
+    showCheckDetails();
+}
+
+function show() {
+    const situation = describeSituation(status, job, lastCheck);
+    setText("version", status.toolVersion);
+    setText("headline", situation.headline);
+    setText("explanation", situation.explanation);
+    showActions(situation.actions);
+    element("confirm-stop").hidden = !asksToStop || jobRuns();
+    setText("confirm-stop-text", describeStopQuestion(status.docker.sessions));
+    showProblem(situation);
+    showProgress();
+    showRoute();
+    showCheck();
+}
+
+function showEnd(headline, explanation) {
+    hasEnded = true;
+    setText("headline", headline);
+    setText("explanation", explanation);
+    element("actions").replaceChildren();
+    for (const id of ["confirm-stop", "problem", "progress", "route", "check"]) {
+        element(id).hidden = true;
+    }
+}
+
+async function refresh() {
+    if (isRefreshing || hasEnded) {
+        return;
+    }
+    isRefreshing = true;
+    try {
+        const wasRunning = jobRuns();
+        const answer = await callServer("/api/job");
+        job = answer.job;
+        lastCheck = answer.lastCheck;
+        const statusIsOld = Date.now() - lastStatusAt >= STATUS_POLL_MS;
+        if (status === null || statusIsOld || (wasRunning && !jobRuns())) {
+            status = await callServer("/api/status");
+            lastStatusAt = Date.now();
+        }
+        show();
+    } catch (error) {
+        console.error(error);
+        if (error.message === "wrong token") {
+            showEnd("Deze link werkt niet meer", "Typ local-llm ui in de terminal en open de link die je dan krijgt.");
+        } else if (error instanceof TypeError) {
+            // fetch throws a TypeError when nothing answers.
+            showEnd("Deze pagina is gestopt", "Local-LLM zelf draait gewoon door. Typ local-llm ui in de terminal om de pagina weer te openen.");
+        } else {
+            setText("headline", "Er ging iets mis op deze pagina");
+            setText("explanation", error.message);
+        }
+    } finally {
+        isRefreshing = false;
+    }
+}
+
+async function startJob(name) {
+    asksToStop = false;
+    try {
+        await callServer("/api/job", { name });
+    } catch (error) {
+        console.error(error);
+    }
+    await refresh();
+}
+
+async function runAction(name) {
+    if (name === "look-again") {
+        lastStatusAt = 0;
+        await refresh();
+        return;
+    }
+    if (name === "stop") {
+        asksToStop = true;
+        show();
+        element("stop-now").focus();
+        return;
+    }
+    await startJob(name);
+}
+
+function isWatched() {
+    return !document.hidden && Date.now() - lastUsedAt < LOOKED_AWAY_AFTER_MS;
+}
+
+function markUsed() {
+    const wasWatched = isWatched();
+    lastUsedAt = Date.now();
+    if (!wasWatched) {
+        void refresh();
+    }
+}
+
+async function keepLooking() {
+    if (isWatched() || jobRuns()) {
+        if (jobRuns() || Date.now() - lastStatusAt >= STATUS_POLL_MS) {
+            await refresh();
+        }
+    }
+    if (!hasEnded) {
+        setTimeout(keepLooking, JOB_POLL_MS);
+    }
+}
+
+element("stop-now").addEventListener("click", () => startJob("stop"));
+element("cancel-stop").addEventListener("click", () => {
+    asksToStop = false;
+    show();
+});
+element("quick-check").addEventListener("click", () => startJob("quick-check"));
+element("full-check").addEventListener("click", () => startJob("full-check"));
+for (const eventName of ["pointermove", "keydown", "scroll", "focus"]) {
+    window.addEventListener(eventName, markUsed, { passive: true });
+}
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        markUsed();
+    }
+});
+
+if (token === null) {
+    showEnd("Open deze pagina met de link uit de terminal", "Typ local-llm ui in de terminal. De link die je dan krijgt, geeft toegang.");
+} else {
+    void keepLooking();
+}

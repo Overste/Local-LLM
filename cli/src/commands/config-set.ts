@@ -1,10 +1,10 @@
-import { configFilePath, isRecord, readConfigFile, writeConfigFile, type ConfigSource, type HarnessConfig } from "../config.ts";
+import { configFilePath, isRecord, readConfigFile, writeConfigFile, type ConfigSource } from "../config.ts";
 import { findConfigProblems } from "../config-problems.ts";
 import { TOOL_NAME } from "../constants.ts";
-import { hasTestCommands } from "../docker.ts";
 import type { HostInfo } from "../host.ts";
 import { HarnessError, info } from "../output.ts";
 import { runCommand, type CommandRunner } from "../process-runner.ts";
+import { needsUp } from "../up-settings.ts";
 import { findPathErrors, findWarnings, formatProblems } from "./config-check.ts";
 
 // How config set reads the text on the command line. A name or a path may look like a number or like
@@ -110,27 +110,6 @@ function setField(config: Record<string, unknown>, change: ConfigChange): void {
         }
     }
     parent[lastName] = change.value;
-}
-
-// The settings that only up puts to use. The others apply from the next start of OpenCode.
-function settingsForUp(config: HarnessConfig): unknown {
-    const { keepAliveMinutes: _keepAliveMinutes, ...model } = config.model;
-    if (!hasTestCommands(config)) {
-        return { model, tunnel: config.tunnel };
-    }
-    // The test runner sees the projects folder, and its image holds the extra languages.
-    return {
-        model,
-        tunnel: config.tunnel,
-        testCommands: config.testCommands,
-        projectsDir: config.projectsDir,
-        languages: config.languages,
-        timeZone: config.timeZone,
-    };
-}
-
-export function needsUp(before: HarnessConfig, after: HarnessConfig): boolean {
-    return !Bun.deepEquals(settingsForUp(before), settingsForUp(after));
 }
 
 // Changes the fields in the config file, and saves it only when the whole file is right afterwards.

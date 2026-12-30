@@ -1,0 +1,403 @@
+:root {
+    --ground: #e6ecef;
+    --ink: #12263a;
+    --ink-soft: #33485a;
+    --ink-quiet: #465a6a;
+    --blue: #0a5e8a;
+    --fault: #a03a07;
+    --fault-ground: #fbe6d8;
+    --line: #8496a3;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
+}
+
+/* Without this, a display rule below would win from the hidden attribute. */
+[hidden] {
+    display: none !important;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+    margin: 0;
+}
+
+h1 {
+    font-size: 40px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+h2 {
+    font-size: 19px;
+    font-weight: 600;
+}
+
+h3 {
+    margin-bottom: 10px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.page {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 24px 56px;
+}
+
+.top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    padding: 24px 0;
+    border-bottom: 1.5px solid #b9c6cf;
+}
+
+.product {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.quiet {
+    color: var(--ink-quiet);
+    font-size: 15px;
+}
+
+.top-note {
+    margin-left: auto;
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding-top: 40px;
+}
+
+.summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.summary-text {
+    flex: 1 1 440px;
+    min-width: 0;
+}
+
+.summary-text p {
+    max-width: 60ch;
+    margin-top: 12px;
+    color: var(--ink-soft);
+    font-size: 18px;
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.button {
+    min-height: 46px;
+    padding: 0 20px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.button.main {
+    border-color: var(--blue);
+    background: var(--blue);
+    color: #fff;
+}
+
+.button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.button:focus-visible,
+summary:focus-visible {
+    outline: 3px solid #f0a35e;
+    outline-offset: 2px;
+}
+
+.card {
+    min-width: 0;
+    padding: 20px;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.confirm {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    background: #fff;
+}
+
+.confirm p {
+    flex: 1 1 380px;
+}
+
+.problem {
+    padding: 22px 24px;
+    border-radius: 14px;
+    background: var(--fault-ground);
+}
+
+.problem h2 {
+    margin-bottom: 8px;
+    color: #8a3105;
+}
+
+.problem ol {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 74ch;
+    padding-left: 22px;
+}
+
+.problem .mono {
+    margin-top: 14px;
+    color: #5c2a10;
+}
+
+.mono {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.small {
+    font-size: 15px;
+}
+
+.strong {
+    font-weight: 600;
+}
+
+.good {
+    color: var(--blue);
+}
+
+.bad {
+    color: var(--fault);
+}
+
+.steps {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 2px 4px;
+    list-style: none;
+}
+
+.steps li {
+    display: flex;
+    gap: 16px;
+    justify-content: space-between;
+}
+
+.steps .current {
+    font-weight: 600;
+}
+
+.route {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1.15fr) 116px minmax(0, 1fr);
+    align-items: center;
+}
+
+.route p {
+    margin-top: 6px;
+}
+
+.route .card p:not(.good, .bad) {
+    color: var(--ink-soft);
+}
+
+.link {
+    position: relative;
+    text-align: center;
+}
+
+.note {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    left: 8px;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.line {
+    display: block;
+    width: 100%;
+    height: 0;
+    border: 0 dashed var(--line);
+    border-top-width: 4px;
+}
+
+.link.connected .line {
+    border-color: var(--blue);
+    border-style: solid;
+}
+
+.link.broken .line {
+    border-color: var(--fault);
+}
+
+.docker {
+    padding: 14px;
+    border: 3px solid var(--ink);
+    border-radius: 22px;
+}
+
+.docker .docker-status {
+    margin: 0 6px 12px;
+    font-weight: 600;
+}
+
+.docker.down {
+    border-color: var(--fault);
+}
+
+.docker.down .docker-status {
+    color: var(--fault);
+}
+
+.agent {
+    padding: 20px;
+    border-radius: 12px;
+    background: #526473;
+    color: #fff;
+}
+
+.agent.ready {
+    background: var(--ink);
+}
+
+.promise {
+    max-width: 78ch;
+    margin-top: 20px;
+    color: var(--ink-soft);
+}
+
+.check-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.check-text {
+    flex: 1 1 380px;
+}
+
+#check {
+    padding: 24px;
+}
+
+#check > .small {
+    max-width: 78ch;
+    margin-top: 12px;
+    color: var(--ink-quiet);
+}
+
+details {
+    margin-top: 12px;
+}
+
+summary {
+    width: fit-content;
+    padding: 8px 0;
+    color: var(--blue);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.check-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 28px;
+    margin-top: 12px;
+}
+
+.check-groups ul {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1.4;
+    list-style: none;
+}
+
+.check-groups .mono {
+    display: block;
+    margin-top: 4px;
+}
+
+.skipped {
+    color: #5a6b79;
+}
+
+@media (max-width: 860px) {
+    h1 {
+        font-size: 32px;
+    }
+
+    .route {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .link {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .note {
+        position: static;
+    }
+
+    .line {
+        width: 0;
+        height: 40px;
+        border-top-width: 0;
+        border-left-width: 4px;
+    }
+}

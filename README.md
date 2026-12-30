@@ -472,6 +472,8 @@ and examples of one command, and does not run it.
 | `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
+| `down` | Stops the containers that `up` started, until the next `up`. The model server keeps running |
+| `ui [--no-browser]` | Opens a page in your browser with the status and buttons to start, stop and check. See [The page in your browser](#the-page-in-your-browser) |
 | `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
@@ -481,6 +483,28 @@ and examples of one command, and does not run it.
 | `config set <field> <value> ...` | Changes one or more fields of the config, and saves nothing when the result has an error. See [Configuration](#configuration) |
 | `update` | For a [run from source](#run-from-source): `git pull --ff-only`, then `up` with the new version. Changes nothing when local work is in the way |
 | `version` | Prints the version |
+
+### The page in your browser
+
+`local-llm ui` opens a page that shows whether Docker, the containers and the
+model server run, and what to do when one does not. It has buttons to start,
+stop and check, which run `up`, `down` and `verify`. The page is in Dutch;
+an error of a command is shown in English, as the command prints it.
+
+The command runs until you press Ctrl-C, or until nobody used the page for 30
+minutes. The containers keep running. With `--no-browser` it only prints the
+address.
+
+- The page is only on this computer: the server listens on `127.0.0.1`, on
+  another port each time.
+- The address holds a random token, and the server refuses every action
+  without it. So do not share the address. On a Linux computer with several
+  users, use `--no-browser`: the others can otherwise see the address for a
+  moment in the list of processes.
+- The server refuses a request from another website, and the page loads
+  nothing from the internet.
+- The page can start only those commands, and has no way to turn off a safety
+  guarantee.
 
 ## Configuration
 
@@ -1517,6 +1541,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | Path | Purpose |
 |---|---|
 | `cli/` | The TypeScript program: `src/` for the commands, `test/` for the tests, `scripts/` for the build |
+| `cli/ui/` | The page of `local-llm ui`: plain HTML, CSS and JavaScript, embedded in the executable |
 | `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel`, `opencode` and `test-runner` services |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
