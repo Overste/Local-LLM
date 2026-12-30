@@ -59,6 +59,7 @@ shell_scripts=(
   bin/eval-build-agent.sh
   bin/eval-build-agent-tasks.sh
   bin/compare-models.sh
+  bin/measure-cache.sh
   bin/local-llm
   eval/check-lib.sh
   eval/tasks/*/check.sh
