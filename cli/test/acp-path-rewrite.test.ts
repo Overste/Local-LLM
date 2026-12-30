@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+    createPathRewriter,
+    projectOutsideError,
     rewriteLine,
     rewritePaths,
     toContainerPath,
@@ -120,4 +122,83 @@ test("a message other than initialize is unchanged", () => {
         params: { cwd: "/projects/app", clientCapabilities: { fs: { readTextFile: true }, terminal: true } },
     });
     expect(withoutHostCapabilities("not an object")).toBe("not an object");
+});
+
+// Under WSL the projects folder has a Linux name and a Windows name.
+const wslDirs = { linuxProjectsDir: "/mnt/e/projects", windowsProjectsDir: "E:\\projects" };
+const wslHomeDirs = {
+    linuxProjectsDir: "/home/ann/projects",
+    windowsProjectsDir: "\\\\wsl.localhost\\Ubuntu\\home\\ann\\projects",
+};
+
+test("under WSL an editor that sends Windows paths gets Windows paths back", () => {
+    const rewriter = createPathRewriter(wslDirs, true);
+    expect(rewriter.toAgent({ params: { cwd: "e:\\projects\\app" } })).toEqual({ params: { cwd: "/mnt/e/projects/app" } });
+    expect(rewriter.toEditor({ path: "/mnt/e/projects/app/a.ts" })).toEqual({ path: "E:\\projects\\app\\a.ts" });
+});
+
+test("under WSL an editor that sends Linux paths gets Linux paths back", () => {
+    const rewriter = createPathRewriter(wslDirs, true);
+    const request = { params: { cwd: "/mnt/e/projects/app" } };
+    const update = { path: "/mnt/e/projects/app/a.ts" };
+    expect(rewriter.toAgent(request)).toEqual(request);
+    expect(rewriter.toEditor(update)).toEqual(update);
+});
+
+test("a project in the files of WSL maps both ways", () => {
+    const rewriter = createPathRewriter(wslHomeDirs, true);
+    const editorMessage = {
+        cwd: "\\\\wsl.localhost\\Ubuntu\\home\\ann\\projects\\app",
+        uri: "file://wsl.localhost/Ubuntu/home/ann/projects/app/a.ts",
+    };
+    const agentMessage = { cwd: "/home/ann/projects/app", uri: "file:///home/ann/projects/app/a.ts" };
+    expect(rewriter.toAgent(editorMessage)).toEqual(agentMessage);
+    expect(rewriter.toEditor(agentMessage)).toEqual(editorMessage);
+});
+
+test("on Windows the editor gets Windows paths before it has sent one", () => {
+    const rewriter = createPathRewriter(dirs, false);
+    expect(rewriter.toEditor({ cwd: "/projects/app" })).toEqual({ cwd: "C:\\Users\\Jan de Vries\\Projecten\\app" });
+});
+
+test("the two Windows names of the files of WSL both work, and the answer has the name that the editor used", () => {
+    const otherName = "\\\\wsl$\\Ubuntu\\home\\ann\\projects";
+    const pairs = [
+        { fromWslpath: wslHomeDirs.windowsProjectsDir, fromEditor: otherName },
+        { fromWslpath: otherName, fromEditor: wslHomeDirs.windowsProjectsDir },
+    ];
+    for (const { fromWslpath, fromEditor } of pairs) {
+        const rewriter = createPathRewriter({ ...wslHomeDirs, windowsProjectsDir: fromWslpath }, true);
+        const editorMessage = { cwd: `${fromEditor}\\app` };
+        const agentMessage = { cwd: "/home/ann/projects/app" };
+        expect(rewriter.toAgent(editorMessage)).toEqual(agentMessage);
+        expect(rewriter.toEditor(agentMessage)).toEqual(editorMessage);
+    }
+});
+
+function openProject(cwd: string, method: string = "session/new"): unknown {
+    return { jsonrpc: "2.0", id: 7, method, params: { cwd, mcpServers: [] } };
+}
+
+test("a project in the projects folder may open, and so may the folder itself", () => {
+    expect(projectOutsideError(openProject("/mnt/e/projects/app"), wslDirs)).toBeNull();
+    expect(projectOutsideError(openProject("/mnt/e/projects"), wslDirs)).toBeNull();
+});
+
+test("a project outside the projects folder gets an error that names the folder", () => {
+    for (const folder of ["D:\\other\\app", "/mnt/e/projects-old/app", "/mnt/e/projects/../secret"]) {
+        const reply = projectOutsideError(openProject(folder), wslDirs) as { id: number; error: { code: number; message: string } };
+        expect(reply.id).toBe(7);
+        expect(reply.error.code).toBe(-32602);
+        expect(reply.error.message).toContain(folder);
+        expect(reply.error.message).toContain("E:\\projects (in WSL: /mnt/e/projects)");
+    }
+    const onWindows = projectOutsideError(openProject("D:\\app", "session/load"), dirs) as { error: { message: string } };
+    expect(onWindows.error.message).toContain(`the projects in ${dirs.windowsProjectsDir}. `);
+});
+
+test("only a request that opens a project is refused", () => {
+    expect(projectOutsideError(openProject("/elsewhere", "session/list"), wslDirs)).toBeNull();
+    expect(projectOutsideError({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }, wslDirs)).toBeNull();
+    expect(projectOutsideError({ jsonrpc: "2.0", id: 1, result: {} }, wslDirs)).toBeNull();
 });

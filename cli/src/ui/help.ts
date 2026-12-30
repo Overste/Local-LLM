@@ -1,9 +1,10 @@
 import path from "node:path";
-import { editorSnippets } from "../editors.ts";
+import { editorSnippets, windowsEditorSnippets } from "../editors.ts";
+import type { EditorSnippet } from "../editors.ts";
 import type { HostInfo } from "../host.ts";
 import { runsFromSource } from "../prepare.ts";
+import { wslDistro } from "../wsl.ts";
 import { readJetBrainsState, type JetBrainsState } from "./jetbrains.ts";
-import { runsInWsl } from "./open-browser.ts";
 
 export interface EditorHelp {
     editor: string;
@@ -13,8 +14,8 @@ export interface EditorHelp {
 
 export interface UiHelp {
     editors: EditorHelp[];
-    // An editor on Windows sends Windows paths, which the agent in WSL does not know.
-    runsInWsl: boolean;
+    // The settings for an editor on Windows when Local-LLM runs in WSL. Outside WSL it is empty.
+    windowsEditors: EditorHelp[];
     // Whether the file of JetBrains has the agent already.
     jetBrains: JetBrainsState;
 }
@@ -28,10 +29,20 @@ export function programPath(): string {
     return process.execPath;
 }
 
+function editorHelp({ editor, settingsFile, snippet }: EditorSnippet): EditorHelp {
+    return { editor, settingsFile, snippet };
+}
+
 export function readHelp(host: HostInfo): UiHelp {
     const editors = editorSnippets(programPath(), host)
         // The page explains the terminal itself.
         .filter((entry) => entry.editor !== "Terminal")
-        .map(({ editor, settingsFile, snippet }) => ({ editor, settingsFile, snippet }));
-    return { editors, runsInWsl: runsInWsl(host), jetBrains: readJetBrainsState(host, programPath()) };
+        .map(editorHelp);
+    const jetBrains = readJetBrainsState(host, programPath());
+
+    const distro = wslDistro(host);
+    if (distro === null) {
+        return { editors, windowsEditors: [], jetBrains };
+    }
+    return { editors, windowsEditors: windowsEditorSnippets(programPath(), distro).map(editorHelp), jetBrains };
 }

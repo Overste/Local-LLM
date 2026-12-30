@@ -48,6 +48,7 @@ function contextWith(languages: string[], foundLanguages: string[]): ComposeCont
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         projectsDir,
+        windowsProjectsDir: projectsDir,
         runtime: { kind: "other", operatingSystem: "Test OS", rootless: false },
         filesDir: path.join(tempDir, "files"),
         runDir,

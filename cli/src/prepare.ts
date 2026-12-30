@@ -11,6 +11,7 @@ import { validateProjectsDir } from "./network-drive.ts";
 import { HarnessError } from "./output.ts";
 import type { CommandRunner } from "./process-runner.ts";
 import { renderAgentFile, renderOpencodeConfig } from "./render.ts";
+import { windowsProjectsDir } from "./wsl.ts";
 
 const OPENCODE_TEMPLATE_PATH = "opencode/opencode.json.tmpl";
 const AGENTS_FOLDER = "opencode/config/agents/";
@@ -154,6 +155,7 @@ export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeCo
         host,
         config,
         projectsDir,
+        windowsProjectsDir: windowsProjectsDir(projectsDir, host, runCommand),
         runtime,
         filesDir: embeddedFilesDir,
         runDir,

@@ -349,10 +349,18 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 `{ "/path/to/local-llm", "acp" }`.
 
 - **Only projects under the projects folder.** The editor passes the path of
-  the project, and the container has no other folders. On Windows the
+  the project, and the container has no other folders. For another project the
+  editor shows an error that names the projects folder. On Windows the
   projects folder is mounted at `/projects` in the container, and
   `opencode/acp-path-bridge.ts` rewrites the paths in the ACP messages in
   both directions.
+- **An editor on Windows, with Local-LLM in WSL.** The page Hulp of
+  `local-llm ui` shows the settings for Zed and for JetBrains Air (2026.3 or
+  later), which start the agent in WSL. The project may be open by its Windows
+  path on any drive, such as `C:\Users\ann\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
+  the bridge rewrites it, and answers with Windows paths once the editor has
+  sent one. The older name `\\wsl$\` works too. `verify` opens a project
+  this way, from Windows. This has not been tested with a real editor yet.
 - **Run `setup` first.** The first start builds the images, which takes
   minutes, and the editor shows no progress meanwhile.
 - **A project's own OpenCode config is ignored**: its `opencode.json(c)`, its

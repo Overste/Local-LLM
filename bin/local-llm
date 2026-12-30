@@ -35,6 +35,11 @@ if [ -z "${LOCAL_LLM_HOME:-}" ] && [ -f "$parent_folder/config/local-llm/config.
   export LOCAL_LLM_HOME="$parent_folder"
 fi
 
+# An editor on Windows starts this script in WSL without a login shell, so the PATH
+# lacks the folder that Bun's installer adds to it.
+if ! command -v bun >/dev/null 2>&1 && [ -x "${HOME:-}/.bun/bin/bun" ]; then
+  export PATH="$HOME/.bun/bin:$PATH"
+fi
 if ! command -v bun >/dev/null 2>&1; then
   printf "error: 'bun' is not installed\n  fix: install Bun from https://bun.sh\n" >&2
   exit 1

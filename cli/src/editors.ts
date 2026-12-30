@@ -79,6 +79,52 @@ function neovimSnippet(executablePath: string): string {
     ].join("\n");
 }
 
+// Starts the agent in WSL from Windows. verify runs the same command.
+export function acpCommandOnWindows(executablePath: string, wslDistroName: string): string[] {
+    return ["wsl.exe", "-d", wslDistroName, "--exec", executablePath, "acp"];
+}
+
+// For an editor on Windows, with Local-LLM in WSL. The editor may open a project by its Windows
+// path: acp-path-bridge.ts translates it. Neovim is left out: nobody has asked for it.
+export function windowsEditorSnippets(executablePath: string, wslDistroName: string): EditorSnippet[] {
+    const [zedCommand, ...zedArgs] = acpCommandOnWindows(executablePath, wslDistroName);
+    const zedConfig = {
+        agent_servers: {
+            [agentDisplayName()]: {
+                type: "custom",
+                command: zedCommand,
+                args: zedArgs,
+            },
+        },
+    };
+    // JetBrains starts the command in WSL itself:
+    // https://www.jetbrains.com/help/air/air-in-ides-manage-agents.html
+    const jetbrainsConfig = {
+        agent_servers: {
+            [agentDisplayName()]: {
+                command: executablePath,
+                args: ["acp"],
+                execution_environment: { type: "wsl" },
+            },
+        },
+    };
+
+    return [
+        {
+            editor: "Zed",
+            settingsFile: "%APPDATA%\\Zed\\settings.json",
+            snippet: JSON.stringify(zedConfig, null, 4),
+            note: "For a project that Zed opens by its Windows path.",
+        },
+        {
+            editor: "JetBrains",
+            settingsFile: "%USERPROFILE%\\.jetbrains\\acp.json",
+            snippet: JSON.stringify(jetbrainsConfig, null, 4),
+            note: "Needs JetBrains Air, which JetBrains IDEs have from 2026.3.",
+        },
+    ];
+}
+
 export function editorSnippets(executablePath: string, host: HostInfo): EditorSnippet[] {
     const zedConfig = {
         agent_servers: {
