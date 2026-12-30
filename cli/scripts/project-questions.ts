@@ -1,6 +1,6 @@
 // What the measurements that ask questions about existing projects share: the projects, the
-// questions, the commands they run and the table they print. See measure-claude-code.ts and
-// measure-build-agent.ts. measure-build-agent-tasks.ts uses the parts that are not about questions.
+// questions, the commands they run and the table they print. See measure-build-agent.ts.
+// measure-build-agent-tasks.ts uses the parts that are not about questions.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -10,8 +10,7 @@ export const REPO_ROOT = path.resolve(import.meta.dir, "../..");
 export const LOCAL_LLM = path.join(REPO_ROOT, "bin/local-llm");
 export const ALL_SETS = ["linkding", "umami"];
 
-const SINGLE_FILE_SETS_DIR = path.join(REPO_ROOT, "eval/explore-projects");
-const SEVERAL_FILES_SETS_DIR = path.join(REPO_ROOT, "eval/claude-code");
+const QUESTIONS_DIR = path.join(REPO_ROOT, "eval/build-agent/questions");
 // out/ is not in git.
 const PROJECTS_SOURCE_DIR = path.join(REPO_ROOT, "out/explore-projects");
 
@@ -40,14 +39,14 @@ function readQuestions(set: string, questionsFile: string, severalFiles: boolean
     return questions;
 }
 
-// The questions of one file each, which bin/eval-explore.sh asks the explore agent too.
+// The questions whose answer is in one file.
 export function readSingleFileQuestions(set: string): EvalQuestion[] {
-    return readQuestions(set, path.join(SINGLE_FILE_SETS_DIR, set, "questions.json"), false);
+    return readQuestions(set, path.join(QUESTIONS_DIR, set, "one-file.json"), false);
 }
 
 // The questions that need several files.
 export function readSeveralFilesQuestions(set: string): EvalQuestion[] {
-    return readQuestions(set, path.join(SEVERAL_FILES_SETS_DIR, set, "questions.json"), true);
+    return readQuestions(set, path.join(QUESTIONS_DIR, set, "several-files.json"), true);
 }
 
 // The questions with these ids, or all of them when there are no ids.
@@ -71,12 +70,10 @@ export function checkSetNames(sets: string[]): void {
     }
 }
 
-// Runs a command to its end and gives what it printed. Each program that a measurement starts gets a
-// folder of its own: in WSL, a terminal can lose track of its folder on a Windows drive, and Claude
-// Code then stops with "The current working directory was deleted".
 // An exported session of OpenCode holds every file that the agent read in it.
 const MAXIMUM_OUTPUT_BYTES = 256 * 1024 * 1024;
 
+// Runs a command to its end and gives what it printed.
 export function run(command: string, args: string[], fix: string): string {
     const result = spawnSync(command, args, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: MAXIMUM_OUTPUT_BYTES });
     if (result.error !== undefined) {
@@ -106,7 +103,7 @@ export function readResults<Result>(resultsFile: string): Result[] {
     return lines.filter((line) => line !== "").map((line) => JSON.parse(line));
 }
 
-// The same start as bin/eval-explore.sh: a stopped Docker or a broken model server stops the
+// A stopped Docker or a broken model server stops the
 // measurement, instead of giving sessions that fail.
 export function checkLocalModel(): void {
     info("Checking the setup of the local model: local-llm verify --no-agent");
@@ -137,7 +134,7 @@ export function fetchProject(setFile: string, projectDir: string): void {
 // sees the projects folder, so copiesDir must be in it.
 export function copyProject(set: string, copiesDir: string): void {
     const source = path.join(PROJECTS_SOURCE_DIR, set);
-    fetchProject(path.join(SINGLE_FILE_SETS_DIR, set, "set.json"), source);
+    fetchProject(path.join(QUESTIONS_DIR, set, "set.json"), source);
     const copy = path.join(copiesDir, set);
     info(`Copying ${set} to ${copy}`);
     rmSync(copy, { recursive: true, force: true });

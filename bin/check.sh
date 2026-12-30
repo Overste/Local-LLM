@@ -55,10 +55,7 @@ zizmor_image="ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed
 shell_scripts=(
   bin/check.sh
   bin/eval.sh
-  bin/eval-explore.sh
-  bin/eval-explore-all.sh
   bin/eval-explore-search.sh
-  bin/eval-claude-code.sh
   bin/eval-build-agent.sh
   bin/eval-build-agent-tasks.sh
   bin/local-llm

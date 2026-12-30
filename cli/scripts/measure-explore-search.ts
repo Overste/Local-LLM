@@ -1,18 +1,18 @@
 // Measures, without a model, how well the search of explore-search.ts finds the files that hold
-// the answer. The search runs before the explore agent starts, and what it does not find, a small
-// model rarely finds after it.
+// the answer. The search gives the agents build and plan the code to start with, and what it does
+// not find, a small model rarely finds after it.
 //
 //   bun scripts/measure-explore-search.ts <project>... [--maximum <n>] [--verbose]
 //       Asks the subjects of the last commits of each project, which must be a git checkout with
 //       history, and looks for the files each commit changed. At most n questions per project,
 //       default 100.
-//   bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--hints] [--verbose]
+//   bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--verbose]
 //       Asks the questions of a question set, and looks for the source file of each. For several
 //       projects, give --questions once for each project, in the same order.
 //
 // --verbose prints the place of the file for each question, and whether the right code is shown.
 // --extra-words <words.json> also searches for the words that the file gives for a question:
-//     the words a model proposed, as explore_code asks them, see opencode/config/search/explore-words.ts.
+//     the words a model proposed, see opencode/config/search/explore-words.ts.
 // --ask-model, with --extra-words, asks the model of the local-llm config for the words of each
 //     question that the file does not hold yet, and saves them in the file.
 import { spawnSync } from "node:child_process";
@@ -32,7 +32,7 @@ import { changedLineIsShown, countShownFacts, factsInFiles, formatShare, placeOf
 
 const USAGE = [
     "usage: bun scripts/measure-explore-search.ts <project>... [--maximum <n>] [--verbose]",
-    "       bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--hints] [--verbose]",
+    "       bun scripts/measure-explore-search.ts <project> --questions <questions.json> [--verbose]",
     "       both take: [--extra-words <words.json> [--ask-model]]",
 ].join("\n");
 
@@ -44,7 +44,6 @@ interface Options {
     projectDirs: string[];
     // Empty, or one file for each project, in the order of projectDirs.
     questionsFiles: string[];
-    useHints: boolean;
     // The file with the extra words of each question, see --extra-words, or null.
     extraWordsFile: string | null;
     askModel: boolean;
@@ -58,12 +57,10 @@ function fail(message: string): never {
 }
 
 function parseOptions(args: string[]): Options {
-    const options: Options = { projectDirs: [], questionsFiles: [], useHints: false, extraWordsFile: null, askModel: false, verbose: false, maximumQuestions: DEFAULT_MAXIMUM_QUESTIONS };
+    const options: Options = { projectDirs: [], questionsFiles: [], extraWordsFile: null, askModel: false, verbose: false, maximumQuestions: DEFAULT_MAXIMUM_QUESTIONS };
     for (let index = 0; index < args.length; index++) {
         const argument = args[index];
-        if (argument === "--hints") {
-            options.useHints = true;
-        } else if (argument === "--ask-model") {
+        if (argument === "--ask-model") {
             options.askModel = true;
         } else if (argument === "--verbose") {
             options.verbose = true;
@@ -194,7 +191,7 @@ async function askMissingWords(questions: SearchQuestion[], extraWords: ExtraWor
             if (extraWords[question.question] !== undefined) {
                 continue;
             }
-            extraWords[question.question] = await askExtraWords(chatModel(config), question.question, null, new AbortController().signal);
+            extraWords[question.question] = await askExtraWords(chatModel(config), question.question, new AbortController().signal);
             writeFileSync(wordsFile, formatExtraWords(extraWords));
         }
     } catch (error) {
@@ -224,7 +221,7 @@ async function measureProject(
         shownCharacters: [],
     };
     // Read once: each question searches the same files.
-    const files = await readSearchedFiles(projectDir, listProjectFiles(projectDir).paths);
+    const files = await readSearchedFiles(projectDir, listProjectFiles(projectDir));
     if (options.questionsFiles.length === 0) {
         addChangedLines(projectDir, questions, files);
     }
@@ -232,11 +229,7 @@ async function measureProject(
         if (question.goldFiles.length === 0) {
             continue;
         }
-        let hints: string | null = null;
-        if (options.useHints) {
-            hints = question.hints;
-        }
-        const hits = searchFiles(files, question.question, hints, extraWords[question.question] ?? []);
+        const hits = searchFiles(files, question.question, extraWords[question.question] ?? []);
         const place = placeOfGoldFile(
             hits.map((hit) => hit.path),
             question.goldFiles,
@@ -355,7 +348,7 @@ for (let index = 0; index < options.projectDirs.length; index++) {
         questions = questionsFromSet(JSON.parse(readFileSync(questionsFile, "utf8")));
     } else {
         const commits = parseGitLog(readGitLog(projectDir, options.maximumQuestions * COMMITS_READ_PER_QUESTION));
-        questions = mineQuestions(commits, listProjectFiles(projectDir).paths, options.maximumQuestions);
+        questions = mineQuestions(commits, listProjectFiles(projectDir), options.maximumQuestions);
     }
     if (options.askModel && options.extraWordsFile !== null) {
         await askMissingWords(questions, extraWords, options.extraWordsFile);

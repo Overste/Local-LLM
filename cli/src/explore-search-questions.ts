@@ -43,7 +43,6 @@ export interface Commit {
 export interface SearchQuestion {
     id: string;
     question: string;
-    hints: string | null;
     // The files a good search finds, relative to the project folder. Empty for a question about
     // code that does not exist.
     goldFiles: string[];
@@ -111,7 +110,7 @@ export function mineQuestions(commits: Commit[], projectPaths: string[], maximum
             continue;
         }
         askedQuestions.add(question);
-        questions.push({ id: commit.hash.slice(0, QUESTION_ID_CHARACTERS), question, hints: null, goldFiles, changedLines: [], expect: [] });
+        questions.push({ id: commit.hash.slice(0, QUESTION_ID_CHARACTERS), question, goldFiles, changedLines: [], expect: [] });
     }
     return questions;
 }
@@ -136,12 +135,11 @@ export function addedLines(patch: string): string[] {
 interface SetQuestion {
     id: string;
     question: string;
-    hints?: string | null;
     expect?: string[];
     source?: string | null;
 }
 
-// The questions of a question set of bin/eval-explore.sh.
+// The questions of a questions.json in eval/explore-search.
 export function questionsFromSet(set: SetQuestion[]): SearchQuestion[] {
     const questions: SearchQuestion[] = [];
     for (const entry of set) {
@@ -149,11 +147,7 @@ export function questionsFromSet(set: SetQuestion[]): SearchQuestion[] {
         if (entry.source !== undefined && entry.source !== null && entry.source !== "") {
             goldFiles.push(entry.source);
         }
-        let hints: string | null = null;
-        if (entry.hints !== undefined && entry.hints !== null && entry.hints !== "") {
-            hints = entry.hints;
-        }
-        questions.push({ id: entry.id, question: entry.question, hints, goldFiles, changedLines: [], expect: entry.expect ?? [] });
+        questions.push({ id: entry.id, question: entry.question, goldFiles, changedLines: [], expect: entry.expect ?? [] });
     }
     return questions;
 }

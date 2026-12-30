@@ -67,9 +67,6 @@ jobs:
       # computer checks the same.
       - name: Run shellcheck
         run: bin/check.sh shellcheck
-      # Each question of the explore eval must accept its own right answer and refuse a wrong one.
-      - name: Test the questions of the explore eval
-        run: EVAL_ORACLE=1 bin/eval-explore-all.sh
 
   # actionlint finds mistakes in the workflows, zizmor security problems in them, such as an
   # expression that puts outside text into a script, or rights a job does not need. Both run from
@@ -148,16 +145,6 @@ jobs:
         run: dist/local-llm-linux-x64 up
       - name: Verify the safety guarantees
         run: dist/local-llm-linux-x64 verify --no-agent
-      # Closing the window of the MCP server must not leave the model in the GPU's memory.
-      - name: Check that the MCP server unloads the Ollama model when it stops
-        run: |
-          dist/local-llm-linux-x64 mcp > "$RUNNER_TEMP/mcp.log" 2>&1 &
-          mcp_pid=$!
-          timeout 120 sh -c "until grep -q 'is loaded' '$RUNNER_TEMP/mcp.log'; do sleep 1; done"
-          curl -fsS http://127.0.0.1:11434/api/ps | tee /dev/stderr | jq -e '.models | length == 1'
-          kill -HUP "$mcp_pid"
-          wait "$mcp_pid"
-          curl -fsS http://127.0.0.1:11434/api/ps | tee /dev/stderr | jq -e '.models | length == 0'
       # The agent checks need a model that makes the one tool call each check asks for. A small
       # model does not do that reliably, so a fake model answers them. The checks then test
       # OpenCode's rules and the plugins, not the model.
@@ -174,12 +161,6 @@ jobs:
         run: |
           dist/local-llm-linux-x64 up
           dist/local-llm-linux-x64 verify
-      - name: Check the MCP server with the fake model
-        env:
-          LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/fake-model.json
-        run: |
-          (cd cli && bun install --frozen-lockfile && bun run generate)
-          bun cli/test/mcp-end-to-end.ts dist/local-llm-linux-x64
       # The default image above has no extra languages. This builds it with Go and Ruby, as the
       # "languages" field of the config asks, and checks that their syntax checks run there.
       - name: Build the image with Go and Ruby and run their syntax checks
@@ -214,4 +195,3 @@ jobs:
           docker compose -p local-llm logs --no-color --tail 100 || true
           sudo journalctl -u ollama --no-pager | tail -n 100 || true
           cat "$RUNNER_TEMP/fake-model.log" || true
-          cat "$RUNNER_TEMP/mcp.log" || true

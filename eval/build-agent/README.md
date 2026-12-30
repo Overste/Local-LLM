@@ -13,9 +13,8 @@ code, see [Changing code](#changing-code). A request can run in three ways:
 | `plugin` | only the request, and the plugin adds the code, as when you work in OpenCode |
 
 In each, the agent has all its own tools, and no prompt differs. The plugin is
-off for the first two, whatever the config says. The search is the one of
-`explore_code`: the words of the request, and the extra words that the local model
-proposes.
+off for the first two, whatever the config says. The search looks for the words of
+the request, and for the extra words that the local model proposes.
 
 `with_code` is from before the plugin was built. The questions are now asked
 without code and with the plugin; `--variants` chooses others. The tasks use
@@ -32,8 +31,8 @@ little: the right code for 17 of 36 questions instead of 19.
 The 36 questions are about [linkding](https://github.com/sissbruecker/linkding)
 and [umami](https://github.com/umami-software/umami):
 
-- 24 from `eval/explore-projects`, with the answer in one file;
-- 12 from `eval/claude-code`, which need at least two files.
+- 24 with the answer in one file, in `questions/<project>/one-file.json`;
+- 12 that need at least two files, in `questions/<project>/several-files.json`.
 
 **These projects are only for measuring.** Do not adjust the search or a prompt
 to a question that went wrong here.
@@ -129,7 +128,8 @@ function.
 - The answers are judged by patterns. Read the wrong ones before you conclude
   something.
 - The search was improved on other projects, but these questions were used before
-  to measure `explore_code`.
+  to measure `explore_code`, a tool that gave other programs the same search. It
+  was removed because it did not help Claude Code.
 
 ## Changing code
 

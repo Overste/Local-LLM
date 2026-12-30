@@ -9,10 +9,10 @@ import { listProjectFiles } from "./project-files.ts";
 import { questionWords } from "./question-words.ts";
 
 // Stands for the lines between two pieces of code of one file.
-export const LEFT_OUT_MARK = "...";
+const LEFT_OUT_MARK = "...";
 
 // The path of each file that a search found, followed by the code shown of it.
-export function foundCodeLines(hits: SearchHit[]): string[] {
+function foundCodeLines(hits: SearchHit[]): string[] {
     const lines: string[] = [];
     for (const hit of hits) {
         lines.push(hit.path);
@@ -39,29 +39,19 @@ function withCode(hits: SearchHit[]): SearchHit[] {
     return hits.filter((hit) => hit.lines.length > 0);
 }
 
-// The note that says where the code comes from, followed by the code. Null when there is no code
-// to show.
-export function foundCodeWithNote(note: string, hits: SearchHit[]): string | null {
+// What an agent reads before the request of the user, which follows right after it. Null when
+// there is no code to show.
+export function foundCodeBeforeRequest(hits: SearchHit[]): string | null {
     const hitsWithCode = withCode(hits);
     if (hitsWithCode.length === 0) {
         return null;
     }
-    return [note, ...foundCodeLines(hitsWithCode)].join("\n");
-}
-
-// What an agent reads before the request of the user, which follows right after it. Null when
-// there is no code to show.
-export function foundCodeBeforeRequest(hits: SearchHit[]): string | null {
     const note =
         "A search of the project for the words of the request below found these files, the best first, with the code around those words." +
         ` Each line starts with its number, and ${LEFT_OUT_MARK} stands for lines that are left out.` +
         " Read this code first. When it does not hold everything you need, read the rest of these files, or search on:" +
         " the right code can be in another file.";
-    const code = foundCodeWithNote(note, hits);
-    if (code === null) {
-        return null;
-    }
-    return `${code}\n\nThe request:`;
+    return [note, ...foundCodeLines(hitsWithCode), "", "The request:"].join("\n");
 }
 
 const TITLE_START = "Found code: ";
@@ -89,7 +79,7 @@ export interface FoundCode {
 
 // Searches the project for the code that a request is about.
 export async function findCode(projectDir: string, request: string, model: ChatModel, signal: AbortSignal): Promise<FoundCode> {
-    const { paths } = listProjectFiles(projectDir);
+    const paths = listProjectFiles(projectDir);
     if (paths.length === 0 || questionWords(request).length === 0) {
         return { hits: [], problem: null };
     }
@@ -97,12 +87,12 @@ export async function findCode(projectDir: string, request: string, model: ChatM
     let extraWords: string[] = [];
     let problem: string | null = null;
     try {
-        extraWords = await askExtraWords(model, request, null, signal);
+        extraWords = await askExtraWords(model, request, signal);
     } catch (error) {
         if (!(error instanceof NoExtraWordsError)) {
             throw error;
         }
         problem = error.message;
     }
-    return { hits: await searchProject(projectDir, paths, request, null, extraWords), problem };
+    return { hits: await searchProject(projectDir, paths, request, extraWords), problem };
 }

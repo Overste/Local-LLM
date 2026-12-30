@@ -1,5 +1,5 @@
-// A fake model server for the agent checks of "verify" and for mcp-end-to-end.ts, so they run in CI without a GPU. It answers
-// each prompt of verify with the one tool call that the prompt asks for, and every later turn with
+// A fake model server for the agent checks of "verify", so they run in CI without a GPU. It answers each
+// prompt of verify with the one tool call that the prompt asks for, and every later turn with
 // a short text. The checks then test OpenCode's rules and the plugins, not whether a model obeys.
 //
 // It knows the prompts in cli/src/commands/verify.ts by their text: change both together. A prompt
@@ -88,16 +88,7 @@ const scriptedReplies: ScriptedReply[] = [
         prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text \{\}\./,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: "{}" } }),
     },
-    {
-        // mcp-end-to-end.ts, through the prompt of explore-prompt.ts.
-        prompt: /^Question about the project in the current folder: Which value is in (\S+)\?/,
-        toolCall: (match) => ({ name: "read", arguments: { path: match[1] } }),
-    },
 ];
-
-// mcp-end-to-end.ts asks this to leave while the model still works.
-const SLOW_QUESTION = "Which question takes a minute?";
-const SLOW_ANSWER_MS = 60_000;
 
 let toolCallCount = 0;
 
@@ -215,14 +206,6 @@ function wholeReply(toolCall: ToolCall | null): Response {
 
 async function answerChat(request: Request): Promise<Response> {
     const chatRequest = (await request.json()) as ChatRequest;
-    // Only the agent's requests offer tools. The request for extra search words, which holds the
-    // question too, gets its text at once.
-    const offersTools = (chatRequest.tools ?? []).length > 0;
-    if (offersTools && JSON.stringify(chatRequest.messages).includes(SLOW_QUESTION)) {
-        console.log("fake-model: a slow answer");
-        await Bun.sleep(SLOW_ANSWER_MS);
-        return wholeReply(null);
-    }
     let toolCall: ToolCall | null;
     try {
         toolCall = plannedToolCall(chatRequest);

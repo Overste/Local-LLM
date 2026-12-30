@@ -56,7 +56,6 @@ test("mineQuestions asks the subject of a commit, and expects the files it chang
         {
             id: "11111111",
             question: "Fix the pump speed after a restart",
-            hints: null,
             goldFiles: ["src/pump.py", "src/valve.py"],
             changedLines: [],
             expect: [],
@@ -110,12 +109,12 @@ test("mineQuestions asks the same subject only once", () => {
 
 test("questionsFromSet reads the questions of a set, with the source file as the expected file", () => {
     const set = [
-        { id: "pump-speed", question: "How fast does the pump run?", hints: "Pump class.", expect: ["\\b40\\b"], source: "src/pump.py" },
+        { id: "pump-speed", question: "How fast does the pump run?", expect: ["\\b40\\b"], source: "src/pump.py" },
         { id: "no-heater", question: "Which class heats the tank?", expect: ["\\bno\\b"], source: null },
     ];
     expect(questionsFromSet(set)).toEqual([
-        { id: "pump-speed", question: "How fast does the pump run?", hints: "Pump class.", goldFiles: ["src/pump.py"], changedLines: [], expect: ["\\b40\\b"] },
-        { id: "no-heater", question: "Which class heats the tank?", hints: null, goldFiles: [], changedLines: [], expect: ["\\bno\\b"] },
+        { id: "pump-speed", question: "How fast does the pump run?", goldFiles: ["src/pump.py"], changedLines: [], expect: ["\\b40\\b"] },
+        { id: "no-heater", question: "Which class heats the tank?", goldFiles: [], changedLines: [], expect: ["\\bno\\b"] },
     ]);
 });
 

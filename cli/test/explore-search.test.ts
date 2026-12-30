@@ -25,8 +25,8 @@ function makeProject(files: Record<string, string | Buffer>): { projectDir: stri
     return { projectDir, paths: Object.keys(files).sort() };
 }
 
-test("searchTerms gives the words of the question without endings, and whole names from the hints", () => {
-    expect(searchTerms("How long are uploaded files stored?", "See pump_speed and SeatPlanner.")).toEqual([
+test("searchTerms gives the words of the question without endings, then the whole names in it", () => {
+    expect(searchTerms("How long are uploaded files stored? See pump_speed and SeatPlanner.")).toEqual([
         "long",
         "upload",
         "stor",
@@ -43,7 +43,7 @@ test("searchProject shows a short file that holds a word of the question whole, 
         "src/pump.py": "import os\n\nPUMP_SPEED = 40\n",
         "src/valve.py": "def open_valve():\n    pass\n",
     });
-    expect(await searchProject(projectDir, paths, "How fast does the pump run?", null)).toEqual([
+    expect(await searchProject(projectDir, paths, "How fast does the pump run?")).toEqual([
         { path: "src/pump.py", lines: [{ number: 1, text: "import os" }, { number: 2, text: "" }, { number: 3, text: "PUMP_SPEED = 40" }] },
     ]);
 });
@@ -53,7 +53,7 @@ test("searchProject finds a word inside a longer name, whatever its case", async
         "lib/limits.ts": "const LOCKOUT_MINUTES = 15;\n",
         "lib/other.ts": "const x = 1;\n",
     });
-    const hits = await searchProject(projectDir, paths, "How long does a lockout last?", null);
+    const hits = await searchProject(projectDir, paths, "How long does a lockout last?");
     expect(hits.map((hit) => hit.path)).toEqual(["lib/limits.ts"]);
 });
 
@@ -63,7 +63,7 @@ test("searchProject puts a file with the words together on one line before a fil
         "b/second.py": "speed = 2\n",
         "c/third.py": "x = 0\npump_speed = 3\n",
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits[0].path).toBe("c/third.py");
 });
 
@@ -74,7 +74,7 @@ test("searchProject lets a rare word count for more than a word that most files 
     }
     files["src/zeta.py"] = "def anonymize(record):\n    return None\n";
     const { projectDir, paths } = makeProject(files);
-    const hits = await searchProject(projectDir, paths, "Where is a user anonymized?", null);
+    const hits = await searchProject(projectDir, paths, "Where is a user anonymized?");
     expect(hits[0].path).toBe("src/zeta.py");
 });
 
@@ -84,7 +84,7 @@ test("searchProject puts code before a test and documentation with the same line
         "tests/test_pump.py": "pump speed = 40\n",
         "src/control.py": "pump speed = 40\n",
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits[0].path).toBe("src/control.py");
 });
 
@@ -95,7 +95,7 @@ test("searchProject skips binary files, very large files and lock files", async 
         "package-lock.json": '{"pump": "speed"}\n',
         "src/control.py": "pump speed = 40\n",
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits.map((hit) => hit.path)).toEqual(["src/control.py"]);
 });
 
@@ -110,7 +110,7 @@ test("searchProject limits the files, the code shown and the length of a line", 
         files[`src/pump${index}.py`] = `pump speed ${"x".repeat(500)}\n`.repeat(MAXIMUM_PASSAGE_LINES);
     }
     const { projectDir, paths } = makeProject(files);
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits.length).toBe(MAXIMUM_HIT_FILES);
     let shownCharacters = 0;
     for (const line of hits.flatMap((hit) => hit.lines)) {
@@ -127,7 +127,7 @@ test("searchProject shows the whole functions of a long file that hold the words
         "src/control.py":
             pythonFunction("start", "pump.on()") + otherFunctions + pythonFunction("set_level", "pump.speed = 40") + otherFunctions,
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     const setLevelLine = 1 + 5 + 5 * MAXIMUM_PASSAGE_LINES;
     expect(hits[0].lines).toEqual([
         { number: 1, text: "def start():" },
@@ -146,14 +146,14 @@ test("searchProject shows code of every file before a second piece of the best f
         "src/best.py": (pythonFunction("run", longBody) + otherFunctions).repeat(3),
         "src/second.py": pythonFunction("stop", "pump.speed = 0"),
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits.map((hit) => hit.path)).toEqual(["src/best.py", "src/second.py"]);
     expect(hits[1].lines.length).toBe(3);
 });
 
 test("searchProject shows the start of a file that it found by its name alone", async () => {
     const { projectDir, paths } = makeProject({ "notes/pump.txt": "40\n", "notes/empty-pump.txt": "" });
-    expect(await searchProject(projectDir, paths, "What is in the pump notes?", null)).toEqual([
+    expect(await searchProject(projectDir, paths, "What is in the pump notes?")).toEqual([
         { path: "notes/empty-pump.txt", lines: [] },
         { path: "notes/pump.txt", lines: [{ number: 1, text: "40" }] },
     ]);
@@ -165,10 +165,10 @@ test("searchProject adds the files that only the extra words find after the file
         "src/b.py": "pump = 1\n",
         "src/c.py": "x = 0\n",
     });
-    const hitsOfQuestion = await searchProject(projectDir, paths, "How fast does the pump run?", null);
+    const hitsOfQuestion = await searchProject(projectDir, paths, "How fast does the pump run?");
     expect(hitsOfQuestion.map((hit) => hit.path)).toEqual(["src/b.py"]);
 
-    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm", "pump"]);
+    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", ["rpm", "pump"]);
     expect(hits).toEqual([...hitsOfQuestion, { path: "src/a.py", lines: [{ number: 1, text: "rpm = 40" }] }]);
 });
 
@@ -181,10 +181,10 @@ test("searchProject keeps the files of the question as they are when extra words
         files[`src/speed${index}.py`] = "rpm = 40\n";
     }
     const { projectDir, paths } = makeProject(files);
-    const hitsOfQuestion = await searchProject(projectDir, paths, "How fast does the pump run?", null);
+    const hitsOfQuestion = await searchProject(projectDir, paths, "How fast does the pump run?");
     expect(hitsOfQuestion.length).toBe(MAXIMUM_HIT_FILES);
 
-    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm"]);
+    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", ["rpm"]);
     expect(hits.slice(0, MAXIMUM_HIT_FILES)).toEqual(hitsOfQuestion);
     expect(hits.slice(MAXIMUM_HIT_FILES).map((hit) => hit.path)).toEqual(["src/speed0.py", "src/speed1.py", "src/speed2.py"]);
 });
@@ -199,7 +199,7 @@ test("searchProject shows at most MAXIMUM_EXTRA_SHOWN_CHARACTERS of the files th
         files[`src/speed${index}.py`] = `${longFunction.join("\n")}\n`;
     }
     const { projectDir, paths } = makeProject(files);
-    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", null, ["rpm"]);
+    const hits = await searchProject(projectDir, paths, "How fast does the pump run?", ["rpm"]);
     expect(hits.map((hit) => hit.path)).toEqual(["src/a.py", "src/speed0.py", "src/speed1.py", "src/speed2.py"]);
     let extraCharacters = 0;
     for (const hit of hits.slice(1)) {
@@ -225,23 +225,14 @@ test("readSearchedFiles keeps the order of the list when it reads many files at 
     expect(readFiles[99].text.startsWith("part = 199\n")).toBe(true);
 });
 
-test("searchProject uses the hints as well", async () => {
-    const { projectDir, paths } = makeProject({
-        "src/a.py": "class SeatPlanner:\n    pass\n",
-        "src/b.py": "class Other:\n    pass\n",
-    });
-    const hits = await searchProject(projectDir, paths, "How does it work?", "SeatPlanner");
-    expect(hits.map((hit) => hit.path)).toEqual(["src/a.py"]);
-});
-
 test("searchProject finds nothing for a question without words to search", async () => {
     const { projectDir, paths } = makeProject({ "src/a.py": "what = 1\n" });
-    expect(await searchProject(projectDir, paths, "What is this?", null)).toEqual([]);
+    expect(await searchProject(projectDir, paths, "What is this?")).toEqual([]);
 });
 
 test("searchProject leaves out a file that cannot be read", async () => {
     const { projectDir, paths } = makeProject({ "src/a.py": "pump = 1\n" });
-    const hits = await searchProject(projectDir, [...paths, "src/gone.py"], "pump?", null);
+    const hits = await searchProject(projectDir, [...paths, "src/gone.py"], "pump?");
     expect(hits.map((hit) => hit.path)).toEqual(["src/a.py"]);
 });
 
@@ -252,7 +243,7 @@ test("searchProject puts code before generated code and translations with the sa
         "locales/en.json": '{"pump speed": "Pump speed"}\n',
         "src/control.ts": "pump speed = 40\n",
     });
-    const hits = await searchProject(projectDir, paths, "What is the pump speed?", null);
+    const hits = await searchProject(projectDir, paths, "What is the pump speed?");
     expect(hits[0].path).toBe("src/control.ts");
 });
 
@@ -270,7 +261,7 @@ test("searchProject puts a short file about the subject before a long file that 
         "src/a_long.py": `${fillerLines(300)}\nset_pump_speed(40)\n`,
         "src/b_short.py": "PUMP_SPEED = 40\n\ndef set_pump_speed(speed):\n    pump.speed = speed\n",
     });
-    const hits = await searchProject(projectDir, paths, "How is the pump speed set?", null);
+    const hits = await searchProject(projectDir, paths, "How is the pump speed set?");
     expect(hits.map((hit) => hit.path)).toEqual(["src/b_short.py", "src/a_long.py"]);
 });
 
@@ -279,7 +270,7 @@ test("searchProject puts a file that holds a word on several lines before one of
         "src/a_once.py": `start_pump()\n${fillerLines(9)}\n`,
         "src/b_often.py": `start_pump()\nstop_pump()\npump_speed = 40\ncheck_pump()\n${fillerLines(6)}\n`,
     });
-    const hits = await searchProject(projectDir, paths, "What does the pump do?", null);
+    const hits = await searchProject(projectDir, paths, "What does the pump do?");
     expect(hits.map((hit) => hit.path)).toEqual(["src/b_often.py", "src/a_once.py"]);
 });
 
@@ -291,5 +282,5 @@ test("searchFiles searches files that were read before, with the same result as 
     });
     const files = await readSearchedFiles(projectDir, paths);
     expect(files.map((file) => file.path)).toEqual(["src/pump.py", "src/valve.py"]);
-    expect(searchFiles(files, "How fast does the pump run?", null)).toEqual(await searchProject(projectDir, paths, "How fast does the pump run?", null));
+    expect(searchFiles(files, "How fast does the pump run?")).toEqual(await searchProject(projectDir, paths, "How fast does the pump run?"));
 });

@@ -24,14 +24,10 @@ const REPLY_TIMEOUT_MS = 30_000;
 
 const WORD_PATTERN = /[A-Za-z][A-Za-z0-9_]*/g;
 
-// hints is what the one who asks already knows, or null.
-export function extraWordsPrompt(question: string, hints: string | null): string {
+export function extraWordsPrompt(question: string): string {
     const lines: string[] = [];
     lines.push("A programmer searches a code base with a plain text search to answer this question:");
     lines.push(question);
-    if (hints !== null) {
-        lines.push(`The programmer already knows: ${hints}`);
-    }
     lines.push("");
     lines.push(
         "Which words does the code for this contain? Give at most 15 search words: likely names of settings, constants, functions and classes," +
@@ -69,11 +65,11 @@ function replyText(body: unknown): string | null {
 
 // Asks the model for the extra words of a question. Ollama and the other model servers both answer
 // /chat/completions. Throws a NoExtraWordsError when the model gives no reply in time.
-export async function askExtraWords(model: ChatModel, question: string, hints: string | null, signal: AbortSignal): Promise<string[]> {
+export async function askExtraWords(model: ChatModel, question: string, signal: AbortSignal): Promise<string[]> {
     const url = `${model.baseUrl}/chat/completions`;
     const request = {
         model: model.name,
-        messages: [{ role: "user", content: extraWordsPrompt(question, hints) }],
+        messages: [{ role: "user", content: extraWordsPrompt(question) }],
         max_tokens: MAXIMUM_REPLY_TOKENS,
         // The same words for the same question, so a measurement can be repeated.
         temperature: 0,

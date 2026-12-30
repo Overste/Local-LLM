@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Measures whether the build agent of OpenCode changes code better when it gets
-# the code that the search of explore_code finds. It gives the agent 10 small
+# the code that the search of the project finds. It gives the agent 10 small
 # tasks in three existing projects, each task three times in two ways:
 #   without_code  only the task, as you would type it
 #   with_code     first the code that the search finds, then the task

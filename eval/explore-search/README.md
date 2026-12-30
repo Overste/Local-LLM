@@ -1,8 +1,8 @@
 # Projects to improve the search with
 
-`explore_code` searches the project for the words of the question before the
-local model starts (`opencode/config/search/explore-search.ts`). `bin/eval-explore-search.sh`
-measures that search on the projects in this folder, without a model:
+For the first message of a session, the plugin `found-code.ts` searches the
+project for the words of that message (`opencode/config/search/explore-search.ts`).
+`bin/eval-explore-search.sh` measures that search on the projects in this folder, without a model:
 
 | Folder | Project | Mostly | Files |
 |---|---|---|---|
@@ -11,7 +11,7 @@ measures that search on the projects in this folder, without a model:
 | `excalidraw` | [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw) | TypeScript | 1,482 |
 
 **These projects are for improving the search.** Change the search, measure
-here, and keep what helps. The projects in `eval/explore-projects` stay apart:
+here, and keep what helps. The projects in `eval/build-agent/questions` stay apart:
 they are only for measuring, so a score there still says something about a
 project the search was never adjusted to.
 
@@ -44,19 +44,18 @@ code.
 ## Questions in plain words
 
 A commit subject is written by someone who knows the code, and often shares
-its words. Someone who asks `explore_code` a question has not seen the code:
+its words. Someone who asks a question has often not seen the code:
 "After how long without activity is a user logged out?" shares no word with
 `'lifetime' => env('SESSION_LIFETIME', 120)`. So each project also has a
-`questions.json` with 12 such questions, in the format of
-`eval/explore/questions.json`: the `source` is the file to find, and `expect`
-holds the facts of the answer. They avoid the names the code uses, and most
+`questions.json` with 12 such questions. The `source` of a question is the file
+to find, and `expect` holds the facts of the answer, each a regular expression
+that is matched without regard to case. They avoid the names the code uses, and most
 ask for a number or a time that one line of the code sets.
 
-`explore_code` asks the local model which words the code for a question may
+The plugin asks the local model which words the code for a question may
 hold, and searches for those too (`opencode/config/search/explore-words.ts`). To measure that
 without a model, `extra-words.json` holds the words that `gemma4:e4b`
-(`gemma-4-E4B-it`, Q4_K_M, with llama.cpp) gave for each of these questions
-and for the ones of `eval/explore`. The eval prints the table twice: with the
+(`gemma-4-E4B-it`, Q4_K_M, with llama.cpp) gave for each of these questions. The eval prints the table twice: with the
 words of the question only, and with those extra words. The extra words never
 change the files that the words of the question give, at most 8. They add at
 most 3 files after those. So `top 1` and `top 3` hardly differ between the two
@@ -81,10 +80,4 @@ about 200 MB together, so their code is not in this repository. A run takes
 about a minute.
 
 Each `set.json` names the repository and the commit. To add a project, add a
-folder with such a `set.json`. To measure a question set of
-`bin/eval-explore.sh` instead, which also shows how many facts of
-the answers are in the code the search shows:
-
-```sh
-bun cli/scripts/measure-explore-search.ts eval/explore/project --questions eval/explore/questions.json --verbose
-```
+folder with such a `set.json`.

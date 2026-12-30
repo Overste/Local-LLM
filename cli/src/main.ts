@@ -1,4 +1,3 @@
-import { runMcp } from "./commands/mcp.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
 import { runSetup } from "./commands/setup.ts";
@@ -19,8 +18,6 @@ commands:
   opencode start OpenCode in this terminal
   acp      start OpenCode for an editor, over ACP
   exec     run a command in the OpenCode container
-  mcp      let an online LLM ask the local model about a project, over MCP
-           (--search-only returns the code that a search finds, without the model)
   verify   check the safety guarantees (--no-agent skips the tool-call check and the
            build-agent checks; the chat-reply check still needs the model)
   config   print the loaded config as JSON
@@ -44,13 +41,6 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
     }
     if (command === "exec") {
         return runExec(currentHost(), args);
-    }
-    if (command === "mcp") {
-        if (args.length > 0 && !(args.length === 1 && args[0] === "--search-only")) {
-            process.stderr.write(`${USAGE}\n`);
-            return 2;
-        }
-        return runMcp(currentHost(), { searchOnly: args[0] === "--search-only" });
     }
     if (command === "verify") {
         if (args.length > 0 && !(args.length === 1 && args[0] === "--no-agent")) {
