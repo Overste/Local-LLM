@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { configFilePath } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
-import { composeFileArgs, runCompose, type ComposeContext } from "../docker.ts";
+import { composeFileArgs, hasTestCommands, runCompose, type ComposeContext } from "../docker.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
@@ -76,6 +76,15 @@ export async function runUp(host: HostInfo): Promise<void> {
     info("starting the relay and the proxy");
     const harnessArgs = composeFileArgs(context, ["harness"], sshConfigExists);
     runComposeOrThrow(context, [...harnessArgs, "up", "-d", "--build", "--force-recreate", "relay", "ollama-proxy"]);
+
+    const testArgs = composeFileArgs(context, ["tests"], sshConfigExists);
+    if (hasTestCommands(config)) {
+        info("starting the test runner");
+        runComposeOrThrow(context, [...testArgs, "up", "-d", "--build", "--force-recreate", "test-runner"]);
+    } else {
+        // One of an earlier config would keep running.
+        runComposeOrThrow(context, [...testArgs, "rm", "--stop", "--force", "test-runner"]);
+    }
 
     info(`waiting for the model server (up to ${ENDPOINT_WAIT_SECONDS} seconds)`);
     const answers = await waitForEndpoint(config, ENDPOINT_WAIT_SECONDS);

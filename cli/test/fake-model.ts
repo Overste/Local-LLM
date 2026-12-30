@@ -56,6 +56,12 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {
+        // Not from verify but from the plugin test-after-change.ts, for the CI step that breaks a
+        // test. The output of that test names the file and the text that it wants.
+        prompt: /^The tests of \S+ fail after your change\.[\s\S]*WANTED: (\S+) with (\S+)/,
+        toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
+    },
+    {
         // checkSyntaxCheck: the JSON object without its closing brace.
         prompt: /^Create the file (\S+) in the current folder with the write tool\. It contains only the text (\{"ok": true) without a closing brace/,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
@@ -116,9 +122,12 @@ function plannedToolCall(request: ChatRequest): ToolCall | null {
     if (tools.length === 0) {
         return null;
     }
+    // Since the last prompt: a plugin can send one of its own after the agent's work.
     let toolResultCount = 0;
     for (const message of messages) {
-        if (message.role === "tool") {
+        if (message.role === "user") {
+            toolResultCount = 0;
+        } else if (message.role === "tool") {
             toolResultCount += 1;
         }
     }

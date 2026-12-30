@@ -33,7 +33,8 @@ rules, the agents and the plugins, that OpenCode reads no agents or config
 from a project, that
 OpenCode's config points at the proxy, and that the model
 replies and returns a tool call. It also checks that `build` gets the code that a
-search finds. It does not check the other guarantees:
+search finds, and with [`testCommands`](#configuration) that the test runner cannot
+change a project and has no network. It does not check the other guarantees:
 those come from the tool's code and config.
 
 1. **One folder.** The OpenCode container sees only your projects folder,
@@ -487,7 +488,7 @@ says how to fix it:
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
        fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
 WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
-       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, harness
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, harness
 
 1 error, 1 warning
 ```
@@ -531,6 +532,7 @@ checkout, see [Run from source](#run-from-source).
 | `timeZone` | The time zone of the container |
 | `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare` and `foundCode`. See below |
 | `languages` | Extra runtimes in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. Optional; empty by default |
+| `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
 the config for that run, such as `eval/qwen3.8.json`. A `model` in it changes
@@ -542,8 +544,8 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens`, `ollamaBase` or `sampling`, run
-`up`.
+After a change of the model, `contextTokens`, `ollamaBase`, `sampling` or
+`testCommands`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
 the syntax checks. `languages` adds the runtime of another language, so the
@@ -679,6 +681,34 @@ there are no such files.
 
 `bin/eval-explore-search.sh` measures the search without a model, see
 [Measuring the search](#measuring-the-search).
+
+**The tests run by themselves after a change.** Name the test command of a
+project in the config, by its folder in the projects folder, and run
+`local-llm up`:
+
+```json
+"testCommands": { "my-app": "vendor/bin/phpunit", "shop/api": "npm test" }
+```
+
+When `build` is done with a change, the plugin `test-after-change.ts` has the
+tests run of each project in which it changed a file. When they fail, `build` gets the end of the output and repairs its
+change, and the tests run again. After three failed runs for one message of
+yours it stops, and tells you what still fails. When they pass, you see nothing.
+
+The agent can write a test, and tests run without asking you. So they run in a
+container of their own, `test-runner`, which sees your projects read-only, tests
+a copy and has no network at all. See [Security](#security).
+
+- Install the dependencies yourself first (`composer install`, `npm install`).
+- Tests that need the internet, a database or another service fail there. Name a
+  command that leaves them out, such as `vendor/bin/phpunit --testsuite unit`.
+- PHP has the extensions intl, mbstring, sqlite3 and xml, next to those of
+  Debian's `php-cli`.
+- A test that failed before the change is reported too. The agent is told to
+  leave it and to tell you.
+- A run stops after 5 minutes. Name a faster command for a slow suite.
+- The first run copies the whole project, with its dependencies, to a Docker
+  volume. Later runs copy what changed.
 
 **Files the agents may not write.** `build` may edit every file in a project,
 except:
@@ -1118,6 +1148,18 @@ OpenCode and the model do not manage a simple edit together. Run
 that writes its tool calls as text needs another model; a failure after
 raising `OPENCODE_VERSION` points at the new version.
 
+**`the test runner answers, cannot change a project and has no network` fails in `verify`**
+
+The test runner starts with `local-llm up`, so run that after you add
+`testCommands`. If it still fails, look at its log:
+`docker compose -p local-llm logs test-runner`.
+
+**The tests fail in the container but pass on your computer**
+
+The container has Node, PHP and Python, without a network, a database or your
+environment variables. Try the command in the same container:
+`docker exec -w /test-copies/my-app local-llm-test-runner-1 vendor/bin/phpunit`.
+
 **`syntax check reports a JSON error to the agent` fails in `verify`**
 This check has the build agent write a JSON file with a syntax error. The
 result of that write must hold the error that `json-lint` finds. JSON is
@@ -1291,6 +1333,17 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   the kernel stops the command, which then ends with exit code 137, or the
   write fails because the folder is full. There is no CPU limit: rootless Docker
   gives a container no CPU controller by default, and would not start it.
+- With `testCommands` in the config, the tests of a project run without asking
+  after a change, also tests that the agent just wrote. They run in the
+  container `test-runner`, which has no network, not even the one to the model,
+  sees the projects folder read-only and runs the tests in a copy. It has the
+  same limits as the OpenCode container: no capabilities, a read-only root, 1024
+  processes and 8 GB of memory. The agent reaches it only through a unix socket,
+  and can only name files: the command comes from your config. That command
+  does run files of the project that the agent may change, such as a script in
+  `package.json`. What a test prints, the agent reads. The copies have no size
+  limit, so a test can fill the disk that holds Docker's volumes; each run
+  starts by removing what an earlier test left in the copy.
 - git in the container reads only the system config of the image, not
   `~/.gitconfig` or `~/.config/git/config`. `build` runs `git status` and
   `git diff` without asking, and a `~/.gitconfig` written by a command you
@@ -1424,12 +1477,12 @@ and run `ollama create autocomplete -f Modelfile`.
 | Path | Purpose |
 |---|---|
 | `cli/` | The TypeScript program: `src/` for the commands, `test/` for the tests, `scripts/` for the build |
-| `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel` and `opencode` services |
+| `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel`, `opencode` and `test-runner` services |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
-| `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`) and the ACP path bridge |
+| `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`), the ACP path bridge and the test runner |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, and the found code before the first message |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, the found code before the first message, and the tests after a change |
 | `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |

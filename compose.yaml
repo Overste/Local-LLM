@@ -81,7 +81,7 @@ services:
   # Started on demand by the CLI.
   opencode:
     profiles: [opencode]
-    build:
+    build: &opencode-build
       context: ./opencode
       args:
         OPENCODE_VERSION: ${OPENCODE_VERSION}
@@ -129,6 +129,8 @@ services:
       WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR}
       # Read by the plugin found-code.ts: "on" or "off". See harness.foundCode in cli/src/config.ts.
       LOCAL_LLM_FOUND_CODE: ${FOUND_CODE}
+      # Read by the plugin test-after-change.ts. Empty when the config has no testCommands.
+      LOCAL_LLM_TEST_SOCKET: ${TEST_SOCKET}
       # git reads no config of the user, in ~/.gitconfig or ~/.config/git. Such a file, written
       # by a command you approved, could name a program in core.fsmonitor or diff.external, and
       # the git status and git diff that build runs without asking would start it. The system
@@ -169,6 +171,44 @@ services:
       # each file in there as a plugin.
       - ./opencode/config/search:/home/opencode/.config/opencode/search:ro
       - opencode-data:/home/opencode/.local
+      # Only the socket of test-runner. Read-only: the agent can connect to it, not replace it.
+      - test-socket:/test-runner:ro
+
+  # Runs the tests of a project after the agent changed it, with the command in testCommands of the
+  # config: see opencode/test-runner.ts. The agent can write a test, and a test runs without asking.
+  # So this container cannot change a project: it sees them read-only, and tests a copy. It has no
+  # network at all. The agent reaches it only through its socket, and cannot choose the command.
+  # "up" starts it when the config has testCommands.
+  test-runner:
+    profiles: [tests]
+    build: *opencode-build
+    command: [test-runner.ts]
+    restart: unless-stopped
+    # A small init as process 1: the test runner ends all other processes after each run, which
+    # process 1 is safe from, and init clears them up.
+    init: true
+    user: ${CONTAINER_USER}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    network_mode: none
+    tmpfs:
+      - /tmp:exec,size=1g
+      - /home/opencode:size=1g
+    pids_limit: 1024
+    mem_limit: 8g
+    environment:
+      TZ: ${TZ}
+      PROJECTS_DIR: ${PROJECTS_DIR}
+      TEST_TIME_LIMIT_SECONDS: "300"
+      GOTOOLCHAIN: local
+    volumes:
+      - { type: bind, source: "${PROJECTS_DIR_HOST}", target: "${PROJECTS_DIR}", read_only: true }
+      - { type: bind, source: "${RUN_DIR}/test-commands.json", target: /etc/local-llm/test-commands.json, read_only: true }
+      - test-socket:/test-runner
+      # On disk, because a copy holds the dependencies too. It stays, so the next run copies only
+      # what changed.
+      - test-copies:/test-copies
 
 networks:
   # No route to the outside. OpenCode and ollama-proxy.
@@ -184,3 +224,5 @@ networks:
 volumes:
   model-socket:
   opencode-data:
+  test-socket:
+  test-copies:

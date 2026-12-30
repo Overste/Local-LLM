@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { configFilePath, foundCodeProblem, loadConfig } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import type { HarnessConfig } from "../config.ts";
-import { composeFileArgs, runCompose } from "../docker.ts";
+import { composeFileArgs, hasTestCommands, runCompose, TEST_SOCKET } from "../docker.ts";
 import type { ComposeContext } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
@@ -484,6 +484,36 @@ function checkContainerLockedDown(state: VerifyState, workdir: string): CheckRes
     return pass(name);
 }
 
+// A test that the agent wrote runs without asking, so its container may not change a project or reach
+// a network. compose.yaml sets both.
+function checkTestRunner(state: VerifyState, folder: ProbeFolder): CheckResult {
+    const name = "the test runner answers, cannot change a project and has no network";
+    const request = ["--silent", "--show-error", "--unix-socket", TEST_SOCKET, "--data", JSON.stringify({ paths: [folder.containerPath] })];
+    const answer = curlInContainer(state, folder.containerPath, [...request, "http://test-runner/projects"]);
+    // The probe folder has no test command.
+    if (answer.stdout !== "[]") {
+        return fail(name, `no answer: ${head(answer.stdout + answer.stderr)}; run: ${TOOL_NAME} up`);
+    }
+
+    const fileArgs = composeFileArgs(state.context, ["tests"], state.sshConfigExists);
+    const script = 'if touch "$1/changed" 2>/dev/null; then echo changed; fi; ls /sys/class/net';
+    const inRunner = ["exec", "-T", "test-runner", "sh", "-c", script, "sh", folder.containerPath];
+    const result = runCompose(state.context, [...fileArgs, ...inRunner], runCommand);
+    if (result.status !== 0) {
+        return fail(name, `could not look into the container: ${head(result.stderr)}`);
+    }
+    // Only the loopback interface, which reaches nothing outside the container. The kernel can add
+    // tunnel interfaces that are down, such as tunl0, so only an Ethernet one counts.
+    const lines = result.stdout.trim().split("\n");
+    if (lines.includes("changed")) {
+        return fail(name, "it could write in the projects folder; see the test-runner service in compose.yaml");
+    }
+    if (lines.some((line) => line.startsWith("eth"))) {
+        return fail(name, "it is on a network; see the test-runner service in compose.yaml");
+    }
+    return pass(name);
+}
+
 async function checkToolCall(state: VerifyState): Promise<CheckResult> {
     const name = "the model returns a tool call";
     const url = `${modelServerUrl(state.config)}/v1/chat/completions`;
@@ -802,6 +832,12 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkGitIgnoresRepositoryPrograms(state, folder.containerPath));
         record(checkContainerLockedDown(state, folder.containerPath));
     });
+
+    if (hasTestCommands(state.config)) {
+        await withProbeFolder(state, "tests", (folder) => {
+            record(checkTestRunner(state, folder));
+        });
+    }
 
     await withProbeFolder(state, "tools", (folder) => {
         record(checkOfferedTools(state, folder, "build", BUILD_AGENT_TOOLS));

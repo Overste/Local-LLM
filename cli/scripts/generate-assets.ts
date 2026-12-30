@@ -27,6 +27,7 @@ const listedFiles = [
     "opencode/acp-path-rewrite.ts",
     "opencode/acp-path-bridge.ts",
     "opencode/print-model-request.ts",
+    "opencode/test-runner.ts",
     "opencode/opencode.json.tmpl",
 ];
 

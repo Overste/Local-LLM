@@ -38,6 +38,7 @@ function standInConfig(host: HostInfo): HarnessConfig {
         rulesFile: null,
         timeZone: "UTC",
         languages: [],
+        testCommands: {},
         harness: DEFAULT_HARNESS_SETTINGS,
     };
 }

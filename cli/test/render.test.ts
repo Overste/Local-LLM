@@ -13,6 +13,7 @@ function configWithName(name: string): HarnessConfig {
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
             languages: [],
+            testCommands: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test",

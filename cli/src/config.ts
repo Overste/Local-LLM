@@ -40,6 +40,9 @@ export interface HarnessConfig {
     timeZone: string;
     // Runtimes the opencode image holds besides Node, PHP and Python: see language-packs.ts.
     languages: string[];
+    // The command that tests each project, by its folder below projectsDir, such as "my-app". A
+    // project without one is not tested: see opencode/test-runner.ts.
+    testCommands: Record<string, string>;
     harness: HarnessSettings;
 }
 
@@ -130,6 +133,7 @@ const FIELD_FIXES: Record<string, string> = {
     rulesFile: "set rulesFile to the full path of your coding rules, or to null",
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
     languages: "correct the list, or remove languages: the container then holds Node, PHP and Python only",
+    testCommands: 'write each project folder with its command, such as { "my-app": "vendor/bin/phpunit" }, or remove testCommands',
     "harness.outputTokens": "lower harness.outputTokens or raise model.contextTokens, or remove harness.outputTokens for its default",
 };
 
@@ -300,6 +304,31 @@ function parseLanguages(value: unknown, source: string): string[] {
     return languages;
 }
 
+function parseTestCommands(value: unknown, source: string): Record<string, string> {
+    // A config from before this field has none: no project is tested.
+    if (value === undefined) {
+        return {};
+    }
+    const testCommands = requireRecord(value, source, "testCommands");
+    const result: Record<string, string> = {};
+    for (const [project, command] of Object.entries(testCommands)) {
+        // The name becomes a path in the test container, which must stay in the projects folder.
+        const hasOnlyFolderNames = project.split("/").every((name) => name !== "" && name !== "." && name !== "..");
+        if (!hasOnlyFolderNames || project.includes("\\")) {
+            throw configError(
+                source,
+                "testCommands",
+                `must name each project by its folder in projectsDir, with "/" between folders, not ${describeValue(project)}`,
+            );
+        }
+        if (typeof command !== "string" || command.trim() === "") {
+            throw configError(source, "testCommands", `must hold a command for ${describeValue(project)}, not ${describeValue(command)}`);
+        }
+        result[project] = command;
+    }
+    return result;
+}
+
 function parseSteps(value: unknown, source: string): AgentSteps {
     if (value === undefined) {
         return { ...DEFAULT_HARNESS_SETTINGS.steps };
@@ -392,6 +421,7 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         rulesFile,
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
+        testCommands: parseTestCommands(config.testCommands, source),
         harness: parseHarness(config.harness, source, model.contextTokens),
     };
 }
@@ -411,6 +441,9 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.languages !== undefined) {
         merged.languages = overrideFields.languages;
+    }
+    if (overrideFields.testCommands !== undefined) {
+        merged.testCommands = overrideFields.testCommands;
     }
     if (overrideFields.model !== undefined) {
         const modelOverride = requireRecord(overrideFields.model, source, "model");
