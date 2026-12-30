@@ -1,5 +1,5 @@
 export const TOOL_NAME = "local-llm";
-export const TOOL_VERSION = "0.4.0";
+export const TOOL_VERSION = "0.5.0";
 // The GitHub repository that publishes the releases.
 export const RELEASES_REPOSITORY = "Overste/Local-LLM";
 export const OPENCODE_VERSION = "2.6.7";
