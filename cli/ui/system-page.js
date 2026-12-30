@@ -1,4 +1,5 @@
 import { element, makeElement, setText } from "./elements.js";
+import { translate } from "./language.js";
 import { callServer } from "./server.js";
 import { describeContainer, describeLoadedModel, describeUse } from "./system-text.js";
 
@@ -24,20 +25,20 @@ function makeNote(text) {
 
 function graphicsElements(system) {
     if (system.graphicsCards.length === 0) {
-        return [makeNote("Geen NVIDIA-kaart gevonden. Van andere kaarten kan Local-LLM het geheugen niet uitlezen.")];
+        return [makeNote(translate("Geen NVIDIA-kaart gevonden. Van andere kaarten kan Local-LLM het geheugen niet uitlezen."))];
     }
     return system.graphicsCards.map((card) => {
-        const busyText = card.busyPercent === null ? "" : `. De kaart is voor ${card.busyPercent}% bezig`;
+        const busyText = card.busyPercent === null ? "" : translate(". De kaart is voor {percent}% bezig", { percent: card.busyPercent });
         return makeUse(card.name, card.memory, `${busyText}.`);
     });
 }
 
 function loadedModelElements(system) {
     if (system.loadedModels === null) {
-        return [makeNote("Niet bekend. Alleen Ollama vertelt dit, en alleen als het draait.")];
+        return [makeNote(translate("Niet bekend. Alleen Ollama vertelt dit, en alleen als het draait."))];
     }
     if (system.loadedModels.length === 0) {
-        return [makeNote("Er is nu geen model geladen. Dat gebeurt vanzelf bij je eerste vraag aan de agent.")];
+        return [makeNote(translate("Er is nu geen model geladen. Dat gebeurt vanzelf bij je eerste vraag aan de agent."))];
     }
     return system.loadedModels.map((model) => {
         const description = describeLoadedModel(model);
@@ -49,10 +50,10 @@ function loadedModelElements(system) {
 
 function containerRows(system) {
     if (system.containers === null) {
-        return [makeRow("Docker geeft geen antwoord", "", "")];
+        return [makeRow(translate("Docker geeft geen antwoord"), "", "")];
     }
     if (system.containers.length === 0) {
-        return [makeRow("Er zijn geen containers", "", "")];
+        return [makeRow(translate("Er zijn geen containers"), "", "")];
     }
     return system.containers.map((container) => {
         const description = describeContainer(container);
@@ -65,9 +66,9 @@ function show(system) {
     element("system-graphics").replaceChildren(...graphicsElements(system));
     element("system-models").replaceChildren(...loadedModelElements(system));
 
-    const computerElements = [makeUse("Werkgeheugen", system.memory, ".")];
+    const computerElements = [makeUse(translate("Werkgeheugen"), system.memory, ".")];
     if (system.disk !== null) {
-        computerElements.push(makeUse("Schijf met je projecten", system.disk, "."));
+        computerElements.push(makeUse(translate("Schijf met je projecten"), system.disk, "."));
     }
     element("system-computer").replaceChildren(...computerElements);
 
@@ -75,8 +76,8 @@ function show(system) {
     element("system-versions").replaceChildren(
         makeRow("Local-LLM", system.versions.tool, ""),
         makeRow("OpenCode", system.versions.opencode, ""),
-        makeRow("Ollama", system.versions.ollama ?? "Geen antwoord", ""),
-        makeRow("Docker", system.versions.docker ?? "Geen antwoord", ""),
+        makeRow("Ollama", system.versions.ollama ?? translate("Geen antwoord"), ""),
+        makeRow("Docker", system.versions.docker ?? translate("Geen antwoord"), ""),
     );
     element("system-content").hidden = false;
 }
@@ -87,6 +88,6 @@ export async function refreshSystem() {
         setText("system-message", "");
     } catch (error) {
         console.error(error);
-        setText("system-message", `Dit is niet bijgewerkt: ${error.message}`);
+        setText("system-message", translate("Dit is niet bijgewerkt: {reason}", { reason: error.message }));
     }
 }

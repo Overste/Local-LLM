@@ -1,10 +1,12 @@
 // The fields of the settings page, and what to send to the server when they change. It touches no
 // element of the page, so the tests can call it. The server checks every value again.
 
+import { languageCode, translate } from "./language.js";
+
 const NO_CHOICE = "";
 
 const THINKING_CHOICES = [
-    { value: "none", label: "Niet" },
+    { value: "none", label: "Niet nadenken" },
     { value: "minimal", label: "Heel kort" },
     { value: "low", label: "Kort" },
     { value: "medium", label: "Gemiddeld" },
@@ -19,13 +21,15 @@ function agentThinkingField(agent, label) {
         kind: "choice",
         label,
         choices: [{ value: NO_CHOICE, label: "Niet apart ingesteld" }, ...THINKING_CHOICES],
-        help: `Alleen voor de agent ${agent}. Anders geldt de keuze bij Nadenken voor het antwoord.`,
+        agent,
+        help: "Alleen voor de agent {agent}. Anders geldt de keuze bij Nadenken voor het antwoord.",
     };
 }
 
 // The agent gets the rules with every request, so long rules leave less room for code.
 const MAXIMUM_RULES_LENGTH = 20_000;
 
+// The page translates the texts here when it shows them.
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server.
 export const SECTIONS = [
@@ -71,7 +75,7 @@ export const SECTIONS = [
                 kind: "projects",
                 label: "Testcommando’s",
                 valueLabel: "Testcommando",
-                missingValue: (project) => `Vul een testcommando in voor ${project}, zoals npm test, of verwijder het project.`,
+                missingValue: "Vul een testcommando in voor {project}, zoals npm test, of verwijder het project.",
                 help: "Bijvoorbeeld projectmap mijn-app met testcommando npm test. De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest.",
             },
         ],
@@ -85,7 +89,7 @@ export const SECTIONS = [
                 kind: "long-text",
                 label: "Regels",
                 example: "Bijvoorbeeld:\n- Gebruik duidelijke namen voor variabelen en functies.\n- Schrijf een test bij elke nieuwe functie.\n- Gebruik geen nieuwe pakketten zonder het te vragen.",
-                help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {regelbestand}.",
+                help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {rulesFile}.",
             },
         ],
     },
@@ -104,7 +108,7 @@ export const MORE_SECTIONS = [
                 showsLabel: true,
                 valueLabel: "Bestand met regels",
                 valueIsPath: true,
-                missingValue: (project) => `Vul het bestand met de regels van ${project} in, of verwijder het project.`,
+                missingValue: "Vul het bestand met de regels van {project} in, of verwijder het project.",
                 help: "Deze regels gelden alleen in dat project, en komen bij je algemene regels. Vul het volledige pad van een tekstbestand in. Het bestand moet buiten je projectenmap staan.",
             },
             {
@@ -202,7 +206,7 @@ function numberToText(value, field) {
     }
     // Rounded, because 0.55 / 0.01 gives 55.00000000000001.
     const shownValue = Math.round((value / (field.unit ?? 1)) * 1000) / 1000;
-    return String(shownValue).replace(".", ",");
+    return languageCode() === "nl" ? String(shownValue).replace(".", ",") : String(shownValue);
 }
 
 function textToNumber(text) {
@@ -260,12 +264,17 @@ function numberError(field, text) {
     if (pattern.test(text.trim()) && isInRange) {
         return null;
     }
-    const kind = field.decimals ? "een getal" : "een heel getal";
-    const orEmpty = field.optional ? ", of laat het leeg" : "";
+    const kind = field.decimals ? translate("een getal") : translate("een heel getal");
+    const orEmpty = field.optional ? translate(", of laat het leeg") : "";
     if (field.maximum === null) {
-        return `Vul ${kind} in van minstens ${field.minimum}${orEmpty}.`;
+        return translate("Vul {kind} in van minstens {minimum}{orEmpty}.", { kind, minimum: field.minimum, orEmpty });
     }
-    return `Vul ${kind} in van ${field.minimum} tot en met ${field.maximum}${orEmpty}.`;
+    return translate("Vul {kind} in van {minimum} tot en met {maximum}{orEmpty}.", {
+        kind,
+        minimum: field.minimum,
+        maximum: field.maximum,
+        orEmpty,
+    });
 }
 
 // E:\projects as Windows writes it, which WSL and Linux do not know.
@@ -276,23 +285,23 @@ function isWindowsPath(path) {
 function pathError(field, text, os) {
     const path = text.trim();
     if (path === "") {
-        return field.optional ? null : "Vul de map in waarin je projecten staan.";
+        return field.optional ? null : translate("Vul de map in waarin je projecten staan.");
     }
     if (os === "win32") {
-        return /^[A-Za-z]:[\\/]/.test(path) ? null : "Schrijf het volledige pad, zoals E:\\projecten.";
+        return /^[A-Za-z]:[\\/]/.test(path) ? null : translate("Schrijf het volledige pad, zoals E:\\projecten.");
     }
     if (isWindowsPath(path)) {
-        return "Dit is een Windows-pad. In WSL schrijf je E:\\projecten als /mnt/e/projecten.";
+        return translate("Dit is een Windows-pad. In WSL schrijf je E:\\projecten als /mnt/e/projecten.");
     }
-    return path.startsWith("/") ? null : "Schrijf het volledige pad, dat begint met een /.";
+    return path.startsWith("/") ? null : translate("Schrijf het volledige pad, dat begint met een /.");
 }
 
 function timeZoneError(name) {
     try {
-        new Intl.DateTimeFormat("nl-NL", { timeZone: name });
+        new Intl.DateTimeFormat("en", { timeZone: name });
         return null;
     } catch {
-        return "Deze tijdzone bestaat niet. Schrijf hem zoals Europe/Amsterdam.";
+        return translate("Deze tijdzone bestaat niet. Schrijf hem zoals Europe/Amsterdam.");
     }
 }
 
@@ -301,18 +310,18 @@ function projectsError(field, rows, os) {
     for (const row of rows) {
         const project = row.project.trim();
         if (project === "") {
-            return "Vul bij elk project de map in.";
+            return translate("Vul bij elk project de map in.");
         }
         const hasWrongName = project.split("/").some((name) => name === "" || name === "." || name === "..");
         if (hasWrongName || project.includes("\\")) {
-            return `Schrijf alleen de map binnen je projectenmap, zoals webshop, in plaats van ${project}.`;
+            return translate("Schrijf alleen de map binnen je projectenmap, zoals webshop, in plaats van {project}.", { project });
         }
         if (projects.has(project)) {
-            return `Het project ${project} staat er twee keer.`;
+            return translate("Het project {project} staat er twee keer.", { project });
         }
         projects.add(project);
         if (row.value.trim() === "") {
-            return field.missingValue(project);
+            return translate(field.missingValue, { project });
         }
         const wrongPath = field.valueIsPath ? pathError(field, row.value, os) : null;
         if (wrongPath !== null) {
@@ -336,15 +345,15 @@ function fieldError(field, value, os) {
         return projectsError(field, value, os);
     }
     if (field.kind === "long-text" && value.length > MAXIMUM_RULES_LENGTH) {
-        return `Dit is te lang. Houd het onder de ${MAXIMUM_RULES_LENGTH} tekens.`;
+        return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: MAXIMUM_RULES_LENGTH });
     }
     if (field.kind === "model" && value.trim() === "") {
-        return "Vul de naam van het model in.";
+        return translate("Vul de naam van het model in.");
     }
     return null;
 }
 
-// The Dutch error of each changed field, by its name. A value that is saved already is not checked: an
+// The error of each changed field, by its name. A value that is saved already is not checked: an
 // old one may be right for the server and still not fit the pattern here.
 export function findErrors(saved, draft, os) {
     /** @type {Record<string, string>} */
@@ -356,7 +365,7 @@ export function findErrors(saved, draft, os) {
         }
     }
     if (saved.rulesText !== draft.rulesText && saved.rulesFile !== draft.rulesFile) {
-        errors.rulesFile = "Je hebt ook de regels zelf gewijzigd. Sla die eerst op en kies daarna een ander bestand.";
+        errors.rulesFile = translate("Je hebt ook de regels zelf gewijzigd. Sla die eerst op en kies daarna een ander bestand.");
     }
     return errors;
 }

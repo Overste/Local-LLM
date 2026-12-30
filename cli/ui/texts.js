@@ -1,5 +1,6 @@
 // The Dutch texts for what up, down and verify print in English. A line that is not here is shown
-// as it is. The test in test/ui-page.test.ts finds a text here that verify no longer prints.
+// as it is, and so is every line when the page is not in Dutch. The test in test/ui-page.test.ts finds a text here that verify no longer prints.
+import { languageCode, translate } from "./language.js";
 
 // The first words of a step, and what the page shows instead.
 const STEP_TEXTS = [
@@ -46,6 +47,7 @@ export const CHECK_GROUPS = [
         title: "Model en agent",
         checks: {
             "model endpoint answers": "De modelserver is bereikbaar",
+            "Ollama gives the model the context of the config": "Ollama gebruikt de context uit je instellingen",
             "llama-server has the context of the config": "De modelserver heeft de context uit je instellingen",
             "opencode loads its config": "De agent leest zijn instellingen",
             "the opencode container has OpenCode's config, rules, agents and plugins": "De agent heeft zijn regels en plugins",
@@ -80,6 +82,9 @@ const CHECK_PATTERNS = [
 ];
 
 export function stepText(step) {
+    if (languageCode() !== "nl") {
+        return step;
+    }
     for (const [firstWords, text] of STEP_TEXTS) {
         if (step.startsWith(firstWords)) {
             return text;
@@ -110,7 +115,10 @@ export function groupChecks(checks) {
     for (const check of checks) {
         const description = describeName(check.name);
         const group = groups.find((candidate) => candidate.title === description.group);
-        group.checks.push({ text: description.text, result: check.result, detail: check.detail });
+        const text = languageCode() === "nl" ? description.text : check.name;
+        group.checks.push({ text, result: check.result, detail: check.detail });
     }
-    return groups.filter((group) => group.checks.length > 0);
+    return groups
+        .filter((group) => group.checks.length > 0)
+        .map((group) => ({ title: translate(group.title), checks: group.checks }));
 }

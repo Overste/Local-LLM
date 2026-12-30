@@ -1,4 +1,5 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
+import { translate } from "./language.js";
 import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "./models-text.js";
 import { callServer } from "./server.js";
 import { findChanges, makeDraft } from "./settings-form.js";
@@ -28,7 +29,7 @@ async function run(action) {
         await action();
     } catch (error) {
         console.error(error);
-        showProblem(`Dat is niet gelukt. De reden, in het Engels:\n${error.message}`);
+        showProblem(translate("Dat is niet gelukt. De reden, in het Engels:\n{reason}", { reason: error.message }));
     }
     await refreshModels();
 }
@@ -51,8 +52,9 @@ function makeModelRow(name, text) {
 }
 
 function makeNamedButton(className, text, name, onClick) {
-    const button = makeButton(className, text, onClick);
-    button.setAttribute("aria-label", `${name} ${text.toLowerCase()}`);
+    const label = translate(text);
+    const button = makeButton(className, label, onClick);
+    button.setAttribute("aria-label", translate("{name} {action}", { name, action: label.toLowerCase() }));
     return button;
 }
 
@@ -60,7 +62,7 @@ function makeInstalledRow(model) {
     const row = makeModelRow(model.name, describeModel(model.name, model.gigabytes, models));
     const buttons = makeElement("div", "buttons", "");
     if (model.isChosen) {
-        buttons.append(makeElement("strong", "good", "Gekozen model"));
+        buttons.append(makeElement("strong", "good", translate("Gekozen model")));
     } else if (removeName === model.name) {
         buttons.append(
             makeNamedButton("button main", "Nu verwijderen", model.name, () => {
@@ -89,7 +91,7 @@ function makeInstalledRow(model) {
 function makeDownloadRow(name, gigabytes) {
     const row = makeModelRow(name, describeModel(name, gigabytes, models));
     if (models.installed.some((model) => model.name === name)) {
-        row.append(makeElement("strong", "good", "Staat er al"));
+        row.append(makeElement("strong", "good", translate("Staat er al")));
         return row;
     }
     const button = makeNamedButton("button", "Downloaden", name, () => run(() => callServer("/api/models/download", { name })));
@@ -112,7 +114,7 @@ function makeFoundRows(name) {
         return [row];
     }
     if (versions.length === 0) {
-        return [makeModelRow(name, "Geen versie gevonden die op je eigen pc kan draaien.")];
+        return [makeModelRow(name, translate("Geen versie gevonden die op je eigen pc kan draaien."))];
     }
     return versions.map((version) => makeDownloadRow(version.name, version.downloadGigabytes));
 }
@@ -120,7 +122,7 @@ function makeFoundRows(name) {
 function showAvailable() {
     element("models-back").hidden = foundNames === null;
     if (foundNames === null) {
-        setText("models-list-title", "Aanbevolen");
+        setText("models-list-title", translate("Aanbevolen"));
         const rows = models.suggested.map((model) => makeDownloadRow(model.name, model.downloadGigabytes));
         element("models-available").replaceChildren(...rows);
         return;
@@ -129,7 +131,7 @@ function showAvailable() {
     if (typedName !== null) {
         rows.unshift(makeDownloadRow(typedName, null));
     }
-    setText("models-list-title", rows.length === 0 ? "Niets gevonden" : "Gevonden");
+    setText("models-list-title", rows.length === 0 ? translate("Niets gevonden") : translate("Gevonden"));
     element("models-available").replaceChildren(...rows);
 }
 
@@ -157,14 +159,14 @@ function show() {
     const canManage = models.usesOllama && models.installed !== null;
     element("models-content").hidden = !canManage;
     if (!models.usesOllama) {
-        setText("models-intro", "Je gebruikt een andere server dan Ollama. Download en kies een model in die server zelf, en vul de naam in bij Instellingen.");
+        setText("models-intro", translate("Je gebruikt een andere server dan Ollama. Download en kies een model in die server zelf, en vul de naam in bij Instellingen."));
         return;
     }
     if (!canManage) {
-        setText("models-intro", "Ollama geeft geen antwoord. Kijk bij Status wat je kunt doen.");
+        setText("models-intro", translate("Ollama geeft geen antwoord. Kijk bij Status wat je kunt doen."));
         return;
     }
-    setText("models-intro", "Kies het model waarmee de agent werkt, of download een ander.");
+    setText("models-intro", translate("Kies het model waarmee de agent werkt, of download een ander."));
     element("models-installed").replaceChildren(...models.installed.map(makeInstalledRow));
     element("models-none").hidden = models.installed.length > 0;
     showDownload();
@@ -247,7 +249,10 @@ async function search() {
         show();
     } catch (error) {
         console.error(error);
-        setText("models-search-error", `Zoeken is niet gelukt. Typ de volledige naam, zoals gemma4:e4b, om zonder zoeken te downloaden. De reden, in het Engels:\n${error.message}`);
+        setText("models-search-error", translate(
+            "Zoeken is niet gelukt. Typ de volledige naam, zoals gemma4:e4b, om zonder zoeken te downloaden. De reden, in het Engels:\n{reason}",
+            { reason: error.message },
+        ));
     } finally {
         element("models-search-button").disabled = false;
     }

@@ -96,7 +96,8 @@ test("a check never looks right when it did not finish or skipped the agent", ()
 const sourceDir = path.resolve(import.meta.dir, "..", "src");
 const verifySource =
     fs.readFileSync(path.join(sourceDir, "commands", "verify.ts"), "utf8") +
-    fs.readFileSync(path.join(sourceDir, "server-checks.ts"), "utf8");
+    fs.readFileSync(path.join(sourceDir, "server-checks.ts"), "utf8") +
+    fs.readFileSync(path.join(sourceDir, "model-context.ts"), "utf8");
 
 test("each check that the page translates is one that verify prints", () => {
     for (const group of CHECK_GROUPS) {

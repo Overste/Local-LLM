@@ -78,8 +78,19 @@ h3 {
     font-size: 15px;
 }
 
-.top-note {
+.bottom {
+    padding: 24px 0;
+}
+
+.language {
     margin-left: auto;
+    padding: 6px 8px;
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
 }
 
 main {

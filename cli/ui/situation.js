@@ -1,6 +1,9 @@
 // Decides what the page says and which buttons it shows, from what the server knows. It touches no
 // element of the page, so the tests can call it.
 
+import { translate } from "./language.js";
+
+// The page translates the labels when it makes the buttons.
 const LOOK_AGAIN = { name: "look-again", label: "Opnieuw kijken", main: true };
 const START = { name: "start", label: "Starten", main: true };
 const START_AGAIN = { name: "start", label: "Opnieuw starten", main: true };
@@ -42,20 +45,20 @@ function hasFailed(job) {
 function configSituation(config) {
     if (config.state === "missing") {
         return {
-            headline: "Local-LLM is nog niet ingesteld",
-            explanation: "Er is nog geen bestand met instellingen.",
+            headline: translate("Local-LLM is nog niet ingesteld"),
+            explanation: translate("Er is nog geen bestand met instellingen."),
             actions: [LOOK_AGAIN],
-            steps: ["Typ local-llm setup in de terminal en beantwoord de vragen.", "Klik daarna hier op Opnieuw kijken."],
+            steps: [translate("Typ local-llm setup in de terminal en beantwoord de vragen."), translate("Klik daarna hier op Opnieuw kijken.")],
             detail: "",
         };
     }
     return {
-        headline: "Er staat een fout in je instellingen",
-        explanation: `Local-LLM kan het bestand ${config.filePath} niet gebruiken.`,
+        headline: translate("Er staat een fout in je instellingen"),
+        explanation: translate("Local-LLM kan het bestand {filePath} niet gebruiken.", { filePath: config.filePath }),
         actions: [LOOK_AGAIN],
         steps: [
-            "Verbeter wat hieronder staat. Met local-llm config check zie je alle fouten in één keer.",
-            "Klik daarna hier op Opnieuw kijken.",
+            translate("Verbeter wat hieronder staat. Met local-llm config check zie je alle fouten in één keer."),
+            translate("Klik daarna hier op Opnieuw kijken."),
         ],
         detail: problemText(config.problem),
     };
@@ -64,36 +67,36 @@ function configSituation(config) {
 function dockerSituation(docker) {
     if (docker.state === "missing") {
         return {
-            headline: "Docker is niet geïnstalleerd",
-            explanation: "De agent draait in Docker en kan niet zonder.",
+            headline: translate("Docker is niet geïnstalleerd"),
+            explanation: translate("De agent draait in Docker en kan niet zonder."),
             actions: [LOOK_AGAIN],
-            steps: ["Installeer Docker Desktop, of op Linux Docker Engine.", "Klik daarna hier op Opnieuw kijken."],
+            steps: [translate("Installeer Docker Desktop, of op Linux Docker Engine."), translate("Klik daarna hier op Opnieuw kijken.")],
             detail: docker.detail,
         };
     }
     return {
-        headline: "Docker staat uit",
-        explanation: "De agent draait in Docker en kan nu niet starten.",
+        headline: translate("Docker staat uit"),
+        explanation: translate("De agent draait in Docker en kan nu niet starten."),
         actions: [LOOK_AGAIN],
-        steps: ["Start Docker en wacht tot het draait.", "Klik hier op Opnieuw kijken."],
+        steps: [translate("Start Docker en wacht tot het draait."), translate("Klik hier op Opnieuw kijken.")],
         detail: docker.detail,
     };
 }
 
 function checkSituation(lastCheck) {
     const failedChecks = lastCheck.checks.filter((check) => check.result === "fail");
-    let headline = "De controle vond een probleem";
+    let headline = translate("De controle vond een probleem");
     if (failedChecks.length > 1) {
-        headline = `De controle vond ${failedChecks.length} problemen`;
+        headline = translate("De controle vond {count} problemen", { count: failedChecks.length });
     }
     return {
         headline,
-        explanation: "Werk pas verder met de agent als dit is opgelost.",
+        explanation: translate("Werk pas verder met de agent als dit is opgelost."),
         actions: [START_AGAIN, STOP],
         steps: [
-            "Lees hieronder bij de controle wat er mis is.",
-            "Klik op Opnieuw starten, of los het op zoals daar staat.",
-            "Controleer daarna opnieuw.",
+            translate("Lees hieronder bij de controle wat er mis is."),
+            translate("Klik op Opnieuw starten, of los het op zoals daar staat."),
+            translate("Controleer daarna opnieuw."),
         ],
         detail: "",
     };
@@ -103,8 +106,8 @@ function checkSituation(lastCheck) {
 export function describeSituation(status, job, lastCheck) {
     if (isBusy(job)) {
         return {
-            headline: BUSY_HEADLINES[job.name],
-            explanation: "Je kunt deze pagina open laten staan.",
+            headline: translate(BUSY_HEADLINES[job.name]),
+            explanation: translate("Je kunt deze pagina open laten staan."),
             actions: [],
             steps: [],
             detail: "",
@@ -123,22 +126,22 @@ export function describeSituation(status, job, lastCheck) {
 
     const actionsNow = status.docker.anyServiceRunning ? [START_AGAIN, STOP] : [START];
     if (hasFailed(job)) {
-        let firstStep = "Lees de melding hieronder.";
+        let firstStep = translate("Lees de melding hieronder.");
         if (job.problem !== null && job.problem.fix !== null) {
-            firstStep = "Doe wat er in de melding achter fix staat.";
+            firstStep = translate("Doe wat er in de melding achter fix staat.");
         }
         return {
-            headline: FAILED_HEADLINES[job.name],
-            explanation: "Local-LLM stopte met de melding hieronder.",
+            headline: translate(FAILED_HEADLINES[job.name]),
+            explanation: translate("Local-LLM stopte met de melding hieronder."),
             actions: actionsNow,
-            steps: [firstStep, "Probeer het daarna opnieuw."],
+            steps: [firstStep, translate("Probeer het daarna opnieuw.")],
             detail: problemText(job.problem),
         };
     }
     if (!status.docker.servicesRunning) {
         return {
-            headline: "Local-LLM staat uit",
-            explanation: "Klik op Starten. Daarna kun je de agent openen in je editor of terminal.",
+            headline: translate("Local-LLM staat uit"),
+            explanation: translate("Klik op Starten. Daarna kun je de agent openen in je editor of terminal."),
             actions: actionsNow,
             steps: [],
             detail: "",
@@ -146,20 +149,20 @@ export function describeSituation(status, job, lastCheck) {
     }
     if (!status.model.answers) {
         return {
-            headline: "Je model geeft geen antwoord",
-            explanation: "De agent kan pas werken als je modelserver draait.",
+            headline: translate("Je model geeft geen antwoord"),
+            explanation: translate("De agent kan pas werken als je modelserver draait."),
             actions: actionsNow,
             steps: [
-                "Klik op Opnieuw starten. Een gestopte Ollama-container start dan vanzelf mee.",
-                "Helpt dat niet? Start je modelserver, of kijk of model.port in je instellingen klopt.",
+                translate("Klik op Opnieuw starten. Een gestopte Ollama-container start dan vanzelf mee."),
+                translate("Helpt dat niet? Start je modelserver, of kijk of model.port in je instellingen klopt."),
             ],
-            detail: `Niets antwoordt op ${status.model.url}`,
+            detail: translate("Niets antwoordt op {url}", { url: status.model.url }),
         };
     }
     if (!status.model.present) {
         return {
-            headline: "Je model staat nog niet klaar",
-            explanation: "Ollama draait, maar heeft het model van de agent niet. Opnieuw starten maakt het.",
+            headline: translate("Je model staat nog niet klaar"),
+            explanation: translate("Ollama draait, maar heeft het model van de agent niet. Opnieuw starten maakt het."),
             actions: actionsNow,
             steps: [],
             detail: "",
@@ -170,16 +173,16 @@ export function describeSituation(status, job, lastCheck) {
     }
     if (status.changedSinceLastUp) {
         return {
-            headline: "Je nieuwe instellingen wachten op een herstart",
-            explanation: "Tot die tijd werkt de agent met de vorige instellingen.",
+            headline: translate("Je nieuwe instellingen wachten op een herstart"),
+            explanation: translate("Tot die tijd werkt de agent met de vorige instellingen."),
             actions: actionsNow,
             steps: [],
             detail: "",
         };
     }
     return {
-        headline: "Alles draait",
-        explanation: "Open de agent in je editor, of typ local-llm opencode in de terminal.",
+        headline: translate("Alles draait"),
+        explanation: translate("Open de agent in je editor, of typ local-llm opencode in de terminal."),
         actions: [STOP],
         steps: [],
         detail: "",
@@ -188,47 +191,47 @@ export function describeSituation(status, job, lastCheck) {
 
 export function describeAgent(status) {
     if (status.docker.state !== "running") {
-        return { ready: false, status: "Kan niet starten", detail: "Wacht op Docker." };
+        return { ready: false, status: translate("Kan niet starten"), detail: translate("Wacht op Docker.") };
     }
     if (!status.docker.servicesRunning) {
-        return { ready: false, status: "Staat uit", detail: "Klik op Starten." };
+        return { ready: false, status: translate("Staat uit"), detail: translate("Klik op Starten.") };
     }
     if (status.model === null || !status.model.answers || !status.model.present) {
-        return { ready: false, status: "Kan niet werken", detail: "Wacht op het model." };
+        return { ready: false, status: translate("Kan niet werken"), detail: translate("Wacht op het model.") };
     }
     if (status.docker.sessions === 1) {
-        return { ready: true, status: "In gebruik", detail: "Er is 1 sessie open." };
+        return { ready: true, status: translate("In gebruik"), detail: translate("Er is 1 sessie open.") };
     }
     if (status.docker.sessions > 1) {
-        return { ready: true, status: "In gebruik", detail: `Er zijn ${status.docker.sessions} sessies open.` };
+        return { ready: true, status: translate("In gebruik"), detail: translate("Er zijn {count} sessies open.", { count: status.docker.sessions }) };
     }
-    return { ready: true, status: "Klaar voor gebruik", detail: "Start hem vanuit je editor of terminal." };
+    return { ready: true, status: translate("Klaar voor gebruik"), detail: translate("Start hem vanuit je editor of terminal.") };
 }
 
 export function describeStopQuestion(sessions) {
     if (sessions === 0) {
-        return "Er is nu geen agent open. Ollama of je andere modelserver blijft draaien.";
+        return translate("Er is nu geen agent open. Ollama of je andere modelserver blijft draaien.");
     }
-    return "Er is nog een agent open. Die verliest de verbinding met het model. De modelserver zelf blijft draaien.";
+    return translate("Er is nog een agent open. Die verliest de verbinding met het model. De modelserver zelf blijft draaien.");
 }
 
 // time is a text such as "14:05".
 export function describeCheck(lastCheck, time) {
     if (lastCheck === null) {
-        return { text: "Nog niet gecontroleerd sinds de laatste start of sinds deze pagina open is.", kind: "" };
+        return { text: translate("Nog niet gecontroleerd sinds de laatste start of sinds deze pagina open is."), kind: "" };
     }
     const faultCount = lastCheck.checks.filter((check) => check.result === "fail").length;
     if (faultCount === 1) {
-        return { text: `Om ${time}: 1 probleem gevonden.`, kind: "bad" };
+        return { text: translate("Om {time}: 1 probleem gevonden.", { time }), kind: "bad" };
     }
     if (faultCount > 1) {
-        return { text: `Om ${time}: ${faultCount} problemen gevonden.`, kind: "bad" };
+        return { text: translate("Om {time}: {count} problemen gevonden.", { time, count: faultCount }), kind: "bad" };
     }
     if (!lastCheck.succeeded) {
-        return { text: `Om ${time}: de controle is niet afgemaakt.`, kind: "bad" };
+        return { text: translate("Om {time}: de controle is niet afgemaakt.", { time }), kind: "bad" };
     }
     if (lastCheck.name === "quick-check") {
-        return { text: `Om ${time}: alles in orde, zonder de proeven met de agent.`, kind: "good" };
+        return { text: translate("Om {time}: alles in orde, zonder de proeven met de agent.", { time }), kind: "good" };
     }
-    return { text: `Om ${time}: alles in orde.`, kind: "good" };
+    return { text: translate("Om {time}: alles in orde.", { time }), kind: "good" };
 }
