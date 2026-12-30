@@ -464,12 +464,15 @@ the plugins. Put the rules of one project in your coding rules as well.
 
 ## Commands
 
+`local-llm --help` lists the commands. `local-llm <command> --help` shows the options
+and examples of one command, and does not run it.
+
 | Command | Does |
 |---|---|
 | `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
-| `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode |
+| `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
