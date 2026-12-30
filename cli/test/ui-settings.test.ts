@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { configFilePath, parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
-import type { HostInfo } from "../src/host.ts";
+import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { readRules, saveRules } from "../src/ui/rules.ts";
-import { readSettings, saveSettings } from "../src/ui/settings.ts";
-import { fieldOfServerError, findChanges, findErrors, findField, hasChanges, isShown, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
+import { foundLanguages, readSettings, saveSettings } from "../src/ui/settings.ts";
+import { describeFoundLanguages, fieldOfServerError, findChanges, findErrors, findField, hasChanges, isShown, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
 import { linuxHost } from "./hosts.ts";
 
 // findmnt answers nothing, so no folder counts as a network drive.
@@ -68,6 +68,15 @@ test("the page has a field for each setting, except the tunnel and the name of t
         ...Object.keys(reasoningEffort).map((name) => `harness.reasoningEffort.${name}`),
     ];
     expect(names.toSorted()).toEqual(expected.toSorted());
+});
+
+test("each large text field shows an example while it is empty", () => {
+    const fieldNames = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
+    const textFields = fieldNames.map(findField).filter((field) => field.kind === "lines" || field.kind === "long-text");
+    expect(textFields.map((field) => field.name)).toContain("packages");
+    for (const field of textFields) {
+        expect(field.example, field.name).toBeString();
+    }
 });
 
 test("nothing changes when the user changed nothing", () => {
@@ -251,4 +260,20 @@ test.skipIf(process.platform === "win32")("rules that changed on disk are not re
     fs.rmSync(rulesFile);
     expect(readRules(host, rulesFile).text).toBeNull();
     expect(() => saveRules(host, "- three", "", noCommands)).toThrow("could not read");
+});
+
+test("the extra packages are saved, one on each line", () => {
+    config = saveOnPage({ packages: "ghc\nlua5.4\n" });
+    expect(config.packages).toEqual(["ghc", "lua5.4"]);
+});
+
+test("the page names the languages that it found, each with the file that shows it", () => {
+    const projectsDir = path.join(tempDir, "projects");
+    fs.mkdirSync(path.join(projectsDir, "shop", "backend"), { recursive: true });
+    fs.writeFileSync(path.join(projectsDir, "shop", "backend", "go.mod"), "");
+    fs.writeFileSync(path.join(projectsDir, "CMakeLists.txt"), "");
+    const found = foundLanguages(projectsDir, currentHost());
+    expect(found).toEqual([{ language: "cpp", file: "CMakeLists.txt" }, { language: "go", file: "shop/backend/go.mod" }]);
+    expect(describeFoundLanguages(found)).toBe("Nu gevonden in je projecten: C en C++ (CMakeLists.txt), Go (shop/backend/go.mod).");
+    expect(describeFoundLanguages([])).toBe("Nu gevonden in je projecten: geen andere talen.");
 });

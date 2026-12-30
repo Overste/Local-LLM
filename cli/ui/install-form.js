@@ -1,6 +1,7 @@
 import { element, makeElement, setText } from "./elements.js";
 import { modelChoices } from "./install-text.js";
 import { translate } from "./language.js";
+import { makeBrowseButton } from "./path-chooser.js";
 import { callServer } from "./server.js";
 
 const ERROR_FIELDS = { projectsDir: "install-folder-error", model: "install-model-error" };
@@ -61,6 +62,8 @@ export async function showInstall(whenStarted) {
         return;
     }
     isShown = true;
+    const folderInput = element("install-folder");
+    element("install-folder-row").replaceChildren(folderInput, makeBrowseButton("folder", folderInput, translate("Projectenmap")));
     await fillForm();
 }
 

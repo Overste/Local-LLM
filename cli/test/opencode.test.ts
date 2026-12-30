@@ -28,6 +28,7 @@ const windowsComposeContext: ComposeContext = {
             testCommands: {},
             projectRules: {},
             protectedFiles: [],
+            packages: [],
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",
