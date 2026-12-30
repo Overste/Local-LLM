@@ -7,8 +7,8 @@ import { TOOL_NAME } from "./constants.ts";
 import { composeFileArgs, runCompose, type ComposeContext } from "./docker.ts";
 import { pathFor, type HostInfo } from "./host.ts";
 import { extraPackages, LANGUAGE_NAMES, LANGUAGE_OF_PROJECT_FILE } from "./language-packs.ts";
-import { info } from "./output.ts";
-import type { CommandRunner } from "./process-runner.ts";
+import { HarnessError, info } from "./output.ts";
+import type { CommandResult, CommandRunner } from "./process-runner.ts";
 
 // A project lies in the projects folder or in a folder with other projects, and can hold its code in
 // a folder of its own, such as shop/backend/go.mod.
@@ -70,7 +70,32 @@ function saveFoundLanguages(context: ComposeContext): void {
 }
 
 function packagesOf(context: ComposeContext): string {
-    return extraPackages([...context.config.languages, ...context.foundLanguages]);
+    return extraPackages([...context.config.languages, ...context.foundLanguages], context.config.packages);
+}
+
+function runBuild(context: ComposeContext, sshConfigExists: boolean, runCommand: CommandRunner): CommandResult {
+    const fileArgs = composeFileArgs(context, ["opencode"], sshConfigExists);
+    return runCompose(context, [...fileArgs, "build", "--quiet", "opencode"], runCommand);
+}
+
+// What apt-get prints for a package that Debian does not have, or no longer has.
+const UNKNOWN_PACKAGE_PATTERN = /Unable to locate package (\S+)|Package '?([^\s']+)'? has no installation candidate/;
+
+// Builds the image of the agent. "up" does it, because an editor that starts OpenCode does not show
+// that it waits for a build, nor why one failed. Without a change this takes a second.
+export function buildImage(context: ComposeContext, sshConfigExists: boolean, runCommand: CommandRunner): void {
+    const result = runBuild(context, sshConfigExists, runCommand);
+    if (result.status === 0) {
+        return;
+    }
+    const unknownPackage = UNKNOWN_PACKAGE_PATTERN.exec(result.stderr);
+    if (unknownPackage !== null) {
+        throw new HarnessError(
+            `Debian has no package ${unknownPackage[1] ?? unknownPackage[2]}`,
+            "correct its name in packages in the config, or remove it there; https://packages.debian.org/trixie/ has a search",
+        );
+    }
+    throw new HarnessError(`could not build the container of the agent: ${result.stderr.trim()}`);
 }
 
 // Looks for the languages again, and builds the image when they changed. When that fails, such as
@@ -94,8 +119,7 @@ export function updateFoundLanguages(context: ComposeContext, sshConfigExists: b
         }
     }
     info("building the container for the languages of your projects; this takes a few minutes, once");
-    const fileArgs = composeFileArgs(newContext, ["opencode"], sshConfigExists);
-    const result = runCompose(newContext, [...fileArgs, "build", "--quiet", "opencode"], runCommand);
+    const result = runBuild(newContext, sshConfigExists, runCommand);
     if (result.status !== 0) {
         process.stderr.write(
             `${TOOL_NAME}: could not build the container for these languages, so it stays as it was; the next start tries again: ${result.stderr.trim()}\n`,

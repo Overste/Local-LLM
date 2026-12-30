@@ -4,6 +4,7 @@ import { translate } from "./language.js";
 import { choosePath } from "./path-chooser.js";
 import { callServer } from "./server.js";
 import {
+    describeFoundLanguages,
     fieldOfServerError,
     findChanges,
     findErrors,
@@ -308,7 +309,9 @@ function makeField(field) {
         projects.setAttribute("aria-describedby", helpId(field));
         fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), projects);
     } else if (field.kind === "choices") {
-        fieldElement.append(makeChoices(field));
+        const choices = makeChoices(field);
+        choices.setAttribute("aria-describedby", helpId(field));
+        fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), choices);
     } else if (field.kind === "switch") {
         const label = makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked));
         label.querySelector("input").setAttribute("aria-describedby", helpId(field));
@@ -332,6 +335,9 @@ function makeSection(section) {
     const sectionElement = makeElement("section", "form-section", "");
     const intro = makeElement("div", "form-intro", "");
     intro.append(makeElement("h2", "", translate(section.title)), makeElement("p", "field-help", translate(section.explanation)));
+    if (section.showsFoundLanguages) {
+        intro.append(makeElement("p", "field-help", describeFoundLanguages(settings.foundLanguages)));
+    }
     const fields = makeElement("div", "form-fields", "");
     for (const field of section.fields) {
         if (isShown(field, draft)) {

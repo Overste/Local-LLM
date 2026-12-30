@@ -3,19 +3,21 @@ import type { HarnessConfig } from "./config.ts";
 import { hasTestCommands } from "./docker.ts";
 import { dataDir, pathFor, type HostInfo } from "./host.ts";
 
-// The settings that only up puts to use. The others apply from the next start of OpenCode.
+// The settings that need up. The others apply from the next start of OpenCode. languages and packages
+// do too, but the build then takes minutes in which an editor shows nothing.
 function settingsForUp(config: HarnessConfig): unknown {
     const { keepAliveMinutes: _keepAliveMinutes, reasoningEffort: _reasoningEffort, ...model } = config.model;
     if (!hasTestCommands(config)) {
-        return { model, tunnel: config.tunnel };
+        return { model, tunnel: config.tunnel, languages: config.languages, packages: config.packages };
     }
-    // The test runner sees the projects folder, and its image holds the extra languages.
+    // The test runner sees the projects folder.
     return {
         model,
         tunnel: config.tunnel,
         testCommands: config.testCommands,
         projectsDir: config.projectsDir,
         languages: config.languages,
+        packages: config.packages,
         timeZone: config.timeZone,
         memoryGigabytes: config.harness.memoryGigabytes,
         testMinutes: config.harness.testMinutes,

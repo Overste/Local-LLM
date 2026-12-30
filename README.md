@@ -618,7 +618,7 @@ names every wrong field in one run and says how to fix it:
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
        fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
 WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
-       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, projectRules, protectedFiles, harness
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, packages, testCommands, projectRules, protectedFiles, harness
 
 1 error, 1 warning
 ```
@@ -666,7 +666,8 @@ checkout, see [Run from source](#run-from-source).
 | `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
 | `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
-| `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
+| `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `cpp`, `elixir`, `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
+| `packages` | Debian packages that are always in the container, for another language or program, such as `["ghc", "lua5.4"]`. Optional; empty by default. See below |
 | `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
@@ -679,8 +680,8 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens` or
-`testCommands`, run `up`.
+After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens`,
+`testCommands`, `languages` or `packages`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
 the syntax checks. Another language is added when one of your projects uses it,
@@ -688,6 +689,8 @@ so the agent can also build, run and test that code:
 
 | Language | Added for a project with | Debian packages | Syntax check after each edit |
 |---|---|---|---|
+| `cpp` | `CMakeLists.txt` | `g++`, `make`, `cmake` | none |
+| `elixir` | `mix.exs` | `elixir` | none |
 | `go` | `go.mod` | `golang-go` | `go-lint` (`gofmt -e`) |
 | `java` | `pom.xml` | `default-jdk-headless`, `maven` | none |
 | `ruby` | `Gemfile` | `ruby` | `rb-lint` (`ruby -c`) |
@@ -704,6 +707,23 @@ internet: a build that downloads dependencies, such as `go mod download`,
 `cargo fetch` or Maven, fails there. Fetch them on your computer first, into
 the project, such as with `go mod vendor` or `cargo vendor`. Without its
 language, `go-lint` and `rb-lint` say "Not checked".
+
+For a language that is not in this table, name its Debian packages in
+`packages`:
+
+```sh
+local-llm config set packages '["ghc", "lua5.4"]'
+local-llm up
+```
+
+`up` installs them while it builds the image, and stops with the name when
+Debian does not have one. You find the names on
+[packages.debian.org](https://packages.debian.org/trixie/). It takes only names
+from Debian itself: no other package sources and no scripts that download
+something, so a language that Debian does not have, such as C# or Dart, cannot be
+added. The packages do not change what the container may do: it has the same
+limits, and no internet when the agent runs. The agent asks before it runs a
+program that is not on [its list](#the-harness).
 
 The sampling settings decide how the model picks each next word: the
 temperature how much chance plays a part, `top_p`, `top_k` and `min_p` how
