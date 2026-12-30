@@ -6,6 +6,7 @@ import { composeFileArgs, hasTestCommands, runCompose, TEST_SOCKET } from "../do
 import type { ComposeContext } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
+import { contextResult, parseLoadedContext } from "../model-context.ts";
 import { endpointAnswers, modelServerUrl, unreachableEndpointError } from "../model-server.ts";
 import { info } from "../output.ts";
 import { prepareRun } from "../prepare.ts";
@@ -31,6 +32,7 @@ import type { CheckResult, ToolUse } from "../verify-events.ts";
 import { containerRunArgs, currentContainerOwner, gitReadOnlyMounts, hostToContainerPath } from "./opencode.ts";
 
 const CONTAINER_TIMEOUT_MS = 600_000;
+const MODEL_SERVER_TIMEOUT_MS = 10_000;
 const MAXIMUM_DETAIL_LENGTH = 300;
 const PROXY_URL = "http://ollama:11434";
 const JSON_HEADER = "Content-Type: application/json";
@@ -208,6 +210,20 @@ function checkChatReply(state: VerifyState, workdir: string): CheckResult {
         return pass(name);
     }
     return fail(name, `reply was: ${head(result.stdout)}`);
+}
+
+// Runs after checkChatReply, which loads the model: Ollama tells the context only of a loaded one.
+async function checkModelContext(config: HarnessConfig): Promise<CheckResult> {
+    let body: unknown = null;
+    try {
+        const response = await fetch(`${modelServerUrl(config)}/api/ps`, {
+            signal: AbortSignal.timeout(MODEL_SERVER_TIMEOUT_MS),
+        });
+        body = await response.json();
+    } catch {
+        // contextResult then says that the context is unknown.
+    }
+    return contextResult(config.model, parseLoadedContext(body, config.model.name));
 }
 
 // The proxy passes on only the chat endpoint. Through /api/pull Ollama would fetch from any host
@@ -813,7 +829,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
 
     record(pass("model endpoint answers"));
 
-    await withProbeFolder(state, "network", (folder) => {
+    await withProbeFolder(state, "network", async (folder) => {
         record(checkHarnessMounted(state, folder.containerPath));
         record(checkOpencodeConfig(state, folder.containerPath));
         record(checkProjectConfigIgnored(state, folder.containerPath));
@@ -821,6 +837,7 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
         record(checkPullBlocked(state, folder.containerPath));
         // Another server, such as llama-server, answers with its own model whatever the name.
         if (state.config.model.serverKind === "ollama") {
+            record(await checkModelContext(state.config));
             record(checkOllamaCloudOff(state, folder.containerPath));
         }
         record(checkNoOtherWayOut(state, folder.containerPath));
