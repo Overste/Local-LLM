@@ -220,7 +220,7 @@ jobs:
           dist/local-llm-linux-x64 up
           dist/local-llm-linux-x64 verify
       # OpenCode starts in the project of the terminal. The agent creates pump.txt there, the test
-      # then fails because fixed.txt is missing, and the plugin test-after-change.ts sends that
+      # then fails because fixed.txt is missing, and the plugin check-after-change.ts sends that
       # back. The test itself writes a file, which must stay out of the project.
       - name: Let the agent repair a failing test
         env:
@@ -234,6 +234,21 @@ jobs:
           test "$(cat pump.txt)" = 50
           test "$(cat fixed.txt)" = right
           test ! -e written-by-test
+      # The review agent starts by itself after the change, and asks for reviewed.txt. build then
+      # creates it, and the second review is content.
+      - name: Let a separate agent review a change
+        env:
+          LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/fake-model-review.json
+        run: |
+          jq '.harness = {"review": {"when": "always"}}' "$RUNNER_TEMP/fake-model.json" > "$RUNNER_TEMP/fake-model-review.json"
+          mkdir -p "$HOME/projects-ci/reviewed-app"
+          cd "$HOME/projects-ci/reviewed-app"
+          git init --quiet
+          "$GITHUB_WORKSPACE/dist/local-llm-linux-x64" opencode run --agent build --title test \
+            "Create a file named pump.txt in the current folder that contains only the text 50."
+          test "$(cat pump.txt)" = 50
+          test "$(cat reviewed.txt)" = yes
+          grep -q "No problems found." "$RUNNER_TEMP/fake-model.log"
       # A model server that is gone must give a clear error at once. OpenCode would keep retrying a
       # "502 Bad Gateway" without a word, until the timeout here.
       - name: Say so when the model server does not answer
@@ -317,6 +332,75 @@ jobs:
           test "$(api "$server/api/job" | jq .job.succeeded)" = true
           test "$(api "$server/api/status" | jq -r .config.state)" = right
           test -d "$HOME/projects-installed"
+          # The buttons for Docker. This image looks like one of another project, and must stay.
+          printf 'FROM scratch\nLABEL com.docker.compose.project=webshop\nLABEL com.docker.compose.service=relay\n' | docker build --quiet - > "$RUNNER_TEMP/foreign-image"
+          api "$server/api/job" -d '{"name": "rebuild"}'
+          for _ in $(seq 240); do
+            if [ "$(api "$server/api/job" | jq '.job.finishedAt')" != null ]; then
+              break
+            fi
+            sleep 2
+          done
+          api "$server/api/job" | jq .job
+          test "$(api "$server/api/job" | jq .job.succeeded)" = true
+          relay="$(api "$server/api/system" | jq -r '.containers[] | select(.service == "relay") | .id')"
+          started="$(docker inspect --format '{{.State.StartedAt}}' "$relay")"
+          api "$server/api/docker/restart" -d "{\"id\": \"$relay\"}"
+          test "$(docker inspect --format '{{.State.StartedAt}}' "$relay")" != "$started"
+          api "$server/api/docker/log?id=$relay" > /dev/null
+          docker system df
+          api "$server/api/docker/builds" | jq .
+          old_builds="$(api "$server/api/docker/builds" | jq -c '[.oldBuilds[] | select(.isInUse | not) | .id]')"
+          # With Docker's containerd image store there are none: a replaced image goes away by itself.
+          if [ "$old_builds" != "[]" ]; then
+            api "$server/api/docker/remove-builds" -d "{\"ids\": $old_builds}"
+          fi
+          docker system df
+          test "$(api "$server/api/docker/builds" | jq '[.oldBuilds[] | select(.isInUse | not)] | length')" = 0
+          docker image inspect "$(cat "$RUNNER_TEMP/foreign-image")" > /dev/null
+          test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
+          kill "$ui_pid"
+      # The model on another computer, over SSH. This machine plays both computers: the tunnel logs in to
+      # it by its network address, and the fake model of the step before is the model there.
+      - name: Use a model on another computer through the page's server
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/remote-config
+        run: |
+          sudo systemctl start ssh
+          nohup dist/local-llm-linux-x64 ui --no-browser > "$RUNNER_TEMP/ui-remote.log" 2>&1 &
+          ui_pid=$!
+          sleep 2
+          address="$(grep -o 'http://[^ ]*' "$RUNNER_TEMP/ui-remote.log")"
+          server="${address%%/#token=*}/api"
+          token="${address##*#token=}"
+          api() {
+            curl -fsS -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"
+          }
+          place="{\"address\": \"$USER@$(hostname -I | cut -d' ' -f1)\", \"serverKind\": \"openai-compatible\", \"port\": 1234}"
+          mkdir -p ~/.ssh
+          api "$server/other-computer/access" -d '{"port": 1234}' | jq -r .line >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          fingerprint="$(api "$server/other-computer/connect" -d "{\"place\": $place}" | jq -r .fingerprint)"
+          ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub | grep -F "$fingerprint"
+          api "$server/other-computer/trust" -d "{\"hostKey\": {\"place\": $place, \"fingerprint\": \"$fingerprint\"}}"
+          connection="$(api "$server/other-computer/connect" -d "{\"place\": $place}")"
+          echo "$connection"
+          test "$(jq .connected <<<"$connection")" = true
+          model="$(jq -r '.models[0].name' <<<"$connection")"
+          api "$server/other-computer/use" -d "{\"choice\": {\"place\": $place, \"modelName\": \"$model\", \"projectsDir\": \"$HOME/projects-remote\"}}"
+          for _ in $(seq 150); do
+            if [ "$(api "$server/job" | jq '.job.finishedAt')" != null ]; then
+              break
+            fi
+            sleep 2
+          done
+          api "$server/job" | jq .job
+          test "$(api "$server/job" | jq .job.succeeded)" = true
+          # Back to this computer: up removes the tunnel.
+          test -n "$(docker ps -q --filter name=local-llm-tunnel)"
+          api "$server/other-computer/leave" -d '{}'
+          dist/local-llm-linux-x64 up
+          test -z "$(docker ps -q --filter name=local-llm-tunnel)"
           kill "$ui_pid"
       - name: Show diagnostics
         if: failure()

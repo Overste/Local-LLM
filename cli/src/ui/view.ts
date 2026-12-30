@@ -1,7 +1,8 @@
+import type { Container } from "./containers.ts";
 import type { Job } from "./job.ts";
 import type { Download } from "./models.ts";
 import type { UiStatus } from "./status.ts";
-import type { Container, UiSystem } from "./system.ts";
+import type { UiSystem } from "./system.ts";
 
 // What another device on the network may see. It has the shape of what the page on this computer gets,
 // so both pages describe it with the same code, but every private part is empty.

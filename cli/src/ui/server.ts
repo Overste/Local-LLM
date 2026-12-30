@@ -3,15 +3,25 @@ import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
+import type { UiBuilds } from "./builds.ts";
 import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
 import type { JetBrainsChange } from "./jetbrains.ts";
 import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
 import type { ModelManager } from "./models.ts";
+import type { UiOllama } from "./ollama.ts";
+import { isPort, parsePlace, type ModelServerPlace, type OtherComputer } from "./other-computer.ts";
 import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
 import type { UiSystem } from "./system.ts";
+
+export interface DockerActions {
+    restartContainer: (id: string) => Promise<void>;
+    readContainerLog: (id: string) => Promise<string>;
+    readBuilds: () => Promise<UiBuilds>;
+    removeBuilds: (ids: string[]) => Promise<void>;
+}
 
 export interface UiServerOptions {
     files: EmbeddedFile[];
@@ -20,10 +30,13 @@ export interface UiServerOptions {
     readStatus: () => Promise<UiStatus>;
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
+    readOllama: () => UiOllama | null;
     readHelp: () => UiHelp;
     listFolder: (path: string | null) => FolderList;
     addToJetBrains: () => JetBrainsChange;
     models: ModelManager;
+    docker: DockerActions;
+    otherComputer: OtherComputer;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
     readInstall: () => Promise<UiInstall>;
     // The problems of the answers, or an empty list.
@@ -200,6 +213,111 @@ async function answerAboutModels(request: Request, models: ModelManager): Promis
     return jsonResponse(404, { error: "not found" });
 }
 
+// Such as a restart of a container that up makes anew at the same moment.
+function refuseDuringJob(jobs: JobRunner): void {
+    if (jobs.isBusy()) {
+        throw new RequestError(409, "another job still runs");
+    }
+}
+
+async function answerAboutDocker(request: Request, options: UiServerOptions): Promise<Response> {
+    const url = new URL(request.url);
+    const action = `${request.method} ${url.pathname}`;
+    if (action === "GET /api/docker/builds") {
+        return jsonResponse(200, await options.docker.readBuilds());
+    }
+    if (action === "GET /api/docker/log") {
+        return jsonResponse(200, { text: await options.docker.readContainerLog(url.searchParams.get("id") ?? "") });
+    }
+    if (action === "POST /api/docker/restart") {
+        const id = await readBodyField(request, "id");
+        if (typeof id !== "string") {
+            throw new RequestError(400, "id must be that of a container");
+        }
+        refuseDuringJob(options.jobs);
+        await options.docker.restartContainer(id);
+        return jsonResponse(200, {});
+    }
+    if (action === "POST /api/docker/remove-builds") {
+        const ids = await readBodyField(request, "ids");
+        if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+            throw new RequestError(400, "ids must be a list of images");
+        }
+        refuseDuringJob(options.jobs);
+        await options.docker.removeBuilds(ids);
+        return jsonResponse(200, {});
+    }
+    return jsonResponse(404, { error: "not found" });
+}
+
+function requirePlace(value: unknown): ModelServerPlace {
+    const place = parsePlace(value);
+    if (place === null) {
+        throw new RequestError(400, "a place must have an SSH address such as ann@192.168.1.20, a serverKind and a port");
+    }
+    return place;
+}
+
+async function trustOtherComputer(request: Request, otherComputer: OtherComputer): Promise<Response> {
+    const hostKey = await readBodyField(request, "hostKey");
+    if (!isRecord(hostKey) || typeof hostKey.fingerprint !== "string") {
+        throw new RequestError(400, "hostKey must have a place and a fingerprint");
+    }
+    await otherComputer.trust(requirePlace(hostKey.place).address, hostKey.fingerprint);
+    return jsonResponse(200, {});
+}
+
+async function useOtherComputer(request: Request, options: UiServerOptions): Promise<Response> {
+    const choice = await readBodyField(request, "choice");
+    if (!isRecord(choice) || (choice.projectsDir !== null && typeof choice.projectsDir !== "string")) {
+        throw new RequestError(400, "choice must have a place, a modelName and a projectsDir");
+    }
+    const place = requirePlace(choice.place);
+    const modelName = requireModelName(choice.modelName);
+    // Before the config changes: the job after it could not start.
+    if (options.jobs.isBusy()) {
+        throw new RequestError(409, "another job still runs");
+    }
+    const result = await options.otherComputer.use({ place, modelName, projectsDir: choice.projectsDir });
+    if (result.saved) {
+        if (result.isFirstInstall) {
+            options.jobs.startSetupOfConfig();
+        } else {
+            options.jobs.start("start");
+        }
+    }
+    return jsonResponse(200, result);
+}
+
+async function answerAboutOtherComputer(request: Request, options: UiServerOptions): Promise<Response> {
+    const otherComputer = options.otherComputer;
+    const action = `${request.method} ${new URL(request.url).pathname}`;
+    if (action === "GET /api/other-computer") {
+        return jsonResponse(200, otherComputer.read());
+    }
+    if (action === "POST /api/other-computer/access") {
+        const port = await readBodyField(request, "port");
+        if (!isPort(port)) {
+            throw new RequestError(400, "port must be a whole number from 1 to 65535");
+        }
+        return jsonResponse(200, { line: otherComputer.accessLine(port) });
+    }
+    if (action === "POST /api/other-computer/connect") {
+        return jsonResponse(200, await otherComputer.connect(requirePlace(await readBodyField(request, "place"))));
+    }
+    if (action === "POST /api/other-computer/trust") {
+        return trustOtherComputer(request, otherComputer);
+    }
+    if (action === "POST /api/other-computer/use") {
+        return useOtherComputer(request, options);
+    }
+    if (action === "POST /api/other-computer/leave") {
+        otherComputer.leave();
+        return jsonResponse(200, {});
+    }
+    return jsonResponse(404, { error: "not found" });
+}
+
 async function answer(request: Request, port: number, options: UiServerOptions): Promise<Response> {
     if (!comesFromThisPage(request, port)) {
         return jsonResponse(403, { error: "wrong Host or Origin" });
@@ -220,6 +338,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/system" && request.method === "GET") {
         return jsonResponse(200, await options.readSystem());
+    }
+    if (urlPath === "/api/ollama" && request.method === "GET") {
+        return jsonResponse(200, { ollama: options.readOllama() });
     }
     if (urlPath === "/api/help" && request.method === "GET") {
         return jsonResponse(200, options.readHelp());
@@ -255,6 +376,12 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     if (urlPath === "/api/models" || urlPath.startsWith("/api/models/")) {
         return answerAboutModels(request, options.models);
     }
+    if (urlPath.startsWith("/api/docker/")) {
+        return answerAboutDocker(request, options);
+    }
+    if (urlPath === "/api/other-computer" || urlPath.startsWith("/api/other-computer/")) {
+        return answerAboutOtherComputer(request, options);
+    }
     return jsonResponse(404, { error: "not found" });
 }
 
@@ -272,8 +399,8 @@ export function startUiServer(options: UiServerOptions): UiServer {
         hostname: "127.0.0.1",
         port: 0,
         maxRequestBodySize: MAXIMUM_REQUEST_BYTES,
-        // docker ps and the model server may each take some seconds to answer.
-        idleTimeout: 60,
+        // Removing old builds can take minutes. This is the highest value of Bun, in seconds.
+        idleTimeout: 255,
         async fetch(request, bunServer) {
             const response = await answer(request, Number(bunServer.port), options);
             if (hasToken(request, options.token)) {

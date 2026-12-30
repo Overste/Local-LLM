@@ -7,12 +7,17 @@ import { dataDir, pathFor, type HostInfo } from "./host.ts";
 // do too, but the build then takes minutes in which an editor shows nothing.
 function settingsForUp(config: HarnessConfig): unknown {
     const { keepAliveMinutes: _keepAliveMinutes, reasoningEffort: _reasoningEffort, ...model } = config.model;
+    // Ollama's model for the review is built by up. undefined leaves the field out, as in the file of
+    // an up from before this setting.
+    const reviewBase = config.model.serverKind === "ollama" ? config.harness.review.model : null;
+    const reviewModel = reviewBase ?? undefined;
     if (!hasTestCommands(config)) {
-        return { model, tunnel: config.tunnel, languages: config.languages, packages: config.packages };
+        return { model, reviewModel, tunnel: config.tunnel, languages: config.languages, packages: config.packages };
     }
     // The test runner sees the projects folder.
     return {
         model,
+        reviewModel,
         tunnel: config.tunnel,
         testCommands: config.testCommands,
         projectsDir: config.projectsDir,

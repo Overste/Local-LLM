@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { configFilePath } from "../config.ts";
+import { configFilePath, modelServerPort, reviewModelName } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, hasTestCommands, runCompose, type ComposeContext } from "../docker.ts";
 import { buildImage, updateFoundLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
+    createOllamaReviewModel,
     endpointAnswers,
     portInUse,
     unreachableEndpointError,
@@ -39,9 +40,8 @@ async function checkPortFree(context: ComposeContext, fileArgs: string[]): Promi
     }
     throw new HarnessError(
         `port ${port} on this computer is already in use`,
-        `stop the program that holds port ${port}. Or set model.port in ${configFilePath(context.host)}: the model ` +
-            "server on the other machine must then listen on that port, and the permitopen port in its " +
-            "authorized_keys line must change with it",
+        `stop the program that holds port ${port}. Or in ${configFilePath(context.host)}, set model.port to a free port ` +
+            `and tunnel.remotePort to ${modelServerPort(context.config)}, the port on the other machine`,
     );
 }
 
@@ -74,8 +74,13 @@ export async function runUp(host: HostInfo): Promise<void> {
         runComposeOrThrow(context, [...tunnelArgs, "up", "-d", "--build", "tunnel"]);
     }
 
-    if (config.tunnel === null && !(await endpointAnswers(config))) {
-        startStoppedOllamaContainer(config, runCommand);
+    if (config.tunnel === null) {
+        // The tunnel of an earlier config would keep its connection and its port.
+        const tunnelArgs = composeFileArgs(context, ["tunnel"], sshConfigExists);
+        runComposeOrThrow(context, [...tunnelArgs, "rm", "--stop", "--force", "tunnel"]);
+        if (!(await endpointAnswers(config))) {
+            startStoppedOllamaContainer(config, runCommand);
+        }
     }
 
     info("starting the relay and the proxy");
@@ -105,6 +110,12 @@ export async function runUp(host: HostInfo): Promise<void> {
     if (config.model.serverKind === "ollama" && config.model.ollamaBase !== null) {
         info(`building the model ${config.model.name} from ${config.model.ollamaBase}`);
         await createOllamaModel(config);
+    }
+    const reviewModel = reviewModelName(config);
+    const reviewBase = config.harness.review.model;
+    if (config.model.serverKind === "ollama" && reviewModel !== null && reviewBase !== null) {
+        info(`building the model ${reviewModel} for the review from ${reviewBase}`);
+        await createOllamaReviewModel(config, reviewModel, reviewBase);
     }
     saveLastUpSettings(host, config);
     info("the model server is ready");

@@ -1,4 +1,4 @@
-import { isRecord, loadConfig, loadOwnConfig, modelsOfProfiles, type HarnessConfig } from "../config.ts";
+import { builtModelNames, configsOfProfiles, isRecord, loadConfig, loadOwnConfig, type HarnessConfig } from "../config.ts";
 import { nvidiaMemoryGigabytes } from "../gpu-memory.ts";
 import type { HostInfo } from "../host.ts";
 import { MODEL_CATALOG } from "../model-catalog.ts";
@@ -72,12 +72,6 @@ export function parseInstalledModels(body: unknown, config: HarnessConfig, built
     return installed.sort((first, second) => first.name.localeCompare(second.name));
 }
 
-function builtModelNames(host: HostInfo): string[] {
-    return modelsOfProfiles(loadOwnConfig(host), host)
-        .filter((model) => model.ollamaBase !== null)
-        .map((model) => withTag(model.name));
-}
-
 async function readInstalledModels(config: HarnessConfig, builtNames: string[]): Promise<InstalledModel[] | null> {
     try {
         const response = await fetch(`${modelServerUrl(config)}/api/tags`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
@@ -125,7 +119,7 @@ export class ModelManager {
         }
         return {
             usesOllama,
-            installed: usesOllama ? await readInstalledModels(config, builtModelNames(this.host)) : null,
+            installed: usesOllama ? await readInstalledModels(config, builtModelNames(loadOwnConfig(this.host), this.host).map(withTag)) : null,
             suggested: suggestedModels(),
             gpuGigabytes: config.tunnel === null ? this.gpuGigabytes : null,
             download: this.download,
@@ -177,8 +171,8 @@ export class ModelManager {
 
     async remove(name: string): Promise<void> {
         const config = requireOllama(this.host);
-        const neededNames = modelsOfProfiles(loadOwnConfig(this.host), this.host)
-            .flatMap((model) => [model.name, model.ollamaBase])
+        const neededNames = configsOfProfiles(loadOwnConfig(this.host), this.host)
+            .flatMap(({ model, harness }) => [model.name, model.ollamaBase, harness.review.model])
             .filter((needed) => needed !== null)
             .map(withTag);
         if (neededNames.includes(withTag(name))) {

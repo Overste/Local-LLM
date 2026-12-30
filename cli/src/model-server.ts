@@ -1,6 +1,6 @@
 import net from "node:net";
 import type { ChatModel } from "../../opencode/config/search/explore-words.ts";
-import type { HarnessConfig, SamplingSettings } from "./config.ts";
+import { modelServerPort, type HarnessConfig, type SamplingSettings } from "./config.ts";
 import { HarnessError, info } from "./output.ts";
 
 // The sampling values become part of the model. OpenCode sends none of them, and Ollama's
@@ -88,10 +88,17 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
     if (base === null) {
         throw new HarnessError("model.ollamaBase is not set, so there is no base model to build from");
     }
-
-    const url = modelServerUrl(config) + "/api/create";
     const { name, contextTokens, sampling, draftTokens } = config.model;
-    const request = ollamaCreateRequest(name, base, contextTokens, sampling, draftTokens);
+    await sendCreateRequest(config, ollamaCreateRequest(name, base, contextTokens, sampling, draftTokens));
+}
+
+// The sampling and draft tokens of the config are for the other model, so this one keeps its own.
+export async function createOllamaReviewModel(config: HarnessConfig, name: string, base: string): Promise<void> {
+    await sendCreateRequest(config, ollamaCreateRequest(name, base, config.model.contextTokens, {}, null));
+}
+
+async function sendCreateRequest(config: HarnessConfig, request: OllamaCreateRequest): Promise<void> {
+    const url = modelServerUrl(config) + "/api/create";
     let response: Response;
     try {
         response = await fetch(url, {
@@ -109,7 +116,7 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
 
     const body = await response.text();
     if (response.status === 404 || body.toLowerCase().includes("not found")) {
-        throw new HarnessError(`Ollama does not have the base model ${base}: ${body.trim()}`, `ollama pull ${base}`);
+        throw new HarnessError(`Ollama does not have the base model ${request.from}: ${body.trim()}`, `ollama pull ${request.from}`);
     }
     throw new HarnessError(`POST ${url} answered ${response.status}: ${body.trim()}`);
 }
@@ -195,10 +202,10 @@ export function unreachableEndpointError(config: HarnessConfig, configPath: stri
         );
     }
     return new HarnessError(
-        `the tunnel to ${tunnel.sshHost} did not reach the model server at port ${config.model.port}`,
+        `the tunnel to ${tunnel.sshHost} did not reach the model server at port ${modelServerPort(config)}`,
         // Not "ssh <host> true": that logs in with the user's own key, not the tunnel's.
         `check that ~/.ssh/authorized_keys on ${tunnel.sshHost} holds the line setup showed for ${tunnel.sshKey}, ` +
-            `with port ${config.model.port}, and that the model server runs on ${tunnel.sshHost}`,
+            `with port ${modelServerPort(config)}, and that the model server runs on ${tunnel.sshHost}`,
     );
 }
 

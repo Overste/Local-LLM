@@ -3,6 +3,7 @@ import { runConfigSet } from "./commands/config-set.ts";
 import { runDown } from "./commands/down.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
+import { runRebuild } from "./commands/rebuild.ts";
 import { parseSetupOptions, runSetup } from "./commands/setup.ts";
 import { runUi } from "./commands/ui.ts";
 import { runUp } from "./commands/up.ts";
@@ -41,6 +42,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
             return reportWrongUsage(command);
         }
         runDown(runCommand);
+        return 0;
+    }
+    if (command === "rebuild") {
+        if (args.length > 0) {
+            return reportWrongUsage(command);
+        }
+        await runRebuild(currentHost());
         return 0;
     }
     if (command === "ui") {

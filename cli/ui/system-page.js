@@ -1,14 +1,15 @@
+import { showContainers } from "./docker-page.js";
 import { element, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
-import { computerElements, containerRows, graphicsElements, loadedModelElements, versionRows } from "./system-elements.js";
+import { computerElements, graphicsElements, loadedModelElements, versionRows } from "./system-elements.js";
 
 function show(system) {
     element("system-elsewhere").hidden = !system.modelIsElsewhere;
     element("system-graphics").replaceChildren(...graphicsElements(system));
     element("system-models").replaceChildren(...loadedModelElements(system));
     element("system-computer").replaceChildren(...computerElements(system));
-    element("system-containers").replaceChildren(...containerRows(system));
+    showContainers(system.containers);
     element("system-versions").replaceChildren(...versionRows(system));
     element("system-content").hidden = false;
 }

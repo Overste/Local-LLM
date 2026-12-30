@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,10 @@ import { browserCommand } from "../src/ui/open-browser.ts";
 import { dockerStatus, readStatus } from "../src/ui/status.ts";
 import { changedSinceLastUp, saveLastUpSettings } from "../src/up-settings.ts";
 import { linuxHost, macHost, windowsHost } from "./hosts.ts";
+
+// These tests start the real docker command, and its first start on Windows takes seconds. The code
+// itself waits at most 10 seconds for each command.
+setDefaultTimeout(30_000);
 
 let tempDir = "";
 let host: HostInfo;
@@ -53,7 +57,7 @@ test("the services run when each one that the config needs runs", () => {
     const withTests = { ...config, testCommands: { "my-app": "npm test" } };
     expect(dockerStatus(running("relay", "ollama-proxy"), withTests).servicesRunning).toBe(false);
     expect(dockerStatus(running("relay", "ollama-proxy", "test-runner"), withTests).servicesRunning).toBe(true);
-    const withTunnel = { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false } };
+    const withTunnel = { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false, remotePort: null } };
     expect(dockerStatus(running("relay", "ollama-proxy"), withTunnel).servicesRunning).toBe(false);
 });
 

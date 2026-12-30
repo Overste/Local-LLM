@@ -1,6 +1,7 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
+import { describeOllama } from "./ollama-text.js";
 import { makeBrowseButton } from "./path-chooser.js";
 import { callServer } from "./server.js";
 import {
@@ -8,10 +9,11 @@ import {
     fieldOfServerError,
     findChanges,
     findErrors,
+    GROUPS,
     hasChanges,
+    isSectionShown,
     isShown,
     makeDraft,
-    MORE_SECTIONS,
     profileChoices,
     SECTIONS,
 } from "./settings-form.js";
@@ -20,9 +22,11 @@ const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
 const MAXIMUM_RULES_FILE_BYTES = 100_000;
 
-const WIDE_KINDS = ["path", "projects", "lines", "long-text"];
+const WIDE_KINDS = ["path", "projects", "lines", "long-text", "paragraph"];
 
 let settings = null;
+// What Ollama itself is set to, or null until the server told.
+let ollama = null;
 let saved = null;
 let draft = null;
 // The errors that the server found at the last save, by the name of the field.
@@ -161,6 +165,21 @@ function makeModelInput(field) {
     return makeSelect(field, names.map((name) => ({ value: name, label: name })));
 }
 
+// Like the model of the agent, but it may stay the same one.
+function makeOtherModelInput(field) {
+    const isSavedServer = draft["model.serverKind"] === saved["model.serverKind"];
+    if (!isSavedServer || settings.models.length === 0) {
+        const input = makeInput(field);
+        input.placeholder = translate("Hetzelfde model");
+        return input;
+    }
+    const chosenName = draft[field.name];
+    const isMissing = chosenName !== "" && !settings.models.includes(chosenName);
+    const names = isMissing ? [chosenName, ...settings.models] : settings.models;
+    const choices = names.map((name) => ({ value: name, label: name }));
+    return makeSelect(field, [{ value: "", label: "Hetzelfde model" }, ...choices]);
+}
+
 function makeCheckbox(label, isChecked, onChange) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -191,6 +210,16 @@ function makeLines(field) {
     textArea.className = "field mono";
     textArea.rows = 4;
     textArea.spellcheck = false;
+    textArea.placeholder = translate(field.example);
+    textArea.value = draft[field.name];
+    textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
+    return textArea;
+}
+
+function makeParagraph(field) {
+    const textArea = document.createElement("textarea");
+    textArea.className = "field";
+    textArea.rows = 4;
     textArea.placeholder = translate(field.example);
     textArea.value = draft[field.name];
     textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
@@ -259,11 +288,17 @@ function makeFieldInput(field) {
     if (field.kind === "model") {
         return makeModelInput(field);
     }
+    if (field.kind === "other-model") {
+        return makeOtherModelInput(field);
+    }
     if (field.kind === "lines") {
         return makeLines(field);
     }
     if (field.kind === "long-text") {
         return makeLongText(field);
+    }
+    if (field.kind === "paragraph") {
+        return makeParagraph(field);
     }
     return makeInput(field);
 }
@@ -321,10 +356,48 @@ function makeField(field) {
     return fieldElement;
 }
 
+function makeOllamaRow(row) {
+    const rowElement = document.createElement("li");
+    const text = makeElement("div", "", "");
+    const nameRow = makeElement("div", "label-row", "");
+    nameRow.append(makeElement("span", "field-label", row.label), makeInfo(row.label, row.help, `help-${row.name}`));
+    text.append(nameRow);
+    if (row.advice !== "") {
+        text.append(makeElement("p", "field-help", row.advice));
+    }
+    rowElement.append(text, makeElement("span", row.isGood ? "" : "bad", row.value));
+    return rowElement;
+}
+
+function ollamaElements() {
+    if (ollama === null) {
+        return [makeElement("p", "field-help", translate("Local-LLM kijkt hoe Ollama is ingesteld."))];
+    }
+    const description = describeOllama(ollama);
+    const elements = [];
+    if (description.rows.length > 0) {
+        const list = makeElement("ul", "rows", "");
+        list.append(...description.rows.map(makeOllamaRow));
+        elements.push(list);
+    }
+    elements.push(makeElement("p", "field-help", description.note));
+    if (description.command !== "") {
+        elements.push(makeElement("pre", "mono", description.command));
+    }
+    return elements;
+}
+
 function makeSection(section) {
     const sectionElement = makeElement("section", "form-section", "");
     const intro = makeElement("div", "form-intro", "");
-    intro.append(makeElement("h2", "", translate(section.title)), makeElement("p", "field-help", translate(section.explanation)));
+    intro.append(makeElement("h3", "", translate(section.title)), makeElement("p", "field-help", translate(section.explanation)));
+    if (section.showsOllama) {
+        const box = makeElement("div", "form-ollama", "");
+        box.id = "settings-ollama";
+        box.append(...ollamaElements());
+        sectionElement.append(intro, box);
+        return sectionElement;
+    }
     if (section.showsFoundLanguages) {
         intro.append(makeElement("p", "field-help", describeFoundLanguages(settings.foundLanguages)));
     }
@@ -338,10 +411,62 @@ function makeSection(section) {
     return sectionElement;
 }
 
+function groupTitle(group) {
+    const isOtherServer = draft["model.serverKind"] !== "ollama";
+    return translate(isOtherServer && group.titleForOtherServer !== undefined ? group.titleForOtherServer : group.title);
+}
+
+function groupId(group) {
+    return `settings-${group.id}`;
+}
+
+function moreId(group) {
+    return `settings-more-${group.id}`;
+}
+
+function makeGroup(group) {
+    const card = makeElement("section", "card form-card", "");
+    card.id = groupId(group);
+    card.append(makeElement("h2", "", groupTitle(group)), makeElement("p", "", translate(group.explanation)));
+    card.append(...group.sections.filter((section) => isSectionShown(section, draft)).map(makeSection));
+
+    const moreSections = group.moreSections.filter((section) => isSectionShown(section, draft));
+    if (moreSections.length > 0) {
+        const more = makeElement("details", "form-more", "");
+        more.id = moreId(group);
+        // The form is made again after some changes, and then stays open.
+        more.open = document.getElementById(more.id)?.open ?? false;
+        more.append(
+            makeElement("summary", "", translate("Meer instellingen voor {group}", { group: groupTitle(group) })),
+            makeElement("p", "field-help", translate("Alles hier heeft al een goede waarde. Verander alleen iets als je daar een reden voor hebt.")),
+            ...moreSections.map(makeSection),
+        );
+        card.append(more);
+    }
+    return card;
+}
+
+function makeGroupButton(group) {
+    return makeButton("button", groupTitle(group), () => element(groupId(group)).scrollIntoView());
+}
+
 function showForm() {
-    element("settings-main").replaceChildren(...SECTIONS.map(makeSection));
-    element("settings-more").replaceChildren(...MORE_SECTIONS.map(makeSection));
+    element("settings-jump").replaceChildren(...GROUPS.map(makeGroupButton));
+    element("settings-groups").replaceChildren(...GROUPS.map(makeGroup));
     showState();
+}
+
+// Separate from the settings, because Docker or Windows may take a moment to answer.
+async function showOllama() {
+    let answer;
+    try {
+        answer = await callServer("/api/ollama");
+    } catch (error) {
+        console.error(error);
+        answer = { ollama: null };
+    }
+    ollama = answer.ollama ?? { place: "unknown", containerName: null, values: {} };
+    document.getElementById("settings-ollama")?.replaceChildren(...ollamaElements());
 }
 
 function saveMessage(errorCount) {
@@ -366,7 +491,7 @@ function saveMessage(errorCount) {
 // Shows the errors and the bar with the buttons. The fields themselves stay, so the cursor does too.
 function showState() {
     const errors = { ...serverErrors, ...findErrors(saved, draft, settings.os) };
-    for (const field of [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields)) {
+    for (const field of SECTIONS.flatMap((section) => section.fields)) {
         if (!isShown(field, draft)) {
             continue;
         }
@@ -374,8 +499,11 @@ function showState() {
         setText(errorId(field), error);
         element(inputId(field))?.setAttribute("aria-invalid", String(error !== ""));
     }
-    if (MORE_SECTIONS.some((section) => section.fields.some((field) => errors[field.name] !== undefined))) {
-        element("settings-more-box").open = true;
+    for (const group of GROUPS) {
+        const hasError = group.moreSections.some((section) => section.fields.some((field) => errors[field.name] !== undefined));
+        if (hasError) {
+            element(moreId(group)).open = true;
+        }
     }
 
     const errorCount = Object.keys(errors).length;
@@ -454,6 +582,7 @@ export async function openSettings() {
     }
     try {
         takeSettings(await callServer("/api/settings"));
+        await showOllama();
     } catch (error) {
         console.error(error);
         element("settings-form").hidden = true;

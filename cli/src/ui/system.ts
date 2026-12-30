@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import { isRecord, loadConfig, type HarnessConfig } from "../config.ts";
-import { OPENCODE_VERSION, TOOL_NAME, TOOL_VERSION } from "../constants.ts";
+import { OPENCODE_VERSION, TOOL_VERSION } from "../constants.ts";
 import { cpuPercent } from "../gpu-fit.ts";
 import type { HostInfo } from "../host.ts";
 import { modelServerUrl } from "../model-server.ts";
 import { HarnessError } from "../output.ts";
 import { runCommandInBackground, type CommandResult } from "../process-runner.ts";
+import { listContainers, type Container } from "./containers.ts";
 
 const COMMAND_TIMEOUT_MS = 10_000;
 const MODEL_SERVER_TIMEOUT_MS = 3000;
@@ -31,12 +32,6 @@ export interface LoadedModel {
     sizeBytes: number;
     // The part that the processor calculates, because it does not fit in the memory of the GPU.
     cpuPercent: number;
-}
-
-export interface Container {
-    service: string;
-    // Docker's own word, such as "running" or "exited".
-    state: string;
 }
 
 export interface UiSystem {
@@ -109,20 +104,6 @@ export function parseLoadedModels(body: unknown, config: HarnessConfig): LoadedM
     return models;
 }
 
-// result is that of docker ps --all: a service and its state on each line. A service that was started
-// more than once, such as opencode, has a line for each container.
-export function parseContainers(result: CommandResult): Container[] | null {
-    if (result.status !== 0) {
-        return null;
-    }
-    return splitLines(result.stdout)
-        .map((line) => {
-            const [service, state] = line.split(" ");
-            return { service, state };
-        })
-        .sort((first, second) => first.service.localeCompare(second.service));
-}
-
 async function askOllama(config: HarnessConfig | null, path: string): Promise<unknown> {
     if (config === null || config.model.serverKind !== "ollama") {
         return null;
@@ -145,7 +126,7 @@ function readDisk(folder: string): Use | null {
     }
 }
 
-function loadConfigOrNull(host: HostInfo): HarnessConfig | null {
+export function loadConfigOrNull(host: HostInfo): HarnessConfig | null {
     try {
         return loadConfig(host);
     } catch (error) {
@@ -159,17 +140,9 @@ function loadConfigOrNull(host: HostInfo): HarnessConfig | null {
 export async function readSystem(host: HostInfo): Promise<UiSystem> {
     const config = loadConfigOrNull(host);
     const graphicsArgs = ["--query-gpu=name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits"];
-    const containerArgs = [
-        "ps",
-        "--all",
-        "--filter",
-        `label=com.docker.compose.project=${TOOL_NAME}`,
-        "--format",
-        '{{.Label "com.docker.compose.service"}} {{.State}}',
-    ];
     const [graphics, containers, dockerVersion, loadedModels, ollamaVersion] = await Promise.all([
         runCommandInBackground("nvidia-smi", graphicsArgs, COMMAND_TIMEOUT_MS),
-        runCommandInBackground("docker", containerArgs, COMMAND_TIMEOUT_MS),
+        listContainers(config, runCommandInBackground),
         runCommandInBackground("docker", ["version", "--format", "{{.Server.Version}}"], COMMAND_TIMEOUT_MS),
         askOllama(config, "/api/ps"),
         askOllama(config, "/api/version"),
@@ -181,7 +154,7 @@ export async function readSystem(host: HostInfo): Promise<UiSystem> {
         loadedModels: config === null ? null : parseLoadedModels(loadedModels, config),
         memory: { usedBytes: os.totalmem() - os.freemem(), totalBytes: os.totalmem() },
         disk: config === null ? null : readDisk(config.projectsDir),
-        containers: parseContainers(containers),
+        containers,
         versions: {
             tool: TOOL_VERSION,
             opencode: OPENCODE_VERSION,
