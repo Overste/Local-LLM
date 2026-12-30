@@ -36,8 +36,6 @@ export interface ContainerRunOptions {
     interactive: boolean;
     owner: ContainerOwner;
     readOnlyMounts: ReadOnlyMount[];
-    // Docker makes up a name when this is not set.
-    containerName?: string;
 }
 
 // Windows and its WSL distros share one Docker daemon and one host name, but not their
@@ -191,9 +189,6 @@ export function gitReadOnlyMounts(context: ComposeContext): ReadOnlyMount[] {
 
 export function containerRunArgs(options: ContainerRunOptions): string[] {
     const args = ["run", "--build", "--quiet-build", "--rm", "--no-deps"];
-    if (options.containerName !== undefined) {
-        args.push("--name", options.containerName);
-    }
     if (!options.interactive) {
         args.push("-T");
     }
@@ -218,15 +213,14 @@ export function acpCommand(): string[] {
     return [REQUIRE_HARNESS, "acp-path-bridge.ts", "opencode", "acp"];
 }
 
-// The result is what the compose runner returns: an exit code, or the captured output.
-export async function runInContainer<Result>(
+// Returns the exit code of the command.
+export async function runInContainer(
     host: HostInfo,
     command: string[],
     interactive: boolean,
     workdirOnHost: string | null,
-    composeRunner: (context: ComposeContext, args: string[]) => Promise<Result>,
-    containerName?: string,
-): Promise<Result> {
+    composeRunner: (context: ComposeContext, args: string[]) => Promise<number>,
+): Promise<number> {
     const context = prepareRun(host, runCommand);
     const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
 
@@ -240,7 +234,7 @@ export async function runInContainer<Result>(
     const fileArgs = composeFileArgs(context, ["opencode"], sshConfigExists);
     const owner = currentContainerOwner(host);
     const readOnlyMounts = gitReadOnlyMounts(context);
-    const runArgs = containerRunArgs({ workdir, command, interactive, owner, readOnlyMounts, containerName });
+    const runArgs = containerRunArgs({ workdir, command, interactive, owner, readOnlyMounts });
     return composeRunner(context, [...fileArgs, ...runArgs]);
 }
 

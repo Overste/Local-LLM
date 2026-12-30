@@ -1,10 +1,8 @@
-// The list of a project's files: for the search of explore-search.ts, and for the prompt of the
-// explore agent.
+// The list of a project's files, for the search of explore-search.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-// The most files listProjectFiles reads, so a huge folder does not keep the question waiting. The
-// prompt shows far fewer: explore-listing.ts folds large folders into one line each.
+// The most files listProjectFiles reads, so a huge folder does not keep the question waiting.
 export const MAXIMUM_WALKED_FILES = 20000;
 
 // Folders that hold no code of the project itself, or so many files that they would push out
@@ -108,22 +106,15 @@ function holdsDotnetProject(entries: { name: string; isFile(): boolean }[]): boo
     return entries.some((entry) => entry.isFile() && DOTNET_PROJECT_SUFFIXES.some((suffix) => entry.name.endsWith(suffix)));
 }
 
-export interface ProjectFiles {
-    paths: string[];
-    // True when the project has more files than MAXIMUM_WALKED_FILES.
-    truncated: boolean;
-}
-
 // Lists the project's files relative to its folder, sorted, folder by folder. Hidden files and
 // folders are left out, as are the folders in SKIPPED_FOLDERS, .NET build output and what the
 // simple lines of the project's .gitignore name.
-export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_WALKED_FILES): ProjectFiles {
+export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_WALKED_FILES): string[] {
     const paths: string[] = [];
-    let truncated = false;
     const ignoreRules = readIgnoreRules(projectDir);
 
     const visit = (relativeDir: string): void => {
-        if (truncated) {
+        if (paths.length >= maximum) {
             return;
         }
         let entries;
@@ -162,7 +153,6 @@ export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_W
                 continue;
             }
             if (paths.length >= maximum) {
-                truncated = true;
                 return;
             }
             paths.push(relativePath);
@@ -173,5 +163,5 @@ export function listProjectFiles(projectDir: string, maximum: number = MAXIMUM_W
     };
 
     visit("");
-    return { paths, truncated };
+    return paths;
 }

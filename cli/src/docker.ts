@@ -13,7 +13,7 @@ import { pathFor } from "./host.ts";
 import { extraPackages } from "./language-packs.ts";
 import type { HostInfo } from "./host.ts";
 import { HarnessError } from "./output.ts";
-import { runCaptured, runInteractive } from "./process-runner.ts";
+import { runInteractive } from "./process-runner.ts";
 import type { CommandResult, CommandRunner, RunOptions } from "./process-runner.ts";
 
 export type DockerRuntimeKind = "docker-desktop" | "docker-engine" | "other";
@@ -253,11 +253,6 @@ export function runCompose(
 
 export function runComposeInteractive(context: ComposeContext, args: string[]): Promise<number> {
     return runInteractive("docker", ["compose", ...args], mergedEnvironment(context));
-}
-
-// For the MCP server: it reads OpenCode's output instead of showing it.
-export function runComposeCaptured(context: ComposeContext, args: string[], signal: AbortSignal): Promise<CommandResult> {
-    return runCaptured("docker", ["compose", ...args], mergedEnvironment(context), signal);
 }
 
 // For ACP: the editor's stdin and stdout pass through the filter in acp-filter.ts.

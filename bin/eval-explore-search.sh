@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Measures, without a model, how well the search that runs before the explore
-# agent finds the files of an answer, on the projects in eval/explore-search.
+# Measures, without a model, how well the search of the plugin found-code.ts
+# finds the files of an answer, on the projects in eval/explore-search.
 # The questions are the subjects of each project's last commits, and the files
 # to find are the ones each commit changed. After that it asks the questions in
 # plain words of each project's questions.json, without and with the extra
@@ -15,7 +15,7 @@
 #                          eval/explore-search/extra-words.json does not hold
 #                          yet, and saves them there
 # These projects are for improving the search. The ones in
-# eval/explore-projects are only for measuring.
+# eval/build-agent/questions are only for measuring.
 
 set -euo pipefail
 

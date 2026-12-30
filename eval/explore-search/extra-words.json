@@ -34,20 +34,5 @@
   "How many received pings are kept for one check on a standard account?": ["ping","received","count","limit","standard","account","config","settings","constant","max","check","receive","pings","threshold","size"],
   "What is the longest time between the start and the end of a job that still counts as its run time?": ["job","runtime","duration","start","end","time","longest","search","codebase","process","execution","interval","limit","threshold","duration_limit"],
   "For how long is an emergency notification through Pushover repeated?": ["emergency","notification","pushover","repeat","interval","duration","schedule","timer","config","setting","constant","function","class","timeout","loop"],
-  "How many checks can a new account have?": ["account","check","limit","max","allow","settings","config","constant","function","method","class","new","create","validate","rules"],
-  "Which controller method serves the PDF of an invoice, and at which URL path?": ["pdf","invoice","controller","method","serve","url","path","download","response","render","pdfGenerator","InvoiceController","getInvoice","downloadInvoice","servePdf","invoiceService"],
-  "How is the number of a new invoice made? Give its format.": ["invoice","number","format","generate","create","new","id","sequence","increment","getNext","Invoice","InvoiceNumber","generateInvoice","formatInvoice","getNextInvoiceNumber","numberFormat"],
-  "What happens in the code after an order is paid?": ["order","paid","payment","process","handle","complete","fulfill","transaction","status","update","event","callback","service","handler","logic"],
-  "What is the largest avatar file a customer can upload, and where is that limit set?": ["avatar","upload","limit","maxSize","fileSize","config","settings","constant","customer","uploadLimit","size","maximum","file","code","api"],
-  "In which folder are uploaded avatars stored?": ["avatar","upload","storage","folder","avatars","image","asset","resource","path","directory","config","settings","load","get","store"],
-  "Who is allowed to edit a project?": ["allow","edit","permission","role","user","can_edit","is_allowed","acl","permissions","access","can_write","editor","policy","check_permission","has_permission"],
-  "What happens to the stock when an order is cancelled, and which orders cannot be cancelled?": ["order","cancel","stock","trade","market","exchange","orderbook","cancellation","status","event","handler","function","class","method","price"],
-  "Which console command removes old API tokens, and how old must a token be before it is removed?": ["token","api","remove","command","delete","cleanup","expire","old","tokens","settings","config","function","method","script"],
-  "Which database table holds the customers, and which of its columns must be unique?": ["customers","table","database","schema","model","Customer","id","unique","column","find","search","query","select","get","lookup"],
-  "Which Twig template renders the order confirmation email?": ["order","confirmation","email","template","twig","render","mail","mailer","service","class","function","method","view","template_name","email_template"],
-  "On which Messenger transport is the GenerateInvoicePdf message handled?": ["GenerateInvoicePdf","Messenger","transport","handle","message","invoice","pdf","code","search","handler","service","processor","dispatch","receive","method"],
-  "Which VAT rate is charged to a customer in Germany?": ["vat","rate","germany","tax","rate_germany","vat_rate","tax_rate","country","region","settings","config","constants","function","class","customer","charge"],
-  "How does the code decide that an invoice is overdue?": ["isOverdue","checkInvoiceStatus","dueDate","paymentDate","overdueThreshold","Invoice","calculateDays","isPastDue","getDueDate","checkStatus","daysPastDue","threshold","status","invoice","date"],
-  "Which class adds the X-Request-Id header to responses?": ["X","Request","Id","header","response","add","class","set","request","id"],
-  "Which class handles refunds of paid orders?": ["Refund","Refunds","Order","Paid","Payment","Transaction","Process","Handler","Service","Manager","Class","Method","Function","API","System"]
+  "How many checks can a new account have?": ["account","check","limit","max","allow","settings","config","constant","function","method","class","new","create","validate","rules"]
 }

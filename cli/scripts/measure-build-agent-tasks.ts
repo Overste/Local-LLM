@@ -1,5 +1,5 @@
 // Measures whether the build agent of OpenCode changes code better when it gets the code that the
-// search of explore_code finds: it gives the agent small tasks in existing projects without that code
+// search of the project finds: it gives the agent small tasks in existing projects without that code
 // and with it, and compares the solved tasks. See bin/eval-build-agent-tasks.sh, which starts this
 // script.
 import { spawnSync } from "node:child_process";

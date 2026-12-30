@@ -2,13 +2,9 @@ import { expect, test } from "bun:test";
 import { askExtraWords, extraWordsPrompt, MAXIMUM_EXTRA_WORDS, NoExtraWordsError, parseExtraWords } from "../../opencode/config/search/explore-words.ts";
 import type { ChatModel } from "../../opencode/config/search/explore-words.ts";
 
-test("extraWordsPrompt asks for the words of the code, and names the hints when there are any", () => {
-    const prompt = extraWordsPrompt("How fast does the pump run?", null);
+test("extraWordsPrompt asks for the words of the code", () => {
+    const prompt = extraWordsPrompt("How fast does the pump run?");
     expect(prompt).toStartWith("A programmer searches a code base with a plain text search to answer this question:\nHow fast does the pump run?\n\nWhich words");
-    expect(prompt).not.toContain("already knows");
-
-    const promptWithHints = extraWordsPrompt("How fast does the pump run?", "Pump class.");
-    expect(promptWithHints).toContain("How fast does the pump run?\nThe programmer already knows: Pump class.\n\nWhich words");
 });
 
 test("parseExtraWords gives the words of a reply with one word per line", () => {
@@ -56,12 +52,12 @@ const noAbort = new AbortController().signal;
 test("askExtraWords asks the model, without thinking, and gives the words of its reply", async () => {
     const server = startFakeModelServer(() => chatReply("pump_speed\nrpm"));
     try {
-        const words = await askExtraWords(server.model, "How fast does the pump run?", null, noAbort);
+        const words = await askExtraWords(server.model, "How fast does the pump run?", noAbort);
         expect(words).toEqual(["pump_speed", "rpm"]);
         expect(server.requests).toEqual([
             {
                 model: "agent",
-                messages: [{ role: "user", content: extraWordsPrompt("How fast does the pump run?", null) }],
+                messages: [{ role: "user", content: extraWordsPrompt("How fast does the pump run?") }],
                 max_tokens: 120,
                 temperature: 0,
                 reasoning_effort: "none",
@@ -76,7 +72,7 @@ test("askExtraWords asks the model, without thinking, and gives the words of its
 test("askExtraWords fails with the status when the model server refuses", async () => {
     const server = startFakeModelServer(() => new Response("model not found\n", { status: 404 }));
     try {
-        const failure = askExtraWords(server.model, "How fast does the pump run?", null, noAbort);
+        const failure = askExtraWords(server.model, "How fast does the pump run?", noAbort);
         await expect(failure).rejects.toBeInstanceOf(NoExtraWordsError);
         await expect(failure).rejects.toMatchObject({ message: expect.stringContaining("answered 404: model not found") });
     } finally {
@@ -87,7 +83,7 @@ test("askExtraWords fails with the status when the model server refuses", async 
 test("askExtraWords fails when the reply holds no text", async () => {
     const server = startFakeModelServer(() => chatReply(null));
     try {
-        await expect(askExtraWords(server.model, "How fast does the pump run?", null, noAbort)).rejects.toMatchObject({
+        await expect(askExtraWords(server.model, "How fast does the pump run?", noAbort)).rejects.toMatchObject({
             message: expect.stringContaining("answered without a text"),
         });
     } finally {
@@ -102,7 +98,7 @@ test("askExtraWords fails when the one who asked leaves", async () => {
     });
     const client = new AbortController();
     try {
-        const failure = askExtraWords(server.model, "How fast does the pump run?", null, client.signal);
+        const failure = askExtraWords(server.model, "How fast does the pump run?", client.signal);
         client.abort();
         await expect(failure).rejects.toBeInstanceOf(NoExtraWordsError);
     } finally {

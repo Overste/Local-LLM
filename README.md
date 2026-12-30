@@ -8,9 +8,7 @@ JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
 
 The model is your own. This tool does not install, size or tune a model
 server: you run Ollama, LM Studio or another server on your machine, or on one
-you reach by SSH. Nothing leaves your machines, unless you start
-[`local-llm mcp`](#online-llms-over-mcp): then an online LLM gets the answers
-to the questions it asks.
+you reach by SSH. Nothing leaves your machines.
 
 ## What it guarantees
 
@@ -333,120 +331,6 @@ so the agent may write in every project there.
 Arguments go to OpenCode, for example `local-llm opencode run "..."` for a
 one-off prompt.
 
-## Online LLMs over MCP
-
-An online LLM, such as Claude Code, can hand a question about a project to
-the local model. The local model reads the files, and the online LLM gets
-the answer and the code that fits the question best. For Claude Code itself this
-is not worth it: in a measurement of 24 questions it had as many right answers
-without the tool, for less money and in less time
-([results](eval/claude-code/README.md#results)). `local-llm mcp` starts an MCP server
-at `http://127.0.0.1:8765/mcp` that runs until Ctrl-C. Start it in your own
-terminal: the Claude desktop app gives the programs it starts their own copy
-of `%APPDATA%` and `%LOCALAPPDATA%`, which Docker does not see.
-
-The server has one tool, `explore_code`, with a project folder, a question
-and optional `hints`: what the online LLM already knows, such as a file or
-class name, at most 500 characters, where the agent starts its search. It runs `opencode run` with the `explore` agent in a new container,
-for at most 4 minutes, and returns the agent's last text. After that text
-it returns, as a second text, the code that the server's own search found
-for the question, at most 19,000 characters with file paths and line numbers.
-The server read that code from the files itself, so the online LLM can check
-the answer against it: a small model often names the right file and then
-gives a wrong value from it. With the question
-it gives the agent the names of the project's files, without
-hidden folders, dependencies and build output (such as `vendor`,
-`node_modules`, `target`, `__pycache__`, and `bin` and `obj` next to a .NET
-project file) and what the simple lines of the project's `.gitignore` name
-(`dist`, `/build/`, `app/logs`, `*.log`; lines with other wildcards are left
-out): a small model
-then reads `OrderPaidSubscriber.php` instead of searching for "order paid" and
-finding nothing. Before the agent starts, the server also searches every
-listed file itself for the words of the question and the hints, and gives the
-agent the 8 files that fit best with the code itself: of each file at most 3
-whole functions, classes or config sections of at most 60 lines, with line
-numbers, and at most 16,000 characters together. It finds where a function
-starts and ends by its indentation (`opencode/config/search/explore-passages.ts`), so it
-needs no parser per language. A longer function is shown in part, below its
-first line and that of its class.
-A question such as "How long is a visitor remembered?" shares no word with
-code that says `SESSION_LIFETIME`. So the server first asks the model, in one
-short request without tools, which words the code for the question may hold
-(`opencode/config/search/explore-words.ts`), and searches a second time with those words
-added. That second search never changes the 8 files above, because a guessed
-word that many files hold would push the right file out. It adds at most 3
-files that the first search did not give, with one piece of code each and at
-most 3,000 characters together. When the model does not answer within 30
-seconds, there are no such files.
-A word that few files hold counts for more, a file with the words together on
-one line comes first, a short file about the subject comes before a long one
-that mentions it once, and tests, documentation, generated code and
-translations count for half. It skips binary files, lock files and files
-over 256 KB. So the agent starts at the code, where a small model often
-searched once, found nothing and said the code did not exist.
-`bin/eval-explore-search.sh` measures that search without a model, see
-[Measuring the search](#measuring-the-search). A list of more than 400 lines is folded: the folder with the
-most files and subfolders of its own, such as `migrations/` or
-`src/Entity/`, becomes one line with its number of files, then the next,
-until the list fits. Under a folded folder come its files whose names hold a
-word of the question, such as `src/Entity/Customer.php` for a question about
-customers, at most 40 in all. When the project folder holds a file such as
-`composer.json`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
-`pom.xml` or a `.csproj`, the prompt also names the project's languages, so
-the agent searches the names and files of that language. Markdown files, such as `README.md`, `AGENTS.md` or
-`CLAUDE.md`, come first in that list, as documentation that can name the
-classes to look at. The agent reads them as data and answers from the code:
-OpenCode still takes no instructions from a project. When the agent gives
-no answer, the tool returns an error with the reason, and the online LLM looks
-it up itself. The tool's description asks for one thing per question: a
-question that asks several things can take longer than 4 minutes.
-
-- **The answer leaves your machine.** It goes to the online LLM, and so does
-  anything the agent quotes from your files. The container itself still has
-  no internet.
-- **Only this computer.** The server listens on `127.0.0.1`, and refuses a
-  request with an `Origin` header or another `Host`, so a web page in your
-  browser cannot call it.
-- **One question at a time.** The next question waits until the GPU is free.
-  The wait counts in the client's 5 minutes, so a question that waited gets
-  less than 4 minutes, and one that waited longer than 4 gets an error at once.
-  When a client closes its connection, the server stops its question.
-- **The model stays loaded.** With Ollama, the server loads the model at the
-  start and keeps it in memory until it stops: with Ctrl-C, or when you close
-  its window. It then unloads the model. Ollama
-  otherwise unloads it 5 minutes after the last request, and loading a 20B
-  model takes about a minute of the question's 4. The model holds its GPU
-  memory all that time. When the server is killed and cannot unload the
-  model, Ollama does so within 10 minutes.
-- **Only projects in the projects folder.**
-- **A model that can do it.** Test the model with your own questions first.
-  `gpt-oss:20b` with 32768 context tokens answered 14 of 15 questions about a
-  Symfony project, in 1 to 3 minutes each. `qwen3:8b` made answers up.
-  `bin/eval-explore.sh` asks a fixed set of such questions: see
-  [Measuring the MCP server](#measuring-the-mcp-server).
-
-Each answer carries how the question went in the result's `_meta`, under
-`local-llm/run`: the seconds in the container, the `attempts` (a model that
-stops without an answer and without searching is asked once more), the model's
-turns (`steps`),
-`toolCalls`, `failedToolCalls`, `outputTokens`, `peakPromptTokens` and
-`lastFinishReason` (why the last turn ended, such as `stop` or `length`). A client
-does not show `_meta` to the online LLM.
-
-At the start the server prints the line for Claude Code:
-
-```
-claude mcp add-json --scope user local-llm '{"type":"http","url":"http://127.0.0.1:8765/mcp","timeout":300000}'
-```
-
-The `timeout` lets a question take 5 minutes: Claude Code stops an HTTP
-request after one minute by default.
-
-`local-llm mcp --search-only` serves the same tool without the local model: it
-returns only the code that the search finds, within seconds, and needs no
-Docker and no GPU. The online LLM then reads the answer from the code itself.
-`bin/eval-claude-code.sh` measures which of the two helps Claude Code more.
-
 ## A model on another machine
 
 When the model runs on another machine, such as a PC with a GPU, `setup` asks
@@ -588,7 +472,6 @@ the plugins. Put the rules of one project in your coding rules as well.
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
-| `mcp` | Starts an MCP server on `127.0.0.1:8765` that lets an online LLM ask the local model about a project. See [Online LLMs over MCP](#online-llms-over-mcp) |
 | `config` | Prints the loaded config as JSON |
 | `update` | For a [run from source](#run-from-source): `git pull --ff-only`, then `up` with the new version. Changes nothing when local work is in the way |
 | `version` | Prints the version |
@@ -731,11 +614,10 @@ run any command and go online without asking.
 searches for the wrong words, or stops too early. So for the first message of a
 session, the plugin `found-code.ts` in `opencode/config/plugins/` searches the
 project itself, and gives `build` or `plan` the code that fits best, before your
-message. It is the search of `explore_code`, see
-[Online LLMs over MCP](#online-llms-over-mcp): at most 11 files and 19,000 characters, about 5,500 tokens. It runs in the container,
-with your own model, and takes one to a few seconds. In a measurement the agent
-then answered about twice as many questions right, in less time
-([results](eval/build-agent/README.md#results)).
+message: at most 11 files and 19,000 characters, about 5,500 tokens. It runs in
+the container, with your own model, and takes one to a few seconds. In a
+measurement the agent then answered about twice as many questions right, in less
+time ([results](eval/build-agent/README.md#results)).
 
 - OpenCode shows a line with the files, such as `Found code: src/pump.py`, above
   your message. An editor does not show it, because OpenCode does not pass that line
@@ -748,6 +630,36 @@ then answered about twice as many questions right, in less time
   also off when OpenCode's share of the context is below 16,384 tokens.
 
 `verify` checks that the agent gets the code.
+
+**How the search finds code.** It reads the project's files itself, without
+hidden folders, dependencies and build output (such as `vendor`, `node_modules`,
+`target`, `__pycache__`, and `bin` and `obj` next to a .NET project file) and
+without what the simple lines of the project's `.gitignore` name (`dist`, `/build/`,
+`app/logs`, `*.log`; lines with other wildcards are left out). It also skips
+binary files, lock files and files over 256 KB.
+
+It gives the 8 files that fit the words of your message best: of each file at
+most 3 whole functions, classes or config sections of at most 60 lines, with line
+numbers, and at most 16,000 characters together. It finds where a function
+starts and ends by its indentation (`opencode/config/search/explore-passages.ts`),
+so it needs no parser per language. A longer function is shown in part, below its
+first line and that of its class. A word that few files hold counts for more, a
+file with the words together on one line comes first, a short file about the
+subject comes before a long one that mentions it once, and tests, documentation,
+generated code and translations count for half.
+
+A question such as "How long is a visitor remembered?" shares no word with code
+that says `SESSION_LIFETIME`. So the plugin first asks your model, in one short
+request without tools, which words the code may hold
+(`opencode/config/search/explore-words.ts`), and searches a second time with those
+words added. That second search never changes the 8 files above, because a
+guessed word that many files hold would push the right file out. It adds at most
+3 files that the first search did not give, with one piece of code each and at
+most 3,000 characters together. When the model does not answer within 30 seconds,
+there are no such files.
+
+`bin/eval-explore-search.sh` measures the search without a model, see
+[Measuring the search](#measuring-the-search).
 
 **Files the agents may not write.** `build` may edit every file in a project,
 except:
@@ -1053,163 +965,6 @@ jQuery; in PHP `select('*')`, `#[Cache]` and `#[MapQueryParameter]`. It does
 not decide whether a task passes, but shows in every task how well the model
 keeps to the rules. The lines are in the attempt's `agent.diff`.
 
-### Measuring the MCP server
-
-`bin/eval-explore.sh` asks `local-llm mcp` 15 fixed questions about a small
-Symfony shop in `eval/explore/project`, the way an online LLM does with
-`explore_code`, and checks each answer. It measures the server as a whole, so
-a change to it, such as a container that keeps running, shows in the same
-numbers. It needs the same tools as `bin/eval.sh` and `tar`, and runs
-`verify --no-agent` first.
-
-By default the eval decides itself how often it asks each question (`EVAL_REPEAT=auto`).
-It asks all questions once, a round, and after each round computes the 95%
-interval of the share of right answers so far, such as 59-84%. Once that
-interval is at most 20 points wide (`EVAL_TARGET_WIDTH`), after at least 2
-rounds, the result is clear and it stops; else it stops after 10 rounds
-(`EVAL_MAX_REPEAT`). A model that answers each question the same way each time
-needs fewer rounds than one that varies. With 15 questions that is about 6
-rounds, half an hour on an RTX 3050. A number in `EVAL_REPEAT` asks each
-question that many times, as before.
-
-```sh
-bin/eval-explore.sh                     # all questions, round after round until the result is clear
-EVAL_REPEAT=3 bin/eval-explore.sh       # all questions, each three times
-bin/eval-explore.sh vat-germany refunds  # only these
-EVAL_REPORT=1 bin/eval-explore.sh       # a table of the results so far
-EVAL_ORACLE=1 bin/eval-explore.sh       # test the checks, without a model
-EVAL_HINTS=1 bin/eval-explore.sh        # pass each question's hints
-EVAL_HINTS=source bin/eval-explore.sh   # name the file and lines of each answer
-EVAL_SIZE=l bin/eval-explore.sh         # the project about 100 times larger
-```
-
-The eval measures the server of your own checkout, see
-[Run from source](#run-from-source). In WSL, the CLI has its own config: run
-`bin/local-llm setup` there once.
-
-`EVAL_HINTS=source` shows how much a better search can gain. Each question
-then names its `source` file and up to three lines in it that hold the
-expected facts, so the model only has to read. Compare its column with the
-one without hints: the difference is what the search loses, and what still
-fails with the source given is not solved by a better search.
-
-The eval starts its own `local-llm mcp` and stops it with Ctrl-C at the end,
-so stop your own one first: both use port 8765. With Ollama it waits until the
-server has loaded the model, so the load time does not count in the first
-question. It copies the project to a new folder in your projects folder for
-each run, and removes it at the end.
-
-`eval/explore/questions.json` holds the questions. Each has:
-
-- `expect`: regular expressions that a right answer holds, each of them,
-  matched without regard to case, such as the class and the value asked for.
-- `reject`: regular expressions that a right answer does not hold. The
-  question `refunds` asks about code that does not exist, and an answer that
-  names a refund class in `src/` is made up.
-- `source`: the file the answer rests on, for the `names_source` column, or
-  empty when there is none.
-- `reference`: a right answer, for `EVAL_ORACLE=1`. It must pass the check and
-  name its source, and a wrong answer must fail. Run it after you add or change
-  a question.
-- `hints`, optional: what an online LLM could already know before it asks,
-  such as a class it saw, passed as `explore_code`'s `hints` with
-  `EVAL_HINTS=1`. `EVAL_ORACLE=1` fails a question whose hints hold one of its
-  `expect` patterns: such a hint hands over the answer.
-
-Before the questions, the eval asks one that needs no work three times: to
-reply with OK, without tools. The first warms Ollama's prompt cache. The
-average of the other two is `overhead_seconds`: what each question costs
-before the model works on it, such as starting the container and OpenCode and
-reading the cached prompt. A server that keeps running between questions would
-save most of it, so it shows what such a change can gain at most.
-
-The test project has 34 files, and a real one has hundreds or thousands. A
-larger project makes the work harder: the file list in the prompt no longer
-holds every file, a search finds more files with similar names, and each step
-fills more of the context. `EVAL_SIZE` asks the same questions about a larger copy of the
-project, so the report shows how the answers change with the size:
-
-| `EVAL_SIZE` | Files | What the copy gets |
-|---|---|---|
-| `s` (default) | 34 | Nothing: the project as it is |
-| `m` | about 350 | 25 modules, each an entity, repository, service, controller, form, two templates, two tests and three migrations, and the decoys |
-| `l` | about 3,000 | 250 such modules and the decoys. The file list in the prompt then folds `migrations/`, `templates/` and most folders of `src/` |
-
-The modules are about other subjects, such as Warehouse or SupplierRating,
-and their names hold no word of the questions, so the right answers stay the
-same. Each size always gets the same files. The decoys are the files in
-`eval/explore/decoys/`: files that look like an answer but are not, such as a
-VAT calculator with the rates of 2020 that nothing calls any more, or a
-Messenger routing for the test environment only. An answer that takes a decoy
-for the code misses an expected fact. `cli/scripts/grow-explore-project.ts`
-adds the files to the copy, so the eval needs [Bun](https://bun.sh) for `m`
-and `l`. To measure all three sizes:
-
-```sh
-for size in s m l; do EVAL_SIZE=$size bin/eval-explore.sh; done
-EVAL_REPORT=1 bin/eval-explore.sh
-```
-
-The check looks for words, not meaning: an answer that names the right class
-for a wrong reason still passes. Read the answers in
-`out/explore-runs/<run>/<question>.<try>/answer.txt` before you trust a
-difference, next to `response.json` with the whole response, and the
-server's own output in `mcp.log`.
-
-Each answer adds a row to `out/explore-results.tsv`: `result` (`PASS`, `FAIL`,
-or `ERROR` when the server gave no answer), `seconds` as the client waited,
-`server_seconds`, `steps`, `tool_calls`, `failed_tool_calls`, `output_tokens`
-and `peak_prompt_tokens` from the answer's `_meta`, `names_source`, and the
-`reason` of a failure. The last columns are the ones of `bin/eval.sh` that say
-what else the result depends on, then `overhead_seconds`, and `hints` (`yes`
-for a run with `EVAL_HINTS=1`, `source` for one with `EVAL_HINTS=source`),
-then `size` (`EVAL_SIZE`) and
-`project_files`, the number of files in the copy, `set`, the name of the
-folder with the questions, and `code_holds_answer`: `yes` when the code that
-came with the answer holds each expected pattern, so the online LLM can still
-find a fact that the local model got wrong. Only the model's own text is
-judged for `result`; the code is saved as `found-code.txt` next to
-`answer.txt`. The report has a table per set, with a column per
-model, context, KV cache, sampling, harness commit, hints and size, so a
-change to the server gets a column of its own once it is committed. `EVAL_KV_CACHE` and
-`EVAL_RESULTS` work as in `bin/eval.sh`.
-
-The shop in `eval/explore` was made for this eval, and the instructions of the
-explore agent were improved with its questions, so its score can be too good.
-`eval/explore-projects` therefore holds 12 questions each about three existing
-projects: Symfony Demo (PHP), linkding (Python) and Umami (TypeScript). They are
-only for measuring: never change the agent to get one of these questions right.
-Measure the shop and the three projects with one command:
-
-```sh
-bin/eval-explore-all.sh                  # all four, then the report
-bin/eval-explore-all.sh linkding umami   # only these; the shop is explore
-EVAL_HINTS="0 source" bin/eval-explore-all.sh   # without hints, then with the source named
-EVAL_REPEAT=2 bin/eval-explore-all.sh    # shorter: each question twice
-EVAL_ORACLE=1 bin/eval-explore-all.sh    # test the checks, without a model
-```
-
-The first run fetches the three projects from GitHub to
-`out/explore-projects/`, each at the commit its answers were checked against.
-Later runs use those copies. The report has a table per question set.
-
-### Measuring whether it helps Claude Code
-
-The other measurements are about the local model and the search.
-`bin/eval-claude-code.sh` asks Claude Code itself, with your subscription, 24
-questions about linkding and umami: without `explore_code`, with it, and with
-only the code that the search finds. It compares the right answers and the
-tokens:
-
-```sh
-bin/eval-claude-code.sh                         # 72 sessions of Claude Code
-bin/eval-claude-code.sh --questions page-sizes  # try it with one question, 3 sessions
-bin/eval-claude-code.sh --report                # the results so far
-```
-
-`eval/claude-code/README.md` says how the sessions are set up and what the
-numbers do not show.
-
 ### Measuring whether the search helps the build agent
 
 The plugin `found-code.ts` gives the `build` agent the code that a search finds.
@@ -1244,9 +999,9 @@ bin/eval-build-agent-tasks.sh --report               # the results so far
 
 ### Measuring the search
 
-What the search before the agent does not find, a small model rarely finds
-after it. `bin/eval-explore-search.sh` measures that search alone, without a
-model, Docker or `local-llm`, in about a minute:
+What the search does not find, a small model rarely finds after it.
+`bin/eval-explore-search.sh` measures the search alone, without a model, Docker
+or `local-llm`, in about a minute:
 
 ```sh
 bin/eval-explore-search.sh                # three projects, 100 questions each
@@ -1254,7 +1009,7 @@ bin/eval-explore-search.sh healthchecks   # only this one
 EVAL_VERBOSE=1 bin/eval-explore-search.sh # the place of the file for each question
 ```
 
-It asks the subjects of the last commits of three more projects, BookStack
+It asks the subjects of the last commits of three existing projects, BookStack
 (PHP), Healthchecks (Python) and Excalidraw (TypeScript), and counts how often
 a file that the commit changed is the first hit, among the first three, and
 among all 8, and how often the code shown holds a line that the commit
@@ -1262,44 +1017,11 @@ changed. Then it asks 12 questions in plain words about each project, the way
 someone asks who has not seen the code, once with the words of the question
 only and once with the extra words that a model proposed
 (`eval/explore-search/extra-words.json`). The column `shown` counts the files
-that those extra words add as well. These projects are for improving the search: change
-`opencode/config/search/explore-search.ts`, measure here, and keep what helps. The three
-projects of `eval/explore-projects` stay only for measuring.
+that those extra words add as well. These projects are for improving the search:
+change `opencode/config/search/explore-search.ts`, measure here, and keep what
+helps. The two projects in `eval/build-agent/questions` stay only for measuring.
 `eval/explore-search/README.md` says how the questions are made and what makes
 them easier than real ones.
-
-For a question set of `bin/eval-explore.sh`, the same measurement shows how
-many facts of the answers are in the code the search shows:
-
-```sh
-bun cli/scripts/measure-explore-search.ts eval/explore/project --questions eval/explore/questions.json --verbose
-```
-
-To ask questions about your own project, copy `eval/explore-template` out of
-the repo, set `project` in its `set.json`, and name the folder in
-`EVAL_EXPLORE_SET`. The first run finds no `questions.json`, so it proposes
-questions from the project's code, with answers taken from the code: routes,
-console commands, tables, parameters, Messenger routing, event subscribers,
-voters, and one about code that does not exist. It needs
-[Bun](https://bun.sh), and stops so you can read the list and add a few
-questions of your own. The template's README explains each field.
-`set.json` holds the settings of a set, each optional:
-
-| Field | Default | What it does |
-|---|---|---|
-| `project` | `project` | The project the questions are about: an absolute path, or a path relative to the set folder. In WSL a Windows folder is under `/mnt/c/` |
-| `repository` | none | Instead of `project`: `url` and `commit` of a public git repository, fetched once to `out/explore-projects/` |
-| `exclude` | none | Folders and files left out of the copy that each run makes, as `tar --exclude` matches them, such as `./vendor` |
-| `repeat` | `auto` | How often each question is asked: `auto`, until the result is clear, or a number. `EVAL_REPEAT` wins over it |
-| `propose.perKind` | `auto` | The most proposed questions of each kind. `auto` proposes more for a project with more facts of that kind: the square root of their number, from 2 to 10, so 4 routes give 2 questions and 400 give 10 |
-| `propose.kinds` | all | The kinds of questions to propose: `route`, `command`, `table`, `parameter`, `transport`, `subscriber`, `voter`, `missing` |
-
-```sh
-cp -R eval/explore-template ~/evals/my-project
-EVAL_EXPLORE_SET=~/evals/my-project bin/eval-explore.sh   # proposes questions.json
-EVAL_EXPLORE_SET=~/evals/my-project EVAL_ORACLE=1 bin/eval-explore.sh
-EVAL_EXPLORE_SET=~/evals/my-project EVAL_RESULTS=out/my-project.tsv bin/eval-explore.sh
-```
 
 ## Troubleshooting
 
@@ -1680,7 +1402,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`) and the ACP path bridge |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, and the found code before the first message |
-| `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` and by `local-llm mcp` |
+| `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |
 | `ollama-proxy/` | The nginx config of the proxy between OpenCode and the model |
@@ -1688,21 +1410,10 @@ and run `ollama create autocomplete -f Modelfile`.
 | `bin/local-llm` | Run the CLI from source, with the container files of the checkout |
 | `bin/eval.sh` | Run the build agent on fixed tasks, to compare models and settings |
 | `bin/check.sh` | Run the checks of CI on your own computer, in Docker |
-| `eval/explore/` | The questions for `bin/eval-explore.sh` and the Symfony project they are about |
-| `eval/explore/decoys/` | Files that look like an answer to a question but are not, added to the project by `EVAL_SIZE=m` and `l` |
-| `eval/explore-projects/` | Questions about three existing open-source projects, only for measuring |
-| `eval/explore-search/` | Three more open-source projects, to improve the search before the explore agent with |
-| `eval/claude-code/` | Questions about several files at once, for `bin/eval-claude-code.sh` and `bin/eval-build-agent.sh` |
-| `eval/build-agent/` | How `bin/eval-build-agent.sh` and `bin/eval-build-agent-tasks.sh` measure, when the found code helps enough, and the tasks |
-| `eval/explore-template/` | A start for a question set about your own project |
-| `cli/scripts/grow-explore-project.ts` | Make a copy of the project of `bin/eval-explore.sh` larger, for `EVAL_SIZE` |
-| `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search before the explore agent finds the files of an answer |
-| `cli/scripts/propose-explore-questions.ts` | Propose questions for `bin/eval-explore.sh` from the code of a Symfony project |
-| `bin/eval-explore.sh` | Ask `local-llm mcp` fixed questions, to measure its answers and their time |
-| `bin/eval-explore-all.sh` | Run `bin/eval-explore.sh` for the shop and the three existing projects |
-| `bin/eval-explore-search.sh` | Measure the search before the explore agent on three more projects, without a model |
-| `bin/eval-claude-code.sh` | Measure whether `explore_code` helps Claude Code, with your Claude subscription |
-| `cli/scripts/measure-claude-code.ts` | The measurement that `bin/eval-claude-code.sh` starts |
+| `eval/explore-search/` | Three more open-source projects, to improve the search with |
+| `eval/build-agent/` | How `bin/eval-build-agent.sh` and `bin/eval-build-agent-tasks.sh` measure, when the found code helps enough, the questions and the tasks |
+| `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search finds the files of an answer |
+| `bin/eval-explore-search.sh` | Measure the search on three existing projects, without a model |
 | `bin/eval-build-agent.sh` | Measure whether the plugin `found-code.ts` helps the `build` agent, with your local model |
 | `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
 | `bin/eval-build-agent-tasks.sh` | Measure whether the found code helps the `build` agent change code, with your local model |

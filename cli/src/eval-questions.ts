@@ -1,5 +1,4 @@
-// The questions about existing projects that bin/eval-claude-code.sh and bin/eval-build-agent.sh ask,
-// and how their answers are judged and compared.
+// The questions about existing projects that bin/eval-build-agent.sh asks, and how their answers are judged and compared.
 
 export interface EvalQuestion {
     // The project the question is about, such as linkding.
@@ -14,8 +13,7 @@ export interface EvalQuestion {
     severalFiles: boolean;
 }
 
-// Nothing for a right answer, or else the patterns that decided it. The same check as in
-// bin/eval-explore.sh.
+// Nothing for a right answer, or else the patterns that decided it.
 export function answerProblem(answer: string, question: Pick<EvalQuestion, "expect" | "reject">): string {
     const problems: string[] = [];
     for (const pattern of question.expect) {

@@ -26,7 +26,7 @@ test("scoreOfPlaces of no questions is all zero", () => {
     expect(scoreOfPlaces([])).toEqual({ questions: 0, top1: 0, top3: 0, top8: 0, shown: 0 });
 });
 
-test("wilsonInterval gives the 95% interval of a share in whole percents, as bin/eval-explore.sh does", () => {
+test("wilsonInterval gives the 95% interval of a share in whole percents, as bin/eval.sh does", () => {
     expect(wilsonInterval(11, 15)).toEqual({ low: 48, high: 89 });
     expect(wilsonInterval(0, 1)).toEqual({ low: 0, high: 79 });
     expect(wilsonInterval(50, 100)).toEqual({ low: 40, high: 60 });

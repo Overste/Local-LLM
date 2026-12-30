@@ -133,40 +133,6 @@ export async function setOllamaKeepAlive(config: HarnessConfig, keepAliveSeconds
     }
 }
 
-// Whether the answer of Ollama's /api/ps, the list of loaded models, holds this model. Ollama adds
-// the tag "latest" to a name without a tag.
-export function listsLoadedModel(body: unknown, modelName: string): boolean {
-    if (typeof body !== "object" || body === null) {
-        return false;
-    }
-    const entries = (body as { models?: unknown }).models;
-    if (!Array.isArray(entries)) {
-        return false;
-    }
-    const names: (string | null)[] = [];
-    for (const entry of entries as unknown[]) {
-        names.push(readStringField(entry, "name"));
-    }
-    return names.includes(modelName) || names.includes(`${modelName}:latest`);
-}
-
-export async function ollamaModelIsLoaded(config: HarnessConfig): Promise<boolean> {
-    const url = modelServerUrl(config) + "/api/ps";
-    let response: Response;
-    let body: unknown;
-    try {
-        response = await fetch(url, { signal: AbortSignal.timeout(ENDPOINT_TIMEOUT_MS) });
-        body = await response.json();
-    } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new HarnessError(`GET ${url} failed: ${reason}`, "start Ollama, or set model.port to the port it listens on");
-    }
-    if (!response.ok) {
-        throw new HarnessError(`GET ${url} answered ${response.status}`);
-    }
-    return listsLoadedModel(body, config.model.name);
-}
-
 function readStringField(entry: unknown, field: string): string | null {
     if (typeof entry !== "object" || entry === null) {
         return null;

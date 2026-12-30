@@ -1,7 +1,7 @@
-// Searches a project for the words of a question before the explore agent starts, so the agent
-// begins with the files that hold them and the code around those words. A small local model searched once or twice, for
-// a phrase the code does not use, and then answered that the code did not exist. A plain search
-// over every file does not give up, and it costs no model time.
+// Searches a project for the words of a question before an agent starts, so the agent begins
+// with the files that hold them and the code around those words. A small local model searched once
+// or twice, for a phrase the code does not use, and then answered that the code did not exist. A
+// plain search over every file does not give up, and it costs no model time.
 
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -99,22 +99,17 @@ function withoutEnding(word: string): string {
     return word;
 }
 
-// What to search for, in lower case: the words of the question and the hints without their
-// endings, then the whole names in them, such as pump_speed. The search looks for each term
-// anywhere in a line, so "lockout" also finds LOCKOUT_MINUTES.
-export function searchTerms(question: string, hints: string | null): string[] {
-    let text = question;
-    if (hints !== null) {
-        text = `${question} ${hints}`;
-    }
+// What to search for, in lower case: the words of the question without their endings, then the
+// whole names in it, such as pump_speed. The search looks for each term anywhere in a line, so "lockout" also finds LOCKOUT_MINUTES.
+export function searchTerms(question: string): string[] {
     const terms: string[] = [];
-    for (const word of questionWords(text)) {
+    for (const word of questionWords(question)) {
         const term = withoutEnding(word);
         if (!terms.includes(term)) {
             terms.push(term);
         }
     }
-    for (const name of text.match(WHOLE_NAME_PATTERN) ?? []) {
+    for (const name of question.match(WHOLE_NAME_PATTERN) ?? []) {
         const term = name.toLowerCase();
         if (!terms.includes(term)) {
             terms.push(term);
@@ -264,9 +259,6 @@ function textScore(match: FileMatch, weights: Map<string, number>, averageLineCo
     return score;
 }
 
-// Searches the files for the words of the question and the hints. Gives the files that fit
-// best, best first, each with its pieces of code that fit best, in the order of the file.
-//
 // The best files for a list of terms, best first, and the weight each term had.
 interface RankedFiles {
     matches: FileMatch[];
@@ -330,18 +322,19 @@ function rankFiles(files: SearchedFile[], terms: string[], extraTerms: string[])
     return { matches: bestMatches, weights };
 }
 
-// The files that hold the words of the question and the hints, best first, with their code.
+// The files that hold the words of the question, best first, each with its pieces of code that fit
+// best, in the order of the file.
 //
 // extraWords are words that the code may use for what the question asks, see explore-words.ts.
 // They never change what the words of the question find: a guessed word that many files hold
 // would push the right file out. A second search, with the extra words added, only adds the
 // best files that the first one did not give, after those.
-export function searchFiles(files: SearchedFile[], question: string, hints: string | null, extraWords: string[] = []): SearchHit[] {
-    const questionTerms = searchTerms(question, hints);
+export function searchFiles(files: SearchedFile[], question: string, extraWords: string[] = []): SearchHit[] {
+    const questionTerms = searchTerms(question);
     const byQuestion = rankFiles(files, questionTerms, []);
     const hits = hitsWithCode(byQuestion.matches, byQuestion.weights, MAXIMUM_PASSAGES_PER_FILE, MAXIMUM_SHOWN_CHARACTERS);
 
-    const extraTerms = searchTerms(extraWords.join(" "), null).filter((term) => !questionTerms.includes(term));
+    const extraTerms = searchTerms(extraWords.join(" ")).filter((term) => !questionTerms.includes(term));
     if (extraTerms.length === 0) {
         return hits;
     }
@@ -357,11 +350,10 @@ export async function searchProject(
     projectDir: string,
     paths: string[],
     question: string,
-    hints: string | null,
     extraWords: string[] = [],
 ): Promise<SearchHit[]> {
     const files = await readSearchedFiles(projectDir, paths);
-    return searchFiles(files, question, hints, extraWords);
+    return searchFiles(files, question, extraWords);
 }
 
 // A piece of code that can be shown, with the terms its lines hold.

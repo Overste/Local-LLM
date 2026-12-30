@@ -48,7 +48,7 @@ export function scoreOfPlaces(places: (number | null)[]): SearchScore {
 }
 
 // The 95% Wilson interval of passed out of total, in whole percents: the range the real share
-// lies in. The same as in bin/eval-explore.sh.
+// lies in. The same as in bin/eval.sh.
 export function wilsonInterval(passed: number, total: number): { low: number; high: number } {
     const z = 1.96;
     const rate = passed / total;
