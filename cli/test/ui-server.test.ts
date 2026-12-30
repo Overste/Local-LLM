@@ -46,7 +46,7 @@ beforeEach(() => {
             restartContainer: async (id) => {
                 dockerCalls.push(`restart ${id}`);
             },
-            readContainerLog: async (id) => `log of ${id}`,
+            readContainerLog: async (id) => ({ text: `log of ${id}`, leavesOutStatusRequests: false }),
             readBuilds: async () => ({ oldBuilds: [], unusedCacheBytes: 5 }),
             removeBuilds: async (ids) => {
                 dockerCalls.push(`remove ${ids.join()}`);
@@ -231,7 +231,7 @@ test("an installation starts with right answers only", async () => {
 test("the page restarts a container and removes builds, but not while a job runs", async () => {
     const headers = rightHeaders();
     expect(JSON.parse((await send("GET", "/api/docker/builds", headers)).body)).toEqual({ oldBuilds: [], unusedCacheBytes: 5 });
-    expect(JSON.parse((await send("GET", "/api/docker/log?id=aaa", headers)).body)).toEqual({ text: "log of aaa" });
+    expect(JSON.parse((await send("GET", "/api/docker/log?id=aaa", headers)).body)).toEqual({ text: "log of aaa", leavesOutStatusRequests: false });
     expect((await send("POST", "/api/docker/restart", headers, '{"id": "aaa"}')).status).toBe(200);
     expect((await send("POST", "/api/docker/remove-builds", headers, '{"ids": ["b", "c"]}')).status).toBe(200);
     expect(dockerCalls).toEqual(["restart aaa", "remove b,c"]);
