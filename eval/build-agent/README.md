@@ -244,29 +244,51 @@ does the 10 tasks above, three times, `with_code`. `--questions` asks the 36
 questions instead, with the plugin.
 
 ```sh
-bin/compare-models.sh --try        # one task per model, to see that each works
-bin/compare-models.sh              # 30 runs per model
-bin/compare-models.sh --questions  # 72 questions per model
+bin/compare-models.sh --try          # one task per model, to see that each works
+bin/compare-models.sh --first-round  # 10 runs per model
+bin/compare-models.sh gemma4-e4b-thinking <best> <second>  # 30 runs for these
+bin/compare-models.sh --questions    # 72 questions per model
 bin/eval-build-agent-tasks.sh --report
 ```
 
-Each model is a file in `eval/models`. They are chosen for a GPU with 24 GB, and
-all get a context of 65536 tokens, so that only the model differs:
+Each model is a file in `eval/models`, and is measured twice: once while it thinks
+before it answers, and once `direct`, without that. Thinking can make a run several
+times longer, so a good model could otherwise miss the time in the rule below. All
+get a context of 65536 tokens. They are chosen for a GPU with 24 GB:
 
-| File | Download | Why |
+| Files | Download | Why |
 |---|---|---|
-| `gemma4-e4b` | 6.6 GB | The model of the results above, to compare with |
-| `gemma4-26b` | 18 GB | The same family, larger. Fast, because only a part of it works on each token |
-| `qwen3.8-27b` | 18 GB | Made for coding and agents |
-| `muse-glimmer-1.5-30b` | 19 GB | The newest, with the highest published coding scores of these. Needs Ollama 0.40.25 or later; 0.40.26 repairs its tool calls |
+| `gemma4-e4b-*` | 6.6 GB | The model of the results above, to compare with. `thinking` is its default, as in those results |
+| `gemma4-26b-*` | 18 GB | The same family, larger. Fast, because only a part of it works on each token |
+| `qwen3.8-27b-*` | 18 GB | Made for coding and agents |
+| `qwen4-35b-*` | 37 GB | Made for coding and agents. Fast, because only a part of it works on each token |
+| `muse-glimmer-1.5-30b-*` | 19 GB | High published coding scores. It cannot turn its thinking off, so `low` takes the place of `direct`. Needs Ollama 0.40.25 or later; 0.40.26 repairs its tool calls |
 
-The 27B needs `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` to leave
-some room with this context. A model that does not fit entirely in the GPU's
-memory is skipped: partly on the CPU it would run into the time limit.
+`thinking` is the default of each model in Ollama, except for Muse Glimmer: its
+default `xhigh` would likely take too long, so it gets `high`. Without thinking,
+the two Qwen models get the temperature, `top_p` and `top_k` that their maker
+advises for it.
 
-`qwen4:35b-a3b` is left out: the download is 37 GB.
+About 13 GB of `qwen4:35b-a3b` is a table that stays in the normal memory or on
+disk, and Ollama does not count it as a part on the CPU. The model guesses 4 tokens
+ahead by default. With that, 39% of it ran on the CPU of a computer with an RTX
+4090 at 32768 tokens of context, 7 times slower
+([measurement](https://computingforgeeks.com/run-qwen4-35b-a3b-locally/)). So its
+files set `draftTokens` to 0. Nobody published a test with 65536 tokens on a real
+RTX 4090; by calculation it takes less than 1 GB more.
 
-Set before the first results: another model is better than `gemma4-e4b` when it
+The 27B and the 35B need `OLLAMA_FLASH_ATTENTION=1` and
+`OLLAMA_KV_CACHE_TYPE=q8_0` to leave some room with this context. A model that does
+not fit entirely in the GPU's memory is skipped: partly on the CPU it would run into
+the time limit.
+
+**Two rounds.** All 10 files three times would take a whole night. So the first
+round does each task once. Then `gemma4-e4b-thinking` and the two or three files
+that solved the most, the fastest first when they are equal, do the rest: the runs
+of the first round count. A model that solved 3 or more fewer than the best is left
+out; one that is 1 or 2 behind can be just as good, because 10 runs say little.
+
+Set before the first results: another model is better than `gemma4-e4b-thinking` when it
 solves at least 8 of the 30 runs more, and takes on average at most 150 seconds
 per run. Between two models that differ by fewer than 8, the choice is not clear
 from the tasks; take the faster one, or measure more.

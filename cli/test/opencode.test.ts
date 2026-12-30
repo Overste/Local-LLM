@@ -19,7 +19,7 @@ const windowsComposeContext: ComposeContext = {
     config: parseConfig(
         {
             projectsDir: windowsProjectsDir,
-            model: { serverKind: "ollama", port: 11434, name: "qwen", contextTokens: 32768, ollamaBase: null },
+            model: { serverKind: "ollama", port: 11434, name: "qwen", contextTokens: 32768, ollamaBase: null, sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
             tunnel: null,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",

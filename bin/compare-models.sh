@@ -3,8 +3,12 @@
 # changes in code of bin/eval-build-agent-tasks.sh, each three times, with the
 # code that the search finds, as in daily use. See "Comparing models" in
 # eval/build-agent/README.md.
-#   bin/compare-models.sh                              all models in eval/models
-#   bin/compare-models.sh qwen3.8-27b gemma4-e4b       only these models
+#   bin/compare-models.sh --first-round                all models in eval/models,
+#                                                      each change once
+#   bin/compare-models.sh qwen4-35b-direct gemma4-e4b-thinking
+#                                                      only these models, each
+#                                                      change three times
+#   bin/compare-models.sh                              all models, three times
 #   bin/compare-models.sh --try                        one task per model, to see
 #                                                      that each of them works
 #   bin/compare-models.sh --questions                  the 36 questions of
@@ -12,7 +16,8 @@
 #                                                      instead of the tasks
 #   bin/eval-build-agent-tasks.sh --report             the results so far
 # A model is a file in eval/models with the settings that differ from your
-# config. Ollama must have the model already.
+# config, such as how long it thinks. Ollama must have the model already. What
+# the first round measured counts for the three times too.
 # A model that does not fit in the GPU's memory is skipped. After Ctrl-C, the
 # same command goes on where it stopped. At the end, the agent model is built
 # from your own config again. It runs on Linux, macOS or WSL.
@@ -37,21 +42,25 @@ measurement="$repo_root/bin/eval-build-agent-tasks.sh"
 measurement_options=(--variants with_code --require-gpu)
 try_options=(--tasks video-formats --repeat 1)
 only_try=false
+only_first_round=false
 model_names=()
 for argument in "$@"; do
   case "$argument" in
     --try) only_try=true ;;
+    --first-round) only_first_round=true ;;
     --questions)
       measurement="$repo_root/bin/eval-build-agent.sh"
       measurement_options=(--variants plugin --require-gpu)
       try_options=(--questions page-sizes --repeat 1)
       ;;
-    -*) die "unknown option $argument" "bin/compare-models.sh [--try] [--questions] [<model> ...]" ;;
+    -*) die "unknown option $argument" "bin/compare-models.sh [--try] [--first-round] [--questions] [<model> ...]" ;;
     *) model_names+=("$argument") ;;
   esac
 done
 if [ "$only_try" = true ]; then
   measurement_options+=("${try_options[@]}")
+elif [ "$only_first_round" = true ]; then
+  measurement_options+=(--repeat 1)
 fi
 if [ "${#model_names[@]}" -eq 0 ]; then
   for settings_file in "$models_dir"/*.json; do

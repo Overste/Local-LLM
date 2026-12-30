@@ -528,6 +528,8 @@ checkout, see [Run from source](#run-from-source).
 | `model.ollamaBase` | Ollama only: the model that `up` builds `agent` from, with this context size. `null` for another server |
 | `model.sampling` | Ollama only: `temperature`, `top_p`, `top_k` and `min_p` that `up` builds into `agent`. `{}` keeps the values of `ollamaBase` |
 | `model.keepAliveMinutes` | Ollama only: how many minutes the model stays in memory after a request, from 1 to 1440. Optional; `setup` fills in 30. `null` leaves it to Ollama. See below |
+| `model.reasoningEffort` | How long the model thinks before it answers: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Optional; `null` leaves it to the model server. A model knows only some of these: Qwen3.8 has `none`, `low`, `medium` and `xhigh`, and Muse Glimmer 1.5 cannot turn it off |
+| `model.draftTokens` | Ollama only: how many tokens the model guesses ahead, from 0 to 16. Guessing is faster but takes memory. Optional; `null` keeps the value of `ollamaBase`. Set `0` for `qwen4:35b-a3b` on a GPU with 24 GB, or a part of it runs on the CPU |
 | `tunnel` | `null` for a model on this machine, otherwise the three fields below |
 | `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
@@ -548,7 +550,7 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens`, `ollamaBase`, `sampling` or
+After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens` or
 `testCommands`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
@@ -1064,8 +1066,9 @@ them. The models are the files in `eval/models`, chosen for a GPU with 24 GB; se
 [Comparing models](eval/build-agent/README.md#comparing-models) there:
 
 ```sh
-bin/compare-models.sh --try  # one task per model, to see that each works
-bin/compare-models.sh        # 30 runs per model
+bin/compare-models.sh --try          # one task per model, to see that each works
+bin/compare-models.sh --first-round  # 10 runs per model, with and without thinking
+bin/compare-models.sh <model> ...    # 30 runs for the best ones
 ```
 
 ### Measuring the search

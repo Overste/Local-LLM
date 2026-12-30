@@ -15,6 +15,8 @@ const validConfig = {
         ollamaBase: "qwen3.6:27b",
         sampling: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 },
         keepAliveMinutes: 30,
+        reasoningEffort: null,
+        draftTokens: null,
     },
     tunnel: null,
     rulesFile: null,
@@ -233,4 +235,16 @@ test("testCommands refuses a folder outside the projects folder and an empty com
         expect(() => parseConfig({ ...validConfig, testCommands: { [project]: "npm test" } }, "config.json", linuxHost)).toThrow(/testCommands must name/);
     }
     expect(() => parseConfig({ ...validConfig, testCommands: { "my-app": " " } }, "config.json", linuxHost)).toThrow(/must hold a command/);
+});
+
+test("reasoningEffort and draftTokens are optional, and a wrong value is refused", () => {
+    const { reasoningEffort: _reasoningEffort, draftTokens: _draftTokens, ...modelWithoutThem } = validConfig.model;
+    const config = parseConfig({ ...validConfig, model: modelWithoutThem }, "config.json", linuxHost);
+    expect(config.model.reasoningEffort).toBeNull();
+    expect(config.model.draftTokens).toBeNull();
+    const override = { model: { reasoningEffort: "none", draftTokens: 0 } };
+    expect(applyOverride(config, override, "override.json", linuxHost).model).toMatchObject({ reasoningEffort: "none", draftTokens: 0 });
+    for (const model of [{ reasoningEffort: "off" }, { reasoningEffort: false }, { draftTokens: -1 }, { draftTokens: "0" }]) {
+        expect(() => applyOverride(config, { model }, "override.json", linuxHost)).toThrow(/model\.(reasoningEffort|draftTokens) must be/);
+    }
 });

@@ -27,6 +27,8 @@ const STAND_IN_MODEL: ModelSettings = {
     ollamaBase: null,
     sampling: {},
     keepAliveMinutes: null,
+    reasoningEffort: null,
+    draftTokens: null,
 };
 
 const STAND_IN_TUNNEL: TunnelSettings = { sshHost: "model-server", sshKey: "key", useAgent: false };

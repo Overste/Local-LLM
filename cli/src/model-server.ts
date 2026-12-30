@@ -7,6 +7,7 @@ import { HarnessError } from "./output.ts";
 // OpenAI-compatible endpoint then uses the model's own.
 interface OllamaParameters extends SamplingSettings {
     num_ctx: number;
+    draft_num_predict?: number;
 }
 
 export interface OllamaCreateRequest {
@@ -73,13 +74,13 @@ export function ollamaCreateRequest(
     base: string,
     contextTokens: number,
     sampling: SamplingSettings,
+    draftTokens: number | null,
 ): OllamaCreateRequest {
-    return {
-        model: name,
-        from: base,
-        parameters: { num_ctx: contextTokens, ...sampling },
-        stream: false,
-    };
+    const parameters: OllamaParameters = { num_ctx: contextTokens, ...sampling };
+    if (draftTokens !== null) {
+        parameters.draft_num_predict = draftTokens;
+    }
+    return { model: name, from: base, parameters, stream: false };
 }
 
 export async function createOllamaModel(config: HarnessConfig): Promise<void> {
@@ -89,7 +90,8 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
     }
 
     const url = modelServerUrl(config) + "/api/create";
-    const request = ollamaCreateRequest(config.model.name, base, config.model.contextTokens, config.model.sampling);
+    const { name, contextTokens, sampling, draftTokens } = config.model;
+    const request = ollamaCreateRequest(name, base, contextTokens, sampling, draftTokens);
     let response: Response;
     try {
         response = await fetch(url, {

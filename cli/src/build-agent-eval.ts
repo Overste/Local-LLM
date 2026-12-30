@@ -109,9 +109,14 @@ export function filesGivenByPlugin(exportedSession: string): string[] {
 }
 
 // The name of the model in the results. For Ollama that is the model that "up" builds the agent model
-// from: the agent model itself has the same name for every base model.
-export function measuredModelName(model: Pick<ModelSettings, "name" | "ollamaBase">): string {
-    return model.ollamaBase ?? model.name;
+// from: the agent model itself has the same name for every base model. How long it thinks is part of the
+// name, because the same model is measured with several values.
+export function measuredModelName(model: Pick<ModelSettings, "name" | "ollamaBase" | "reasoningEffort">): string {
+    const name = model.ollamaBase ?? model.name;
+    if (model.reasoningEffort === null) {
+        return name;
+    }
+    return `${name} (thinking: ${model.reasoningEffort})`;
 }
 
 // The run of a result, without its outcome. A measurement that starts again skips the runs it has.
