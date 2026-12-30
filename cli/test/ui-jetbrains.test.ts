@@ -61,7 +61,7 @@ test("an older path of Local-LLM is replaced, and what the user added to it stay
 
 // An IDE on Windows reads the file in the home folder of Windows, not this one.
 test("in WSL, it leaves the file to the user", () => {
-    const wslHost = { ...host, env: { ...host.env, WSL_DISTRO_NAME: "Ubuntu" } };
+    const wslHost: HostInfo = { ...host, os: "linux", env: { ...host.env, WSL_DISTRO_NAME: "Ubuntu" } };
     expect(readJetBrainsState(wslHost, PROGRAM)).toBe("wsl");
     expect(catchHarnessError(() => addToJetBrains(wslHost, PROGRAM, NOW)).what).toContain("WSL");
     expect(fs.existsSync(filePath)).toBe(false);
