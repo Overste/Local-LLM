@@ -181,6 +181,7 @@ test("harness refuses unknown names and values out of range", () => {
     expect(parse({ steps: { build: 0 } })).toThrow(/harness\.steps\.build must be an integer from 1 to 1000/);
     expect(parse({ toolOutputLines: 10 })).toThrow(/harness\.toolOutputLines/);
     expect(parse({ contextShare: 1 })).toThrow(/harness\.contextShare must be a number from 0\.5 to 0\.95/);
+    expect(parse({ summarizeAt: 0.95 })).toThrow(/harness\.summarizeAt must be a number from 0\.5 to 0\.9/);
 });
 
 test("harness.foundCode turns the found code off, and must be true or false", () => {

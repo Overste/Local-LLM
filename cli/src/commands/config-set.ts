@@ -47,6 +47,7 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "harness.toolOutputBytes": "json",
     "harness.outputTokens": "json",
     "harness.contextShare": "json",
+    "harness.summarizeAt": "json",
     "harness.foundCode": "json",
     "harness.reasoningEffort": "json",
     "harness.reasoningEffort.build": "text-or-null",

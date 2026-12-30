@@ -83,6 +83,13 @@ test("the OpenCode config takes the tool output, answer and context limits from 
     expect(rendered.provider.ollama.models.agent.limit).toEqual({ context: 32768, output: 8192 });
 });
 
+test("OpenCode keeps the part of the context free that summarizeAt leaves, also with a large context", () => {
+    const config = configWithName("agent");
+    expect(JSON.parse(renderOpencodeConfig(template, config)).compaction).toEqual({ buffer: "15%" });
+    const harness = { ...config.harness, summarizeAt: 0.7 };
+    expect(JSON.parse(renderOpencodeConfig(template, { ...config, harness })).compaction).toEqual({ buffer: "30%" });
+});
+
 test("renderAgentFile sets only the steps line of an agent", () => {
     const config = configWithName("agent");
     const harness = { ...config.harness, steps: { ...config.harness.steps, explore: 60 } };
