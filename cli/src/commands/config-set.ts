@@ -35,6 +35,8 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     timeZone: "text",
     languages: "json",
     testCommands: "json",
+    projectRules: "json",
+    protectedFiles: "json",
     harness: "json",
     "harness.steps": "json",
     "harness.steps.build": "json",
@@ -55,7 +57,8 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "harness.testMinutes": "json",
 };
 
-const TEST_COMMAND_PREFIX = "testCommands.";
+// These settings hold one text per project, such as "testCommands.my-app".
+const PROJECT_SETTINGS = ["testCommands", "projectRules"];
 
 export interface ConfigChange {
     // Such as "model.port", or "testCommands.my-app" for the command of one project.
@@ -67,25 +70,33 @@ export type ConfigChangeResult =
     | { saved: true; warnings: HarnessError[]; needsUp: boolean }
     | { saved: false; errors: HarnessError[] };
 
+// The setting and the project of a name such as "testCommands.my-app", or null for another field. A
+// project folder may hold a dot, such as "my.app", so its name is not split.
+function namesOfProjectField(field: string): [string, string] | null {
+    for (const setting of PROJECT_SETTINGS) {
+        const project = field.slice(setting.length + 1);
+        if (field.startsWith(`${setting}.`) && project !== "") {
+            return [setting, project];
+        }
+    }
+    return null;
+}
+
 function fieldKind(field: string): FieldKind {
-    if (field.startsWith(TEST_COMMAND_PREFIX) && field.length > TEST_COMMAND_PREFIX.length) {
+    if (namesOfProjectField(field) !== null) {
         return "text";
     }
     if (!Object.hasOwn(FIELD_KINDS, field)) {
         throw new HarnessError(
             `${field} is not a setting`,
-            `use one of: ${Object.keys(FIELD_KINDS).join(", ")}, ${TEST_COMMAND_PREFIX}<project>`,
+            `use one of: ${Object.keys(FIELD_KINDS).join(", ")}, ${PROJECT_SETTINGS.map((setting) => `${setting}.<project>`).join(", ")}`,
         );
     }
     return FIELD_KINDS[field];
 }
 
-// A project folder may hold a dot, such as "my.app", so its name is not split.
 function namesInField(field: string): string[] {
-    if (field.startsWith(TEST_COMMAND_PREFIX)) {
-        return ["testCommands", field.slice(TEST_COMMAND_PREFIX.length)];
-    }
-    return field.split(".");
+    return namesOfProjectField(field) ?? field.split(".");
 }
 
 export function parseFieldValue(field: string, text: string): unknown {

@@ -122,6 +122,11 @@ test("a field that does not exist is refused, also one that every object has", (
 test("a project name with dots is one name", () => {
     expect(set("testCommands.group/my.app", "npm test").saved).toBe(true);
     expect(readConfig()).toEqual({ ...validConfig, testCommands: { "group/my.app": "npm test" } });
+    const rulesFile = path.join(tempDir, "rules.md");
+    fs.writeFileSync(rulesFile, "Use tabs.");
+    expect(set("projectRules.group/my.app", rulesFile).saved).toBe(true);
+    expect(readConfig()).toMatchObject({ projectRules: { "group/my.app": rulesFile } });
+    expect(set("projectRules.shop", path.join(tempDir, "missing.md")).saved).toBe(false);
 });
 
 test("a text field keeps text that looks like JSON, and null only where a field may be null", () => {

@@ -23,6 +23,8 @@ const validConfig = {
     timeZone: "Europe/Amsterdam",
     languages: [],
     testCommands: {},
+    projectRules: {},
+    protectedFiles: [],
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
@@ -268,4 +270,22 @@ test("memoryGigabytes and testMinutes have a default and a range", () => {
     expect(parse({ memoryGigabytes: 16, testMinutes: 20 })).toMatchObject({ memoryGigabytes: 16, testMinutes: 20 });
     expect(() => parse({ memoryGigabytes: 0 })).toThrow(/harness\.memoryGigabytes must be an integer from 2 to 256/);
     expect(() => parse({ testMinutes: 0 })).toThrow(/harness\.testMinutes must be an integer from 1 to 120/);
+});
+
+test("projectRules names a file with a full path for a folder in the projects folder", () => {
+    const parse = (projectRules: unknown) => parseConfig({ ...validConfig, projectRules }, "/x/config.json", linuxHost).projectRules;
+    expect(parse(undefined)).toEqual({});
+    expect(parse({ "shop/api": "/home/ann/rules/api.md" })).toEqual({ "shop/api": "/home/ann/rules/api.md" });
+    expect(() => parse({ "../etc": "/home/ann/rules.md" })).toThrow(/projectRules must name each project/);
+    expect(() => parse({ shop: "rules.md" })).toThrow(/projectRules must hold the full path of a file for "shop"/);
+});
+
+test("protectedFiles holds names and paths that stay in the project", () => {
+    const parse = (protectedFiles: unknown) => parseConfig({ ...validConfig, protectedFiles }, "/x/config.json", linuxHost).protectedFiles;
+    expect(parse(undefined)).toEqual([]);
+    expect(parse(["LICENSE", "*.sql", "config/secrets"])).toEqual(["LICENSE", "*.sql", "config/secrets"]);
+    expect(() => parse("LICENSE")).toThrow(/protectedFiles must be a list/);
+    for (const pattern of ["", "/etc", "../other", "config/", "config\\secrets", 5]) {
+        expect(() => parse([pattern])).toThrow(/protectedFiles may hold only names and paths/);
+    }
 });

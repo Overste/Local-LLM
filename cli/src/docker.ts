@@ -200,6 +200,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         FOUND_CODE: foundCode,
         TEST_SOCKET: testSocket,
         AGENT_THINKING: JSON.stringify(chosenReasoningEfforts(config)),
+        PROTECTED_FILES: JSON.stringify(config.protectedFiles),
         MEMORY_LIMIT: `${config.harness.memoryGigabytes}g`,
         TEST_TIME_LIMIT_SECONDS: String(config.harness.testMinutes * 60),
     };

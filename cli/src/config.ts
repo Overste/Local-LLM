@@ -46,6 +46,12 @@ export interface HarnessConfig {
     model: ModelSettings;
     tunnel: TunnelSettings | null;
     rulesFile: string | null;
+    // The file with the coding rules of one project, by its folder below projectsDir, such as
+    // "my-app". They come after those of rulesFile: see opencode/config/plugins/project-rules.ts.
+    projectRules: Record<string, string>;
+    // Files and folders of a project that no agent may write, besides those that the plugin
+    // protect-files.ts always refuses, such as "LICENSE" or "*.sql".
+    protectedFiles: string[];
     timeZone: string;
     // Runtimes the opencode image always holds besides Node, PHP and Python, also when no project uses
     // them: see language-packs.ts.
@@ -377,6 +383,64 @@ function parseLanguages(value: unknown, source: string): string[] {
     return languages;
 }
 
+// True for "my-app" and "shop/api": a path that stays in the folder it starts from.
+function hasOnlyFolderNames(relativePath: string): boolean {
+    const names = relativePath.split("/");
+    return !relativePath.includes("\\") && names.every((name) => name !== "" && name !== "." && name !== "..");
+}
+
+// The name becomes a path in the container, which must stay in the projects folder.
+function refuseWrongProject(project: string, source: string, field: string): void {
+    if (!hasOnlyFolderNames(project)) {
+        throw configError(
+            source,
+            field,
+            `must name each project by its folder in projectsDir, with "/" between folders, not ${describeValue(project)}`,
+        );
+    }
+}
+
+function parseProjectRules(value: unknown, source: string, host: HostInfo): Record<string, string> {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return {};
+    }
+    const projectRules = requireRecord(value, source, "projectRules");
+    const result: Record<string, string> = {};
+    for (const [project, rulesFile] of Object.entries(projectRules)) {
+        refuseWrongProject(project, source, "projectRules");
+        if (typeof rulesFile !== "string" || !pathFor(host).isAbsolute(rulesFile)) {
+            throw configError(source, "projectRules", `must hold the full path of a file for ${describeValue(project)}, not ${describeValue(rulesFile)}`);
+        }
+        refuseControlCharacters(rulesFile, source, "projectRules");
+        result[project] = rulesFile;
+    }
+    return result;
+}
+
+function parseProtectedFiles(value: unknown, source: string): string[] {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw configError(source, "protectedFiles", `must be a list such as ["LICENSE"], not ${describeValue(value)}`);
+    }
+    const protectedFiles: string[] = [];
+    for (const pattern of value as unknown[]) {
+        if (typeof pattern !== "string" || !hasOnlyFolderNames(pattern)) {
+            throw configError(
+                source,
+                "protectedFiles",
+                `may hold only names and paths in a project, such as "LICENSE", "*.sql" or "config/secrets", not ${describeValue(pattern)}`,
+            );
+        }
+        refuseControlCharacters(pattern, source, "protectedFiles");
+        protectedFiles.push(pattern);
+    }
+    return protectedFiles;
+}
+
 function parseTestCommands(value: unknown, source: string): Record<string, string> {
     // A config from before this field has none: no project is tested.
     if (value === undefined) {
@@ -385,15 +449,7 @@ function parseTestCommands(value: unknown, source: string): Record<string, strin
     const testCommands = requireRecord(value, source, "testCommands");
     const result: Record<string, string> = {};
     for (const [project, command] of Object.entries(testCommands)) {
-        // The name becomes a path in the test container, which must stay in the projects folder.
-        const hasOnlyFolderNames = project.split("/").every((name) => name !== "" && name !== "." && name !== "..");
-        if (!hasOnlyFolderNames || project.includes("\\")) {
-            throw configError(
-                source,
-                "testCommands",
-                `must name each project by its folder in projectsDir, with "/" between folders, not ${describeValue(project)}`,
-            );
-        }
+        refuseWrongProject(project, source, "testCommands");
         if (typeof command !== "string" || command.trim() === "") {
             throw configError(source, "testCommands", `must hold a command for ${describeValue(project)}, not ${describeValue(command)}`);
         }
@@ -516,6 +572,8 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         model,
         tunnel: parseTunnel(config.tunnel, source, host),
         rulesFile,
+        projectRules: parseProjectRules(config.projectRules, source, host),
+        protectedFiles: parseProtectedFiles(config.protectedFiles, source),
         timeZone: requireNonEmptyString(config.timeZone, source, "timeZone"),
         languages: parseLanguages(config.languages, source),
         testCommands: parseTestCommands(config.testCommands, source),
@@ -532,6 +590,12 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
     }
     if (overrideFields.rulesFile !== undefined) {
         merged.rulesFile = overrideFields.rulesFile;
+    }
+    if (overrideFields.projectRules !== undefined) {
+        merged.projectRules = overrideFields.projectRules;
+    }
+    if (overrideFields.protectedFiles !== undefined) {
+        merged.protectedFiles = overrideFields.protectedFiles;
     }
     if (overrideFields.timeZone !== undefined) {
         merged.timeZone = overrideFields.timeZone;

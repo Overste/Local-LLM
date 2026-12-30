@@ -474,7 +474,18 @@ OpenCode in the container reads no rules or config from a project: no
 `AGENTS.md`, no `opencode.json(c)` and no `.opencode` folder with agents,
 commands or skills. A repository from someone else could otherwise replace
 `build` with an agent that runs every command without asking, and turn off
-the plugins. Put the rules of one project in your coding rules as well.
+the plugins.
+
+For rules of one project, write them in a file of their own, also outside the
+projects folder, and name it in `projectRules` in the config:
+
+```sh
+local-llm config set projectRules.my-app ~/rules/my-app.md
+```
+
+The agents then get those rules after your general ones, when OpenCode works in
+that project or a folder in it. When it works in the projects folder itself, they
+get only the general rules. A change applies from the next start of OpenCode.
 
 ## Commands
 
@@ -562,7 +573,7 @@ names every wrong field in one run and says how to fix it:
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
        fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
 WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
-       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, harness
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, projectRules, protectedFiles, harness
 
 1 error, 1 warning
 ```
@@ -606,6 +617,8 @@ checkout, see [Run from source](#run-from-source).
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
+| `projectRules` | The file with the rules of one project, such as `{"my-app": "/home/ann/rules/my-app.md"}`. Optional; empty by default. See [Your coding rules](#your-coding-rules) |
+| `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
 | `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
 | `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
@@ -850,7 +863,11 @@ except:
   - each name that starts with `mise.` or `.mise`: mise runs their hooks when
     you enter the folder;
   - `.pdbrc`, `.irbrc` and `.pryrc`: the Python and Ruby debuggers and
-    consoles run them when they start in the folder.
+    consoles run them when they start in the folder;
+- what you name in `protectedFiles` in the config, in every project: a name such
+  as `LICENSE`, a `*` for a part of a name, such as `*.sql`, or a path such as
+  `config/secrets`. A folder counts with everything in it. An agent can still read
+  these files, and a command that you approve can still change them.
 
 Change those files yourself.
 

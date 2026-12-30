@@ -26,6 +26,8 @@ const windowsComposeContext: ComposeContext = {
             timeZone: "Europe/Amsterdam",
             languages: [],
             testCommands: {},
+            projectRules: {},
+            protectedFiles: [],
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",

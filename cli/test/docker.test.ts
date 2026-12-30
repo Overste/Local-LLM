@@ -29,6 +29,8 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             timeZone: "Europe/Amsterdam",
             languages: [],
             testCommands: {},
+            projectRules: {},
+            protectedFiles: [],
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",

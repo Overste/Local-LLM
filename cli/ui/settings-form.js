@@ -18,7 +18,7 @@ function agentThinkingField(agent, label) {
         name: `harness.reasoningEffort.${agent}`,
         kind: "choice",
         label,
-        choices: [{ value: NO_CHOICE, label: "Zoals hierboven" }, ...THINKING_CHOICES],
+        choices: [{ value: NO_CHOICE, label: "Niet apart ingesteld" }, ...THINKING_CHOICES],
         help: `Alleen voor agent ${agent}.`,
     };
 }
@@ -62,7 +62,15 @@ export const SECTIONS = [
     {
         title: "Tests",
         explanation: "Na een wijziging draait dit commando vanzelf en ziet de agent welke tests falen. Zonder commando wordt een project niet getest.",
-        fields: [{ name: "testCommands", kind: "tests", label: "Testcommando’s" }],
+        fields: [
+            {
+                name: "testCommands",
+                kind: "projects",
+                label: "Testcommando’s",
+                valueLabel: "Testcommando",
+                missingValue: (project) => `Vul een testcommando in voor ${project}, zoals npm test, of verwijder het project.`,
+            },
+        ],
     },
 ];
 
@@ -72,6 +80,22 @@ export const MORE_SECTIONS = [
         explanation: "Wat de agent meekrijgt als je begint.",
         fields: [
             { name: "rulesFile", kind: "path", label: "Bestand met je codeerregels", optional: true, help: "De agent leest dit bij elk project. Leeg laten kan ook." },
+            {
+                name: "projectRules",
+                kind: "projects",
+                label: "Codeerregels per project",
+                showsLabel: true,
+                valueLabel: "Bestand met regels",
+                valueIsPath: true,
+                missingValue: (project) => `Vul het bestand met de regels van ${project} in, of verwijder het project.`,
+                help: "Deze regels komen bij de algemene regels hierboven. Zet het bestand buiten je projectenmap.",
+            },
+            {
+                name: "protectedFiles",
+                kind: "lines",
+                label: "Bestanden die de agent niet mag veranderen",
+                help: "Eén per regel, zoals LICENSE, *.sql of config/geheim. Dit geldt in elk project.",
+            },
             { name: "harness.foundCode", kind: "switch", label: "Zoek passende code bij je eerste vraag", help: "De agent begint dan met de juiste bestanden. Dit werkt alleen als de context groot genoeg is." },
             { name: "timeZone", kind: "time-zone", label: "Tijdzone" },
         ],
@@ -169,7 +193,7 @@ function textToNumber(text) {
 }
 
 // What the fields hold when the page opens: text for most of them, true or false for a switch, and a
-// list for the languages and the tests.
+// list for the languages and the projects.
 /** @returns {Record<string, any>} */
 export function makeDraft(config) {
     /** @type {Record<string, any>} */
@@ -177,8 +201,10 @@ export function makeDraft(config) {
     for (const field of ALL_FIELDS) {
         if (field.kind === "model") {
             draft[field.name] = config.model.ollamaBase ?? config.model.name;
-        } else if (field.kind === "tests") {
-            draft[field.name] = Object.entries(config.testCommands).map(([project, command]) => ({ project, command }));
+        } else if (field.kind === "projects") {
+            draft[field.name] = Object.entries(readConfigValue(config, field.name)).map(([project, value]) => ({ project, value }));
+        } else if (field.kind === "lines") {
+            draft[field.name] = readConfigValue(config, field.name).join("\n");
         } else if (field.kind === "number") {
             draft[field.name] = numberToText(readConfigValue(config, field.name), field);
         } else {
@@ -251,12 +277,12 @@ function timeZoneError(name) {
     }
 }
 
-function testsError(rows) {
+function projectsError(field, rows, os) {
     const projects = new Set();
     for (const row of rows) {
         const project = row.project.trim();
         if (project === "") {
-            return "Vul bij elk testcommando de map van het project in.";
+            return "Vul bij elk project de map in.";
         }
         const hasWrongName = project.split("/").some((name) => name === "" || name === "." || name === "..");
         if (hasWrongName || project.includes("\\")) {
@@ -266,8 +292,12 @@ function testsError(rows) {
             return `Het project ${project} staat er twee keer.`;
         }
         projects.add(project);
-        if (row.command.trim() === "") {
-            return `Vul een testcommando in voor ${project}, zoals npm test, of verwijder het project.`;
+        if (row.value.trim() === "") {
+            return field.missingValue(project);
+        }
+        const wrongPath = field.valueIsPath ? pathError(field, row.value, os) : null;
+        if (wrongPath !== null) {
+            return wrongPath;
         }
     }
     return null;
@@ -283,8 +313,8 @@ function fieldError(field, value, os) {
     if (field.kind === "time-zone") {
         return timeZoneError(value.trim());
     }
-    if (field.kind === "tests") {
-        return testsError(value);
+    if (field.kind === "projects") {
+        return projectsError(field, value, os);
     }
     if (field.kind === "model" && value.trim() === "") {
         return "Vul de naam van het model in.";
@@ -314,8 +344,11 @@ function fieldValue(field, value) {
         // 55 percent is 0.55, not 0.55000000000001.
         return field.unit === undefined ? number : Math.round(number * field.unit * 1000) / 1000;
     }
-    if (field.kind === "tests") {
-        return Object.fromEntries(value.map((row) => [row.project.trim(), row.command.trim()]));
+    if (field.kind === "projects") {
+        return Object.fromEntries(value.map((row) => [row.project.trim(), row.value.trim()]));
+    }
+    if (field.kind === "lines") {
+        return value.split("\n").map((line) => line.trim()).filter((line) => line !== "");
     }
     if (typeof value === "string") {
         return value.trim() === "" ? null : value.trim();

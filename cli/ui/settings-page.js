@@ -111,9 +111,20 @@ function makeChoices(field) {
     return group;
 }
 
-function makeTestRow(field, row, index) {
-    const rowElement = makeElement("div", "test-row", "");
-    for (const [name, label] of [["project", "Projectmap"], ["command", "Testcommando"]]) {
+// One name per line.
+function makeLines(field) {
+    const textArea = document.createElement("textarea");
+    textArea.className = "field mono";
+    textArea.rows = 4;
+    textArea.spellcheck = false;
+    textArea.value = draft[field.name];
+    textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
+    return textArea;
+}
+
+function makeProjectRow(field, row, index) {
+    const rowElement = makeElement("div", "project-row", "");
+    for (const [name, label] of [["project", "Projectmap"], ["value", field.valueLabel]]) {
         const input = document.createElement("input");
         input.type = "text";
         input.className = "field mono";
@@ -131,20 +142,21 @@ function makeTestRow(field, row, index) {
         changeDraft(field.name, draft[field.name].filter((_row, rowIndex) => rowIndex !== index));
         showForm();
     });
-    removeButton.setAttribute("aria-label", `Testcommando van ${row.project || "dit project"} verwijderen`);
+    removeButton.setAttribute("aria-label", `${row.project || "Dit project"} verwijderen bij ${field.label}`);
     rowElement.append(removeButton);
     return rowElement;
 }
 
-function makeTests(field) {
-    const list = makeElement("div", "test-rows", "");
-    draft[field.name].forEach((row, index) => list.append(makeTestRow(field, row, index)));
+function makeProjects(field) {
+    const list = makeElement("div", "project-rows", "");
+    draft[field.name].forEach((row, index) => list.append(makeProjectRow(field, row, index)));
     const addButton = makeButton("button", "Project toevoegen", () => {
-        changeDraft(field.name, [...draft[field.name], { project: "", command: "" }]);
+        changeDraft(field.name, [...draft[field.name], { project: "", value: "" }]);
         showForm();
-        document.querySelector(".test-row:last-of-type input").focus();
+        element(inputId(field)).querySelector(".project-row:last-of-type input").focus();
     });
     list.append(addButton);
+    list.id = inputId(field);
     return list;
 }
 
@@ -155,13 +167,21 @@ function makeFieldInput(field) {
     if (field.kind === "model") {
         return makeModelInput(field);
     }
+    if (field.kind === "lines") {
+        return makeLines(field);
+    }
     return makeInput(field);
 }
 
+const WIDE_KINDS = ["path", "projects", "lines"];
+
 function makeField(field) {
-    const fieldElement = makeElement("div", field.kind === "path" || field.kind === "tests" ? "form-field wide" : "form-field", "");
-    if (field.kind === "tests") {
-        fieldElement.append(makeTests(field));
+    const fieldElement = makeElement("div", WIDE_KINDS.includes(field.kind) ? "form-field wide" : "form-field", "");
+    if (field.kind === "projects") {
+        if (field.showsLabel) {
+            fieldElement.append(makeElement("p", "field-label project-rows-label", field.label));
+        }
+        fieldElement.append(makeProjects(field));
     } else if (field.kind === "choices") {
         fieldElement.append(makeChoices(field));
     } else if (field.kind === "switch") {
