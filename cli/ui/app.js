@@ -2,6 +2,7 @@ import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
 import { openSettings } from "./settings-page.js";
 import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
+import { refreshSystem } from "./system-page.js";
 import { groupChecks, stepText } from "./texts.js";
 
 const JOB_POLL_MS = 1000;
@@ -173,15 +174,32 @@ function show() {
     element("restart").hidden = !status.changedSinceLastUp || !status.docker.anyServiceRunning || jobRuns();
 }
 
-// The part behind the # says which page is open, so the back button works.
+// Each page, by the part of the address behind the #. So the back button works.
+const PAGES = [
+    { hash: "", id: "status" },
+    { hash: "#instellingen", id: "settings" },
+    { hash: "#systeem", id: "system" },
+];
+
+function openPageId() {
+    if (hasEnded) {
+        return "status";
+    }
+    const page = PAGES.find((candidate) => candidate.hash === location.hash);
+    return page === undefined ? "status" : page.id;
+}
+
 function showPage() {
-    const showsSettings = location.hash === "#instellingen" && !hasEnded;
-    element("status-page").hidden = showsSettings;
-    element("settings-page").hidden = !showsSettings;
-    element("status-tab").ariaCurrent = showsSettings ? "false" : "page";
-    element("settings-tab").ariaCurrent = showsSettings ? "page" : "false";
-    if (showsSettings) {
+    const openId = openPageId();
+    for (const page of PAGES) {
+        element(`${page.id}-page`).hidden = page.id !== openId;
+        element(`${page.id}-tab`).ariaCurrent = page.id === openId ? "page" : "false";
+    }
+    if (openId === "settings") {
         void openSettings();
+    }
+    if (openId === "system") {
+        void refreshSystem();
     }
 }
 
@@ -210,6 +228,9 @@ async function refresh() {
         if (status === null || statusIsOld || (wasRunning && !jobRuns())) {
             status = await callServer("/api/status");
             lastStatusAt = Date.now();
+            if (openPageId() === "system") {
+                await refreshSystem();
+            }
         }
         show();
     } catch (error) {

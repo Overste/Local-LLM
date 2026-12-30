@@ -16,6 +16,7 @@
             <nav aria-label="Onderdelen">
                 <a href="#" id="status-tab">Status</a>
                 <a href="#instellingen" id="settings-tab">Instellingen</a>
+                <a href="#systeem" id="system-tab">Systeem</a>
             </nav>
             <span class="quiet top-note">Alleen te openen op deze pc</span>
         </header>
@@ -115,6 +116,34 @@
                     </div>
                 </div>
                 <p class="quiet">Een model op een andere pc stel je in met <span class="mono">local-llm setup</span>, omdat daar een SSH-sleutel bij hoort. Alles wordt bewaard in <span class="mono" id="settings-file"></span>.</p>
+            </div>
+        </main>
+
+        <main id="system-page" hidden>
+            <h1>Systeem</h1>
+            <p id="system-message" class="bad" aria-live="polite"></p>
+            <div class="system" id="system-content" hidden>
+                <p class="card" id="system-elsewhere" hidden>Je model draait op een andere pc. De GPU, het geheugen en de schijf hieronder zijn die van deze pc.</p>
+                <section class="card">
+                    <h2>GPU</h2>
+                    <div id="system-graphics"></div>
+                </section>
+                <section class="card">
+                    <h2>Geladen model</h2>
+                    <div id="system-models"></div>
+                </section>
+                <section class="card">
+                    <h2>Deze pc</h2>
+                    <div id="system-computer"></div>
+                </section>
+                <section class="card">
+                    <h2>Containers</h2>
+                    <ul class="rows" id="system-containers"></ul>
+                </section>
+                <section class="card">
+                    <h2>Versies</h2>
+                    <ul class="rows" id="system-versions"></ul>
+                </section>
             </div>
         </main>
     </div>
