@@ -41,6 +41,14 @@ jobs:
             echo "The tag $GITHUB_REF_NAME does not match TOOL_VERSION $tool_version in cli/src/constants.ts" >&2
             exit 1
           fi
+      # The text of the release page. Stops here when it is missing, before anything is published.
+      - name: Check that the release notes exist
+        run: |
+          notes_file="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -s "$notes_file" ]; then
+            echo "$notes_file is missing or empty: write the release notes for $GITHUB_REF_NAME there" >&2
+            exit 1
+          fi
       - name: Typecheck
         working-directory: cli
         run: bun run typecheck
@@ -54,6 +62,12 @@ jobs:
         with:
           name: dist
           path: cli/dist/
+          if-no-files-found: error
+      # Apart from dist, whose files all become downloads of the release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: docs/releases/${{ github.ref_name }}.md
           if-no-files-found: error
 
   publish:
@@ -70,6 +84,10 @@ jobs:
         with:
           name: dist
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes
       # A signed statement that each file was built by this workflow from this commit. Users check
       # it with gh attestation verify. A .sha256 file alone does not show that: whoever replaces an
       # executable in the release can replace its .sha256 file too.
@@ -80,4 +98,4 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: gh release create "$GITHUB_REF_NAME" dist/* --notes-file "release-notes/$GITHUB_REF_NAME.md" --repo "$GITHUB_REPOSITORY"

@@ -1756,7 +1756,9 @@ bun run build       # build the executable
 
 Before each release, check for newer versions of OpenCode, nginx, the Alpine
 point release and the Node `-trixie-slim` image, and raise the constants in
-`cli/src/constants.ts`.
+`cli/src/constants.ts`. Write the text of the release page in
+`docs/releases/<tag>.md`, such as `docs/releases/v0.3.0.md`: the release
+workflow puts it on the page when you push the tag, and stops without it.
 
 CI also checks the shell scripts with shellcheck and the workflows: actionlint
 for mistakes, zizmor for security problems, both without network.
