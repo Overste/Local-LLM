@@ -607,7 +607,7 @@ such as `gemma4:e4b`, then still works. A model that runs on ollama.com itself
 is refused.
 
 Under Systeem (System) you see each container of Local-LLM. You can restart one, or
-read the last 100 lines of its log. The [Ollama container](#ollama-in-a-container) is
+read the last 100 lines of its log. For Ollama, the log leaves out the successful requests with which the page itself looks whether Ollama runs. The [Ollama container](#ollama-in-a-container) is
 there too, when it is the one that `up` would start. You also build the images again
 there (`rebuild`), and remove old builds: images that a newer build replaced. The page
 says how much space that frees, and asks before it removes anything.

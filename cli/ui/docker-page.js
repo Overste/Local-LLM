@@ -46,16 +46,35 @@ async function restart(container) {
     showContainerRows();
 }
 
+function showLog(name, log) {
+    const dialog = makeElement("dialog", "chooser container-log", "");
+    // A click outside the popup closes it too, in browsers that know this.
+    dialog.setAttribute("closedby", "any");
+    const title = makeElement("h2", "", translate("Log van {name}", { name }));
+    title.id = "container-log-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const text = makeElement("pre", "mono", log.text === "" ? translate("Hier staat niets in.") : log.text);
+    // So the arrow keys can scroll it.
+    text.tabIndex = 0;
+    dialog.append(title, text);
+    if (log.leavesOutStatusRequests) {
+        dialog.append(makeElement("p", "field-help", translate("Verzoeken waarmee deze pagina kijkt of Ollama draait, zijn weggelaten. Mislukte verzoeken staan er wel bij.")));
+    }
+    const buttons = makeElement("div", "buttons", "");
+    buttons.append(makeButton("button", translate("Sluiten"), () => dialog.close()));
+    dialog.append(buttons);
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+    // The newest lines are at the end.
+    text.scrollTop = text.scrollHeight;
+}
+
 async function openLog(container) {
     setText("containers-problem", "");
     try {
-        const answer = await callServer(`/api/docker/log?id=${encodeURIComponent(container.id)}`);
-        setText("container-log-title", translate("Log van {name}", { name: describeContainer(container).name }));
-        setText("container-log-text", answer.text === "" ? translate("De log is leeg.") : answer.text);
-        element("container-log").hidden = false;
-        // The newest lines are at the end.
-        element("container-log-text").scrollTop = element("container-log-text").scrollHeight;
-        element("container-log-close").focus();
+        const log = await callServer(`/api/docker/log?id=${encodeURIComponent(container.id)}`);
+        showLog(describeContainer(container).name, log);
     } catch (error) {
         console.error(error);
         setText("containers-problem", describeFailure(error));
@@ -185,9 +204,6 @@ export async function refreshBuilds() {
     }
 }
 
-element("container-log-close").addEventListener("click", () => {
-    element("container-log").hidden = true;
-});
 element("builds-show-all").addEventListener("click", () => {
     showsAllBuilds = !showsAllBuilds;
     showBuilds();
