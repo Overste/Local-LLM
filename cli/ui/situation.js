@@ -13,6 +13,7 @@ const BUSY_HEADLINES = {
     setup: "Bezig met installeren",
     start: "Bezig met starten",
     stop: "Bezig met stoppen",
+    rebuild: "Bezig met opnieuw bouwen",
     "quick-check": "Bezig met controleren",
     "full-check": "Bezig met controleren",
 };
@@ -21,6 +22,7 @@ const FAILED_HEADLINES = {
     setup: "Installeren is niet gelukt",
     start: "Starten is niet gelukt",
     stop: "Stoppen is niet gelukt",
+    rebuild: "Opnieuw bouwen is niet gelukt",
     "quick-check": "De controle kon niet afmaken",
     "full-check": "De controle kon niet afmaken",
 };

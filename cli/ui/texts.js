@@ -1,4 +1,4 @@
-// The Dutch texts for what up, down and verify print in English. A line that is not here is shown
+// The Dutch texts for what up, down, rebuild and verify print in English. A line that is not here is shown
 // as it is, and so is every line when the page is not in Dutch. The test in test/ui-page.test.ts finds a text here that verify no longer prints.
 import { languageCode, translate } from "./language.js";
 
@@ -10,6 +10,7 @@ const STEP_TEXTS = [
     ["starting the relay and the proxy", "De afgeschermde verbinding met het model starten"],
     ["starting the test runner", "De testomgeving starten"],
     ["waiting for the model server", "Wachten tot het model antwoordt"],
+    ["building the images again", "De images opnieuw bouwen. Dat duurt enkele minuten"],
     ["building the model", "Het model van de agent klaarzetten"],
     ["the model server is ready", "Alles staat klaar"],
     ["stopping the containers", "De containers stoppen"],

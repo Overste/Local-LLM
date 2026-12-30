@@ -4,6 +4,7 @@ import "./theme.js";
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
 import { openHelp } from "./help-page.js";
+import { refreshBuilds } from "./docker-page.js";
 import { formatTime, translate } from "./language.js";
 import { hideInstall, showInstall } from "./install-form.js";
 import { installSteps } from "./install-text.js";
@@ -193,6 +194,7 @@ function show() {
     showRoute();
     showCheck();
     const waitsForRestart = status.changedSinceLastUp && status.docker.anyServiceRunning && !jobRuns();
+    element("rebuild").disabled = jobRuns() || status.config.state !== "right" || status.docker.state !== "running";
     element("restart").hidden = !waitsForRestart;
     element("models-restart-bar").hidden = !waitsForRestart;
 }
@@ -233,6 +235,7 @@ function showPage() {
     }
     if (openId === "system") {
         void refreshSystem();
+        void refreshBuilds();
     }
     if (openId === "other-computer") {
         void openOtherComputer(async () => {
@@ -361,6 +364,11 @@ for (const id of ["restart", "models-restart"]) {
         void startJob("start");
     });
 }
+element("rebuild").addEventListener("click", () => {
+    // The status page shows the progress.
+    location.hash = "";
+    void startJob("rebuild");
+});
 window.addEventListener("hashchange", showPage);
 element("quick-check").addEventListener("click", () => startJob("quick-check"));
 element("full-check").addEventListener("click", () => startJob("full-check"));

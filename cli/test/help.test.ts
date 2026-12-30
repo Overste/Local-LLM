@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const cliRoot = path.resolve(import.meta.dir, "..");
-const commandNames = ["up", "down", "ui", "opencode", "acp", "exec", "verify", "config", "setup", "new-project", "update", "version"];
+const commandNames = ["up", "down", "rebuild", "ui", "opencode", "acp", "exec", "verify", "config", "setup", "new-project", "update", "version"];
 
 let tempDir = "";
 

@@ -546,6 +546,7 @@ and examples of one command, and does not run it.
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `down` | Stops the containers that `up` started, until the next `up`. The model server keeps running |
+| `rebuild` | Builds the images from the start, without the build cache, and then runs `up`. For when an image is broken |
 | `ui [--no-browser]` | Opens a page in your browser with the status and buttons to start, stop and check. See [The page in your browser](#the-page-in-your-browser) |
 | `opencode [args]` | Starts OpenCode in this terminal, in the project you are in, or else in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
@@ -583,6 +584,21 @@ type, so that site sees what you type there and your internet address. Ollama ha
 reads the website, and a change there can break it. The full name of a model,
 such as `gemma4:e4b`, then still works. A model that runs on ollama.com itself
 is refused.
+
+Under Systeem (System) you see each container of Local-LLM. You can restart one, or
+read the last 100 lines of its log. The [Ollama container](#ollama-in-a-container) is
+there too, when it is the one that `up` would start. You also build the images again
+there (`rebuild`), and remove old builds: images that a newer build replaced. The page
+says how much space that frees, and asks before it removes anything.
+
+- It finds the old builds by the labels that Docker Compose puts on them, and leaves
+  one that a container still uses. It never removes a volume, such as the one with
+  your models, or an image of another project.
+- Docker's build cache keeps the layers of a removed image, so the page also removes
+  those layers from the cache, unless another image has them. The rest of the
+  cache is of all your projects together, so the page only shows its size.
+- With Docker's containerd image store, a replaced image goes away by itself. The
+  list is then empty, and only the build cache takes space.
 
 Under Instellingen (Settings) you change the [configuration](#configuration), except the
 tunnel, which `setup` arranges. The page saves only what you changed, with the

@@ -23,9 +23,11 @@ let savedChanges: unknown[] = [];
 
 let server: UiServer;
 let startedCommands: string[][] = [];
+let dockerCalls: string[] = [];
 
 beforeEach(() => {
     startedCommands = [];
+    dockerCalls = [];
     savedChanges = [];
     jetBrainsWrites = 0;
     const jobs = new JobRunner((args) => {
@@ -40,6 +42,16 @@ beforeEach(() => {
         models: new ModelManager(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         otherComputer: new OtherComputer(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         readSystem: async () => SYSTEM,
+        docker: {
+            restartContainer: async (id) => {
+                dockerCalls.push(`restart ${id}`);
+            },
+            readContainerLog: async (id) => `log of ${id}`,
+            readBuilds: async () => ({ oldBuilds: [], unusedCacheBytes: 5 }),
+            removeBuilds: async (ids) => {
+                dockerCalls.push(`remove ${ids.join()}`);
+            },
+        },
         readOllama: () => ({ place: "unknown", containerName: null, values: {} }),
         readHelp: () => readHelp(linuxHost),
         listFolder: (path) => ({ path: path ?? "/home/ann", parent: "/home", folders: [], files: [] }),
@@ -93,7 +105,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/cookies.js", "/info.js", "/path-chooser.js", "/theme.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/ollama-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/docker-page.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/cookies.js", "/info.js", "/path-chooser.js", "/theme.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/ollama-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -214,6 +226,26 @@ test("an installation starts with right answers only", async () => {
     expect(JSON.parse(started.body)).toEqual({ started: true });
     expect(startedCommands).toEqual([["setup", "--yes", "--projects-dir=/srv/work", "--model=gemma4:e4b"]]);
     expect((await send("POST", "/api/install", headers, JSON.stringify({ answers }))).status).toBe(409);
+});
+
+test("the page restarts a container and removes builds, but not while a job runs", async () => {
+    const headers = rightHeaders();
+    expect(JSON.parse((await send("GET", "/api/docker/builds", headers)).body)).toEqual({ oldBuilds: [], unusedCacheBytes: 5 });
+    expect(JSON.parse((await send("GET", "/api/docker/log?id=aaa", headers)).body)).toEqual({ text: "log of aaa" });
+    expect((await send("POST", "/api/docker/restart", headers, '{"id": "aaa"}')).status).toBe(200);
+    expect((await send("POST", "/api/docker/remove-builds", headers, '{"ids": ["b", "c"]}')).status).toBe(200);
+    expect(dockerCalls).toEqual(["restart aaa", "remove b,c"]);
+
+    expect((await send("POST", "/api/docker/restart", headers, '{"id": 1}')).status).toBe(400);
+    expect((await send("POST", "/api/docker/remove-builds", headers, '{"ids": "b"}')).status).toBe(400);
+    expect((await send("POST", "/api/docker/restart", { ...headers, Authorization: "" }, '{"id": "aaa"}')).status).toBe(401);
+    expect((await send("GET", "/api/docker/volumes", headers)).status).toBe(404);
+
+    expect((await send("POST", "/api/job", headers, '{"name": "rebuild"}')).status).toBe(202);
+    expect(startedCommands).toEqual([["rebuild"]]);
+    expect((await send("POST", "/api/docker/restart", headers, '{"id": "aaa"}')).status).toBe(409);
+    expect((await send("POST", "/api/docker/remove-builds", headers, '{"ids": ["b"]}')).status).toBe(409);
+    expect(dockerCalls.length).toBe(2);
 });
 
 test("the file of JetBrains changes only after a request with the token", async () => {

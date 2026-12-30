@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { UI_FILES } from "../generated/assets.ts";
 import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
-import { runCommand } from "../process-runner.ts";
+import { runCommand, runCommandInBackground } from "../process-runner.ts";
+import { readBuilds, removeBuilds } from "../ui/builds.ts";
+import { readContainerLog, restartContainer } from "../ui/containers.ts";
 import { listFolder } from "../ui/folders.ts";
 import { programPath, readHelp } from "../ui/help.ts";
 import { checkInstallAnswers, readInstall } from "../ui/install.ts";
@@ -16,7 +18,7 @@ import { saveRules } from "../ui/rules.ts";
 import { startUiServer } from "../ui/server.ts";
 import { readSettings, saveSettings } from "../ui/settings.ts";
 import { readStatus } from "../ui/status.ts";
-import { readSystem } from "../ui/system.ts";
+import { loadConfigOrNull, readSystem } from "../ui/system.ts";
 
 const IDLE_MINUTES = 30;
 const IDLE_CHECK_MS = 60_000;
@@ -38,6 +40,12 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         token,
         jobs,
         models,
+        docker: {
+            restartContainer: (id) => restartContainer(id, loadConfigOrNull(host), runCommandInBackground),
+            readContainerLog: (id) => readContainerLog(id, loadConfigOrNull(host), runCommandInBackground),
+            readBuilds: () => readBuilds(runCommandInBackground),
+            removeBuilds: (ids) => removeBuilds(ids, runCommandInBackground),
+        },
         otherComputer: new OtherComputer(host, runCommand),
         readStatus: () => readStatus(host),
         readSystem: () => readSystem(host),

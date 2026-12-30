@@ -8,6 +8,7 @@ import type { Problem } from "./status.ts";
 const JOB_COMMANDS = {
     start: ["up"],
     stop: ["down"],
+    rebuild: ["rebuild"],
     "quick-check": ["verify", "--no-agent"],
     "full-check": ["verify"],
 };
@@ -48,7 +49,7 @@ export function isJobName(value: unknown): value is ButtonJobName {
     return typeof value === "string" && Object.hasOwn(JOB_COMMANDS, value);
 }
 
-// Reads one line that up, down, verify or setup prints: see info and formatError in output.ts, and
+// Reads one line that up, down, rebuild, verify or setup prints: see info and formatError in output.ts, and
 // printResult in commands/verify.ts.
 export function addLine(job: Job, line: string): void {
     if (line.startsWith("==> ")) {

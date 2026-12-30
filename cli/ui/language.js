@@ -29,6 +29,10 @@ export function formatTime(date) {
     return date.toLocaleTimeString(currentLanguage.locale, { hour: "2-digit", minute: "2-digit" });
 }
 
+export function formatDateAndTime(date) {
+    return date.toLocaleString(currentLanguage.locale, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 // text can hold names in braces, such as "Om {time}: alles in orde.", which get their value here.
 /** @param {string} text @param {Record<string, string | number>} values */
 export function translate(text, values = {}) {

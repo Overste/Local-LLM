@@ -12,6 +12,7 @@ commands:
   up           start the relay and the proxy, and build the Ollama model
                (starts a stopped Ollama container first)
   down         stop the containers that up started
+  rebuild      build the images from the start, then run up
   ui           open a page in your browser with the status and the settings
   opencode     start OpenCode in this terminal
   acp          start OpenCode for an editor, over ACP
@@ -51,6 +52,16 @@ after a restart of the computer, until you run "${TOOL_NAME} up".
 
 example:
   ${TOOL_NAME} down
+`;
+
+const REBUILD_HELP = `usage: ${TOOL_NAME} rebuild
+
+Builds the images of the containers from the start, then runs up. Use it when an image is
+broken: up itself reuses what did not change. It needs internet and takes a few minutes.
+An agent that is open keeps the earlier image until you start it again.
+
+example:
+  ${TOOL_NAME} rebuild
 `;
 
 const UI_HELP = `usage: ${TOOL_NAME} ui [--no-browser]
@@ -185,6 +196,7 @@ example:
 const COMMAND_HELP = new Map<string, string>([
     ["up", UP_HELP],
     ["down", DOWN_HELP],
+    ["rebuild", REBUILD_HELP],
     ["ui", UI_HELP],
     ["opencode", OPENCODE_HELP],
     ["acp", ACP_HELP],
