@@ -7,7 +7,7 @@ import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { ModelManager } from "../src/ui/models.ts";
 import { listVersions, parseSearchPage, parseVersionsPage, searchModels } from "../src/ui/model-search.ts";
-import { describeDownload, describeModel, isFullModelName, searchError } from "../ui/models-text.js";
+import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "../ui/models-text.js";
 import { linuxHost } from "./hosts.ts";
 
 const GIGABYTE = 1_000_000_000;
@@ -202,4 +202,13 @@ test("a search for a cloud model or for nothing gives an error, and a full name 
     expect(searchError("cloud")).toBe("");
     expect(isFullModelName("gemma4:e4b")).toBe(true);
     expect(isFullModelName("qwen")).toBe(false);
+});
+
+test("suggestions are models, or the versions of a model after its name", () => {
+    expect(suggestionAddress("q")).toBeNull();
+    expect(suggestionAddress("qwen 3")).toBe("/api/models/search?text=qwen%203");
+    expect(suggestionAddress("gemma4:")).toBe("/api/models/versions?name=gemma4");
+    expect(suggestionAddress("gemma4:e4")).toBe("/api/models/versions?name=gemma4");
+    expect(suggestionAddress("gpt-oss:120b-cloud")).toBeNull();
+    expect(suggestionAddress("hf.co/someone/model:Q4")).toBeNull();
 });
