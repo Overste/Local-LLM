@@ -5,13 +5,13 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { resultKey, withFoundCode } from "../src/build-agent-eval.ts";
+import { measuredModelName, resultKey, withFoundCode } from "../src/build-agent-eval.ts";
 import type { BuildAgentRun, Variant } from "../src/build-agent-eval.ts";
-import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskRows, TASK_VARIANTS, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
+import { changedFilesProblem, hasRightFiles, taskDifferenceLine, taskModelRows, taskRows, TASK_VARIANTS, taskVariantRows } from "../src/build-agent-tasks-eval.ts";
 import type { BuildAgentTaskResult } from "../src/build-agent-tasks-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import { formatError, HarnessError } from "../src/output.ts";
-import { findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, startBuildAgent } from "./build-agent-runs.ts";
+import { checkWholeModelOnGpu, findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, startBuildAgent } from "./build-agent-runs.ts";
 import type { FoundCode } from "./build-agent-runs.ts";
 import {
     checkLocalModel,
@@ -27,7 +27,8 @@ import {
     run,
 } from "./project-questions.ts";
 
-const USAGE = "usage: bin/eval-build-agent-tasks.sh [--tasks <id>,<id>] [--repeat <n>] [--report] [--check-tasks]";
+const USAGE =
+    "usage: bin/eval-build-agent-tasks.sh [--tasks <id>,<id>] [--variants <name>,<name>] [--repeat <n>] [--require-gpu] [--report] [--check-tasks]";
 
 const TASKS_DIR = path.join(REPO_ROOT, "eval/build-agent/tasks");
 // The checks of TypeScript files import this one.
@@ -45,7 +46,10 @@ const GIT_FIX = "check that git works and that your disk has room, and run this 
 interface Options {
     // Empty for all tasks.
     taskIds: string[];
+    variants: Variant[];
     repeat: number;
+    // Stop when a part of the model runs on the CPU.
+    requireGpu: boolean;
     onlyReport: boolean;
     onlyCheckTasks: boolean;
 }
@@ -67,8 +71,27 @@ interface PlannedRun {
     attempt: number;
 }
 
+function parseVariants(value: string): Variant[] {
+    const variants: Variant[] = [];
+    for (const name of value.split(",")) {
+        const variant = TASK_VARIANTS.find((knownVariant) => knownVariant === name);
+        if (variant === undefined) {
+            throw new EvalError(`unknown variant ${name}; use ${TASK_VARIANTS.join(", ")}`, USAGE);
+        }
+        variants.push(variant);
+    }
+    return variants;
+}
+
 function parseOptions(args: string[]): Options {
-    const options: Options = { taskIds: [], repeat: DEFAULT_REPEAT, onlyReport: false, onlyCheckTasks: false };
+    const options: Options = {
+        taskIds: [],
+        variants: TASK_VARIANTS,
+        repeat: DEFAULT_REPEAT,
+        requireGpu: false,
+        onlyReport: false,
+        onlyCheckTasks: false,
+    };
     for (let index = 0; index < args.length; index++) {
         const name = args[index];
         if (name === "--report") {
@@ -79,6 +102,10 @@ function parseOptions(args: string[]): Options {
             options.onlyCheckTasks = true;
             continue;
         }
+        if (name === "--require-gpu") {
+            options.requireGpu = true;
+            continue;
+        }
         index += 1;
         const value = args[index];
         if (value === undefined) {
@@ -86,6 +113,8 @@ function parseOptions(args: string[]): Options {
         }
         if (name === "--tasks") {
             options.taskIds = value.split(",");
+        } else if (name === "--variants") {
+            options.variants = parseVariants(value);
         } else if (name === "--repeat") {
             options.repeat = Number(value);
         } else {
@@ -121,13 +150,13 @@ function selectTasks(tasks: Task[], ids: string[]): Task[] {
     return tasks.filter((task) => ids.includes(task.id));
 }
 
-// Each attempt does all tasks in both variants, right after each other. So a measurement that stops
+// Each attempt does all tasks in each variant, right after each other. So a measurement that stops
 // halfway still compares the same tasks.
-function planRuns(tasks: Task[], repeat: number): PlannedRun[] {
+function planRuns(tasks: Task[], variants: Variant[], repeat: number): PlannedRun[] {
     const planned: PlannedRun[] = [];
     for (let attempt = 1; attempt <= repeat; attempt++) {
         for (const task of tasks) {
-            for (const variant of TASK_VARIANTS) {
+            for (const variant of variants) {
                 planned.push({ task, variant, attempt });
             }
         }
@@ -229,6 +258,10 @@ function printReport(results: BuildAgentTaskResult[]): void {
         groups.set(name, [...(groups.get(name) ?? []), result]);
     }
     for (const [name, groupResults] of groups) {
+        const hasBothVariants = TASK_VARIANTS.every((variant) => groupResults.some((result) => result.variant === variant));
+        if (!hasBothVariants) {
+            continue;
+        }
         console.log(`\n${name}`);
         printTable(taskRows(groupResults));
         console.log("");
@@ -236,8 +269,10 @@ function printReport(results: BuildAgentTaskResult[]): void {
         console.log("");
         console.log(taskDifferenceLine(groupResults));
     }
+    console.log("\nPer model, with the found code");
+    printTable(taskModelRows(results));
     console.log("");
-    console.log("Only runs that both variants have done count. solved, right files: of all runs, with the 95% interval.");
+    console.log("Two variants are compared only on the runs that both have done. solved, right files: of all runs, with the 95% interval.");
     console.log("right files: the agent changed each file that the task needs, also when the change is wrong.");
     console.log("seconds: of the whole run, the search included.");
 }
@@ -251,8 +286,11 @@ function taskProblem(task: Task, agentRun: BuildAgentRun, changedFiles: string[]
     return problem;
 }
 
-async function doTasks(plannedRuns: PlannedRun[], config: HarnessConfig, commit: string, signal: AbortSignal): Promise<void> {
+async function doTasks(plannedRuns: PlannedRun[], config: HarnessConfig, commit: string, requireGpu: boolean, signal: AbortSignal): Promise<void> {
     checkLocalModel();
+    if (requireGpu) {
+        await checkWholeModelOnGpu(config);
+    }
     await loadModel(config);
     const runDir = path.join(RUNS_DIR, new Date().toISOString().replaceAll(":", "").slice(0, 17));
     mkdirSync(runDir, { recursive: true });
@@ -298,7 +336,7 @@ async function doTasks(plannedRuns: PlannedRun[], config: HarnessConfig, commit:
             const reason = taskProblem(task, agentRun, changedFiles, projectDir);
             const result: BuildAgentTaskResult = {
                 commit,
-                model: config.model.name,
+                model: measuredModelName(config.model),
                 contextTokens: config.model.contextTokens,
                 set: task.project,
                 question: task.id,
@@ -336,10 +374,11 @@ async function main(): Promise<number> {
     if (options.onlyCheckTasks) {
         return checkTasks(tasks, config);
     }
-    const { name: model, contextTokens } = config.model;
+    const model = measuredModelName(config.model);
+    const contextTokens = config.model.contextTokens;
     const commit = readCommit();
     const done = new Set(readResults<BuildAgentTaskResult>(RESULTS_FILE).map(resultKey));
-    const planned = planRuns(tasks, options.repeat);
+    const planned = planRuns(tasks, options.variants, options.repeat);
     const plannedRuns = planned.filter(
         ({ task, variant, attempt }) => !done.has(resultKey({ commit, model, contextTokens, set: task.project, question: task.id, variant, attempt })),
     );
@@ -350,7 +389,7 @@ async function main(): Promise<number> {
     process.on("SIGINT", () => stop.abort());
     process.on("SIGTERM", () => stop.abort());
     if (plannedRuns.length > 0) {
-        await doTasks(plannedRuns, config, commit, stop.signal);
+        await doTasks(plannedRuns, config, commit, options.requireGpu, stop.signal);
     }
     if (stop.signal.aborted) {
         info("Stopped. The same command goes on where this one stopped");

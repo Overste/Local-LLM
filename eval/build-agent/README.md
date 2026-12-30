@@ -235,3 +235,38 @@ do and stopped, or its edits of a file did not match the text in it.
 - A check knows one place where the change belongs. A good change in another
   place counts as not solved, so read the failed runs before you conclude
   something.
+
+## Comparing models
+
+`bin/compare-models.sh` measures several models with Ollama, one after the
+other, on the same work. The main goal is writing code, so by default each model
+does the 10 tasks above, three times, `with_code`. `--questions` asks the 36
+questions instead, with the plugin.
+
+```sh
+bin/compare-models.sh --try        # one task per model, to see that each works
+bin/compare-models.sh              # 30 runs per model
+bin/compare-models.sh --questions  # 72 questions per model
+bin/eval-build-agent-tasks.sh --report
+```
+
+Each model is a file in `eval/models`. They are chosen for a GPU with 24 GB, and
+all get a context of 65536 tokens, so that only the model differs:
+
+| File | Download | Why |
+|---|---|---|
+| `gemma4-e4b` | 6.6 GB | The model of the results above, to compare with |
+| `gemma4-26b` | 18 GB | The same family, larger. Fast, because only a part of it works on each token |
+| `qwen3.8-27b` | 18 GB | Made for coding and agents |
+| `muse-glimmer-1.5-30b` | 19 GB | The newest, with the highest published coding scores of these. Needs Ollama 0.40.25 or later; 0.40.26 repairs its tool calls |
+
+The 27B needs `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` to leave
+some room with this context. A model that does not fit entirely in the GPU's
+memory is skipped: partly on the CPU it would run into the time limit.
+
+`qwen4:35b-a3b` is left out: the download is 37 GB.
+
+Set before the first results: another model is better than `gemma4-e4b` when it
+solves at least 8 of the 30 runs more, and takes on average at most 150 seconds
+per run. Between two models that differ by fewer than 8, the choice is not clear
+from the tasks; take the faster one, or measure more.

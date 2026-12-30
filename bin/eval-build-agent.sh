@@ -14,6 +14,7 @@
 #   --variants <names>  without_code,plugin (default both), or with_code, where
 #                       this script puts the code before the question itself
 #   --repeat <n>        how often each question is asked in each way, default 2
+#   --require-gpu       stop when a part of the model runs on the CPU (Ollama)
 # It uses the local model of your local-llm config, and nothing online except
 # to fetch the two projects once. After Ctrl-C, the same command goes on where
 # it stopped. It runs on Linux, macOS or WSL.

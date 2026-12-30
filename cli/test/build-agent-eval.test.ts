@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildAgentPrompt, differenceLines, filesGivenByPlugin, questionRows, readBuildAgentRun, resultKey, variantRows } from "../src/build-agent-eval.ts";
+import { buildAgentPrompt, differenceLines, filesGivenByPlugin, measuredModelName, modelRows, questionRows, readBuildAgentRun, resultKey, variantRows } from "../src/build-agent-eval.ts";
 import type { BuildAgentResult, Variant } from "../src/build-agent-eval.ts";
 
 const QUESTION = "How fast does the pump run?";
@@ -143,4 +143,27 @@ test("filesGivenByPlugin reads the files from the session that opencode exports"
 
 test("filesGivenByPlugin is empty when the agent got no code", () => {
     expect(filesGivenByPlugin(JSON.stringify({ messages: [{ type: "user", text: "Hello" }] }))).toEqual([]);
+});
+
+test("measuredModelName names the base model, because every agent model of Ollama has the same name", () => {
+    expect(measuredModelName({ name: "agent", ollamaBase: "gemma4:e4b" })).toBe("gemma4:e4b");
+    expect(measuredModelName({ name: "gpt-oss-120b", ollamaBase: null })).toBe("gpt-oss-120b");
+});
+
+test("modelRows compares the models on the runs with the plugin, best first", () => {
+    const results = [
+        makeResult("plugin", false, { model: "small" }),
+        makeResult("without_code", true, { model: "small" }),
+        makeResult("plugin", true, { model: "large", answer: "40", seconds: 20 }),
+        makeResult("plugin", false, { model: "large", question: "tank-size", severalFiles: true, seconds: 40 }),
+    ];
+    const [header, first, second, ...others] = modelRows(results);
+    expect(first[header.indexOf("model")]).toBe("large");
+    expect(first[header.indexOf("right")]).toStartWith("1/2 ");
+    expect(first[header.indexOf("several files")]).toBe("0/1");
+    expect(first[header.indexOf("no answer")]).toBe("1");
+    expect(first[header.indexOf("seconds")]).toBe("30.0");
+    expect(second[header.indexOf("model")]).toBe("small");
+    expect(second[header.indexOf("right")]).toStartWith("0/1 ");
+    expect(others).toEqual([]);
 });

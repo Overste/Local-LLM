@@ -3,13 +3,13 @@
 // with it, and compares the right answers. See bin/eval-build-agent.sh, which starts this script.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { buildAgentPrompt, differenceLines, questionRows, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
+import { buildAgentPrompt, differenceLines, measuredModelName, modelRows, questionRows, resultKey, variantRows, VARIANTS } from "../src/build-agent-eval.ts";
 import type { BuildAgentResult, Variant } from "../src/build-agent-eval.ts";
 import type { HarnessConfig } from "../src/config.ts";
 import { answerProblem } from "../src/eval-questions.ts";
 import type { EvalQuestion } from "../src/eval-questions.ts";
 import { formatError, HarnessError } from "../src/output.ts";
-import { findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, readFilesGivenByPlugin, startBuildAgent } from "./build-agent-runs.ts";
+import { checkWholeModelOnGpu, findCode, loadModel, MAXIMUM_PROBLEMS_IN_A_ROW, NO_CODE, readFilesGivenByPlugin, startBuildAgent } from "./build-agent-runs.ts";
 import type { FoundCode, FoundCodePlugin } from "./build-agent-runs.ts";
 import {
     ALL_SETS,
@@ -30,7 +30,7 @@ import {
 } from "./project-questions.ts";
 
 const USAGE =
-    "usage: bin/eval-build-agent.sh [--sets <name>,<name>] [--questions <id>,<id>] [--variants <name>,<name>] [--repeat <n>] [--report]";
+    "usage: bin/eval-build-agent.sh [--sets <name>,<name>] [--questions <id>,<id>] [--variants <name>,<name>] [--repeat <n>] [--require-gpu] [--report]";
 
 // out/ is not in git: the answers quote the projects.
 const RESULTS_FILE = path.join(REPO_ROOT, "out/build-agent-results.jsonl");
@@ -46,6 +46,8 @@ interface Options {
     questionIds: string[];
     variants: Variant[];
     repeat: number;
+    // Stop when a part of the model runs on the CPU.
+    requireGpu: boolean;
     onlyReport: boolean;
 }
 
@@ -68,11 +70,15 @@ function parseVariants(value: string): Variant[] {
 }
 
 function parseOptions(args: string[]): Options {
-    const options: Options = { sets: ALL_SETS, questionIds: [], variants: DEFAULT_VARIANTS, repeat: DEFAULT_REPEAT, onlyReport: false };
+    const options: Options = { sets: ALL_SETS, questionIds: [], variants: DEFAULT_VARIANTS, repeat: DEFAULT_REPEAT, requireGpu: false, onlyReport: false };
     for (let index = 0; index < args.length; index++) {
         const name = args[index];
         if (name === "--report") {
             options.onlyReport = true;
+            continue;
+        }
+        if (name === "--require-gpu") {
+            options.requireGpu = true;
             continue;
         }
         index += 1;
@@ -129,14 +135,23 @@ function printReport(results: BuildAgentResult[]): void {
             console.log(line);
         }
     }
+    const comparedModels = modelRows(results);
+    // The first row is the header.
+    if (comparedModels.length > 2) {
+        console.log("\nThe models compared, with the plugin");
+        printTable(comparedModels);
+    }
     console.log("");
     console.log("Only questions that each variant has answered count. right: of all answers, with the 95% interval.");
     console.log("one file, several files: right answers by how many files the answer needs.");
     console.log("seconds: of the whole question, the search included. The search of the plugin is not timed apart.");
 }
 
-async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, commit: string, signal: AbortSignal): Promise<void> {
+async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, commit: string, requireGpu: boolean, signal: AbortSignal): Promise<void> {
     checkLocalModel();
+    if (requireGpu) {
+        await checkWholeModelOnGpu(config);
+    }
     await loadModel(config);
     const runDir = path.join(RUNS_DIR, new Date().toISOString().replaceAll(":", "").slice(0, 17));
     mkdirSync(runDir, { recursive: true });
@@ -185,7 +200,7 @@ async function askQuestions(plannedRuns: PlannedRun[], config: HarnessConfig, co
             const reason = agentRun.noAnswerReason ?? answerProblem(agentRun.answer, question);
             const result: BuildAgentResult = {
                 commit,
-                model: config.model.name,
+                model: measuredModelName(config.model),
                 contextTokens: config.model.contextTokens,
                 set: question.set,
                 question: question.id,
@@ -226,7 +241,8 @@ async function main(): Promise<number> {
     const allQuestions = options.sets.flatMap((set) => [...readSingleFileQuestions(set), ...readSeveralFilesQuestions(set)]);
     const questions = selectQuestions(allQuestions, options.questionIds);
     const config: HarnessConfig = JSON.parse(run(LOCAL_LLM, ["config"], "run: local-llm setup"));
-    const { name: model, contextTokens } = config.model;
+    const model = measuredModelName(config.model);
+    const contextTokens = config.model.contextTokens;
     const commit = readCommit();
     const answered = new Set(readResults<BuildAgentResult>(RESULTS_FILE).map(resultKey));
     const planned = planRuns(questions, options.variants, options.repeat);
@@ -241,7 +257,7 @@ async function main(): Promise<number> {
     process.on("SIGINT", () => stop.abort());
     process.on("SIGTERM", () => stop.abort());
     if (plannedRuns.length > 0) {
-        await askQuestions(plannedRuns, config, commit, stop.signal);
+        await askQuestions(plannedRuns, config, commit, options.requireGpu, stop.signal);
     }
     if (stop.signal.aborted) {
         info("Stopped. The same command goes on where this one stopped");
