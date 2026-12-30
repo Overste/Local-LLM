@@ -9,6 +9,7 @@ import type { UiInstall } from "./install.ts";
 import type { JetBrainsChange } from "./jetbrains.ts";
 import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
 import type { ModelManager } from "./models.ts";
+import type { UiOllama } from "./ollama.ts";
 import { isPort, parsePlace, type ModelServerPlace, type OtherComputer } from "./other-computer.ts";
 import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
@@ -21,6 +22,7 @@ export interface UiServerOptions {
     readStatus: () => Promise<UiStatus>;
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
+    readOllama: () => UiOllama | null;
     readHelp: () => UiHelp;
     listFolder: (path: string | null) => FolderList;
     addToJetBrains: () => JetBrainsChange;
@@ -290,6 +292,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/system" && request.method === "GET") {
         return jsonResponse(200, await options.readSystem());
+    }
+    if (urlPath === "/api/ollama" && request.method === "GET") {
+        return jsonResponse(200, { ollama: options.readOllama() });
     }
     if (urlPath === "/api/help" && request.method === "GET") {
         return jsonResponse(200, options.readHelp());

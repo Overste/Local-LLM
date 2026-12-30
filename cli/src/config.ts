@@ -90,6 +90,8 @@ export interface HarnessSettings {
     // The part of model.contextTokens that OpenCode counts with. OpenCode estimates tokens up to
     // 25% too low for code, so it gets less than the whole context.
     contextShare: number;
+    // The part of that share that a conversation may fill before OpenCode summarizes its older part.
+    summarizeAt: number;
     // Whether build and plan get the code that a search finds for the first message of a session:
     // see opencode/config/plugins/found-code.ts.
     foundCode: boolean;
@@ -124,6 +126,7 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     toolOutputBytes: 16384,
     outputTokens: 16384,
     contextShare: 0.75,
+    summarizeAt: 0.85,
     foundCode: true,
     reasoningEffort: { build: null, plan: null, explore: null, review: null },
     memoryGigabytes: 8,
@@ -136,6 +139,7 @@ const HARNESS_FIELD_NAMES = [
     "toolOutputBytes",
     "outputTokens",
     "contextShare",
+    "summarizeAt",
     "foundCode",
     "reasoningEffort",
     "memoryGigabytes",
@@ -567,6 +571,9 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     }
     if (harness.contextShare !== undefined) {
         result.contextShare = requireNumber(harness.contextShare, source, "harness.contextShare", 0.5, 0.95);
+    }
+    if (harness.summarizeAt !== undefined) {
+        result.summarizeAt = requireNumber(harness.summarizeAt, source, "harness.summarizeAt", 0.5, 0.9);
     }
     if (harness.foundCode !== undefined) {
         result.foundCode = requireBoolean(harness.foundCode, source, "harness.foundCode");

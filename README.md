@@ -595,6 +595,14 @@ The rules of one project are in the same part of the page. The buttons Bladeren
 (Browse) show the names of folders and text files on your computer, so you can
 choose a path instead of typing it.
 
+The page has a part for Ollama and a part for OpenCode. The part for OpenCode
+holds what belongs to the agent, such as how long the model thinks for each
+agent. The part for Ollama also shows four settings of Ollama itself, with
+advice: `OLLAMA_KV_CACHE_TYPE`, `OLLAMA_FLASH_ATTENTION`, `OLLAMA_NUM_PARALLEL`
+and `OLLAMA_MAX_LOADED_MODELS`. The page only reads them, from the Docker
+container of Ollama or from the user environment of Windows. It never changes
+them, because other programs may use the same Ollama.
+
 Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
 GPU is shown only for an NVIDIA card, and the loaded model only for Ollama.
@@ -691,7 +699,7 @@ checkout, see [Run from source](#run-from-source).
 | `projectRules` | The file with the rules of one project, such as `{"my-app": "/home/ann/rules/my-app.md"}`. Optional; empty by default. See [Your coding rules](#your-coding-rules) |
 | `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
-| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `summarizeAt`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
 | `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `cpp`, `elixir`, `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
 | `packages` | Debian packages that are always in the container, for another language or program, such as `["ghc", "lua5.4"]`. Optional; empty by default. See below |
 | `profile` | The profile that is used, or `null` for none. Optional. See [Profiles](#profiles) |
@@ -788,6 +796,7 @@ that is left out keeps its default:
 | `toolOutputBytes` | 16384 | 4096 to 1 MiB | ... or at this many bytes, whichever comes first |
 | `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
 | `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
+| `summarizeAt` | 0.85 | 0.5 to 0.9 | The part of that share that a conversation may fill before OpenCode summarizes its older part. Higher keeps more of the conversation, lower leaves more room for a long answer |
 | `foundCode` | `true` | `true` or `false` | Whether `build` and `plan` start with the code that a search finds for your first message. See [the harness](#the-harness) |
 | `reasoningEffort.build`, `.plan`, `.explore`, `.review` | `null` | as `model.reasoningEffort` | How long one agent thinks, such as `high` for `plan` and `none` for `build`. `null` keeps `model.reasoningEffort` |
 | `memoryGigabytes` | 8 | 2 to 256 | The most memory of the container, and of the one that runs the tests. Stay below the memory of your computer, or the limit protects nothing |
