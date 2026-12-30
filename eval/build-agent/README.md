@@ -93,6 +93,29 @@ of 72 right without the code and 33 with it (linkding 9 and 14, umami 9 and 19),
 in 46 and 23 seconds. So two measurements of the same thing can differ by 5
 answers.
 
+### Results of the plugin
+
+30 December 2026, commit b02e684, the same model and computer, 72 answers:
+
+| | `with_code`, first | `with_code`, second | `plugin` |
+|---|---|---|---|
+| Right | 38 (53%) | 33 (46%) | 33 (46%) |
+| Right, linkding | 14 of 36 | 14 of 36 | 14 of 36 |
+| Right, umami | 24 of 36 | 19 of 36 | 19 of 36 |
+| Right, answer in one file | 32 of 48 | 28 of 48 | 30 of 48 |
+| Right, answer in several files | 6 of 24 | 5 of 24 | 3 of 24 |
+| Seconds per question, search included | 30 | 23 | 22 |
+| Tool calls per question | 1.0 | 0.6 | 0.4 |
+
+**The condition is met**: 33 right answers, where at least 32 were needed. The
+plugin gave code for each of the 72 questions. `without_code` was not measured
+again: it had 18 right in both earlier measurements.
+
+Questions that need several files stay hard: the agent mostly answers from the
+code it got, and seldom searches on.
+
+### The wrong answers
+
 Of the 34 wrong answers with the code in the first measurement, 12
 had each fact in the code that the agent got. In the other 22 the search had
 missed something. At most a few wrong answers were judged too strictly, such as

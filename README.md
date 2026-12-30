@@ -1226,8 +1226,9 @@ bin/eval-build-agent.sh --report                # the results so far
 
 Before the plugin was built, the same script measured the code itself. With
 gemma4:e4b it helped: 38 of 72 answers were right with the code and 18 without
-it, in less time. `eval/build-agent/README.md` has the results, and says
-when the code helps enough, set before them.
+it, in less time. With the plugin itself, 33 of 72 were right.
+`eval/build-agent/README.md` has the results, and says when the code helps
+enough, set before them.
 
 `bin/eval-build-agent-tasks.sh` does the same for changes in code: 10 small tasks
 in BookStack, Healthchecks and Excalidraw, without the code and with it, each
