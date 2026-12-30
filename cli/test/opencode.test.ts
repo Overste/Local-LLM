@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acpCommand, checkProxyRuns, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds } from "../src/commands/opencode.ts";
+import { acpCommand, checkProxyRuns, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds, projectFolderOfTerminal } from "../src/commands/opencode.ts";
 import type { ContainerOwner } from "../src/commands/opencode.ts";
 import { DEFAULT_HARNESS_SETTINGS, parseConfig } from "../src/config.ts";
 import type { ComposeContext } from "../src/docker.ts";
+import { currentHost } from "../src/host.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
@@ -89,6 +90,32 @@ test("a working folder outside the projects folder is refused", () => {
     const error = catchHarnessError(() => hostToContainerPath("D:\\other", windowsComposeContext));
     expect(error.what).toContain("D:\\other");
     expect(error.fix).toMatch(/open a project inside/);
+});
+
+test("OpenCode opens the project that the terminal is in", () => {
+    const host = currentHost();
+    const projectsDir = mkdtempSync(join(tmpdir(), "terminal-folder-"));
+    const repository = join(projectsDir, "shop");
+    const folderInRepository = join(repository, "src", "Order");
+    const folderWithoutGit = join(projectsDir, "notes", "2026");
+    mkdirSync(join(repository, ".git"), { recursive: true });
+    mkdirSync(folderInRepository, { recursive: true });
+    mkdirSync(folderWithoutGit, { recursive: true });
+
+    const fromRepository = projectFolderOfTerminal(repository, projectsDir, host);
+    const fromFolderInRepository = projectFolderOfTerminal(folderInRepository, projectsDir, host);
+    const fromFolderWithoutGit = projectFolderOfTerminal(folderWithoutGit, projectsDir, host);
+    rmSync(projectsDir, { recursive: true, force: true });
+
+    expect(fromRepository).toBe(repository);
+    expect(fromFolderInRepository).toBe(repository);
+    expect(fromFolderWithoutGit).toBe(folderWithoutGit);
+});
+
+test("outside a project, OpenCode opens the projects folder", () => {
+    expect(projectFolderOfTerminal(windowsProjectsDir, windowsProjectsDir, windowsHost)).toBeNull();
+    expect(projectFolderOfTerminal("C:\\Users", windowsProjectsDir, windowsHost)).toBeNull();
+    expect(projectFolderOfTerminal("D:\\other", windowsProjectsDir, windowsHost)).toBeNull();
 });
 
 test("acp before setup writes nothing on stdout and says to run setup", () => {

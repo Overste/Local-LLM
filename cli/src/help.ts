@@ -67,12 +67,13 @@ examples:
 
 const OPENCODE_HELP = `usage: ${TOOL_NAME} opencode [arguments]
 
-Starts OpenCode in this terminal, in the projects folder. The arguments go to OpenCode.
+Starts OpenCode in this terminal, in the project whose folder you are in. Outside a
+project it opens the whole projects folder. The arguments go to OpenCode.
 Run "${TOOL_NAME} up" first.
 
 examples:
-  ${TOOL_NAME} opencode                          open the projects folder
-  ${TOOL_NAME} opencode my-app                   open the project my-app
+  ${TOOL_NAME} opencode                          open the project you are in
+  ${TOOL_NAME} opencode my-app                   from the projects folder: open the project my-app
   ${TOOL_NAME} opencode run "Explain my-app"     ask one question and stop
 
 OpenCode has a help of its own: ${TOOL_NAME} exec opencode --help
