@@ -3,6 +3,7 @@ import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
+import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
 import type { JetBrainsChange } from "./jetbrains.ts";
@@ -21,6 +22,7 @@ export interface UiServerOptions {
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
     readHelp: () => UiHelp;
+    listFolder: (path: string | null) => FolderList;
     addToJetBrains: () => JetBrainsChange;
     models: ModelManager;
     otherComputer: OtherComputer;
@@ -291,6 +293,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/help" && request.method === "GET") {
         return jsonResponse(200, options.readHelp());
+    }
+    if (urlPath === "/api/folders" && request.method === "GET") {
+        return jsonResponse(200, options.listFolder(new URL(request.url).searchParams.get("path")));
     }
     if (urlPath === "/api/help/jetbrains" && request.method === "POST") {
         requireJson(request);

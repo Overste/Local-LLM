@@ -123,10 +123,11 @@ services:
       - models
     environment:
       TZ: ${TZ}
-      # Read by acp-path-bridge.ts, which every editor starts. Outside Windows the
-      # CLI sets WINDOWS_PROJECTS_DIR to PROJECTS_DIR, so the bridge changes no path.
+      # Read by acp-path-bridge.ts, which every editor starts. Outside Windows and
+      # WSL the CLI sets WINDOWS_PROJECTS_DIR to PROJECTS_DIR, so the bridge changes no path.
       PROJECTS_DIR: ${PROJECTS_DIR}
       WINDOWS_PROJECTS_DIR: ${WINDOWS_PROJECTS_DIR}
+      EDITOR_MAY_USE_LINUX_PATHS: ${EDITOR_MAY_USE_LINUX_PATHS}
       # Read by the plugin found-code.ts: "on" or "off". See harness.foundCode in cli/src/config.ts.
       LOCAL_LLM_FOUND_CODE: ${FOUND_CODE}
       # Read by the plugin test-after-change.ts. Empty when the config has no testCommands.

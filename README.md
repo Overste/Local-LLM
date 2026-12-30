@@ -349,10 +349,18 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 `{ "/path/to/local-llm", "acp" }`.
 
 - **Only projects under the projects folder.** The editor passes the path of
-  the project, and the container has no other folders. On Windows the
+  the project, and the container has no other folders. For another project the
+  editor shows an error that names the projects folder. On Windows the
   projects folder is mounted at `/projects` in the container, and
   `opencode/acp-path-bridge.ts` rewrites the paths in the ACP messages in
   both directions.
+- **An editor on Windows, with Local-LLM in WSL.** The page Hulp of
+  `local-llm ui` shows the settings for Zed and for JetBrains Air (2026.3 or
+  later), which start the agent in WSL. The project may be open by its Windows
+  path on any drive, such as `C:\Users\ann\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
+  the bridge rewrites it, and answers with Windows paths once the editor has
+  sent one. The older name `\\wsl$\` works too. `verify` opens a project
+  this way, from Windows. This has not been tested with a real editor yet.
 - **Run `setup` first.** The first start builds the images, which takes
   minutes, and the editor shows no progress meanwhile.
 - **A project's own OpenCode config is ignored**: its `opencode.json(c)`, its
@@ -564,7 +572,8 @@ port, run `setup` in the terminal. The page leaves out git's setting
 
 The page is in Dutch or English: the first of the languages of your browser that
 it knows, which are usually those of your system, or else English. At the top
-you can choose one yourself. An error of a command is always shown in English,
+you can choose one yourself, and choose between light and dark, which else also
+follows your system. An error of a command is always shown in English,
 as the command prints it. To add a language, write a file such as
 `cli/ui/texts-en.js` and add it to `LANGUAGES` in `cli/ui/language.js`.
 
@@ -582,7 +591,9 @@ You also type [your coding rules](#your-coding-rules) there. The page keeps them
 in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
 A file that you choose there is copied into the text box, because a browser does not
 tell the page its path. To keep using a file of your own, name it in `rulesFile`.
-The rules of one project are in the same part of the page.
+The rules of one project are in the same part of the page. The buttons Bladeren
+(Browse) show the names of folders and text files on your computer, so you can
+choose a path instead of typing it.
 
 Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The

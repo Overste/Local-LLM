@@ -15,11 +15,23 @@ test("each editor starts Local-LLM itself, also from source, where Bun runs it",
     expect(agent.args).toEqual(["acp"]);
 });
 
-test("the page knows when Local-LLM runs in WSL", () => {
+test("in WSL the help also has the settings for an editor on Windows", () => {
     const wslHost = { ...linuxHost, env: { WSL_DISTRO_NAME: "Ubuntu" } };
-    expect(readHelp(wslHost).runsInWsl).toBe(true);
-    expect(readHelp(linuxHost).runsInWsl).toBe(false);
-    expect(readHelp(windowsHost).runsInWsl).toBe(false);
+    const [zed, jetbrains] = readHelp(wslHost).windowsEditors;
+
+    const [zedAgent] = Object.values(JSON.parse(zed.snippet).agent_servers) as { command: string; args: string[] }[];
+    expect(zedAgent.command).toBe("wsl.exe");
+    expect(zedAgent.args.slice(0, 3)).toEqual(["-d", "Ubuntu", "--exec"]);
+    expect(path.basename(zedAgent.args[3])).toBe("local-llm");
+    expect(zedAgent.args[4]).toBe("acp");
+
+    const [jetbrainsAgent] = Object.values(JSON.parse(jetbrains.snippet).agent_servers) as Record<string, unknown>[];
+    expect(jetbrainsAgent.execution_environment).toEqual({ type: "wsl" });
+});
+
+test("outside WSL there are no other settings for an editor on Windows", () => {
+    expect(readHelp(linuxHost).windowsEditors).toEqual([]);
+    expect(readHelp(windowsHost).windowsEditors).toEqual([]);
 });
 
 test("the names of buttons and pages in the help are those of the page", () => {

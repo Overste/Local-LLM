@@ -4,6 +4,7 @@ import { makeModelChoice } from "./install-form.js";
 import { translate } from "./language.js";
 import { accessCommand, describeProblem, otherModelChoices, parseConnectionLine, portError } from "./other-computer-text.js";
 import { callServer } from "./server.js";
+import { makeBrowseButton } from "./settings-page.js";
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
@@ -160,6 +161,7 @@ export async function openOtherComputer(whenStarted) {
     }
 }
 
+element("other-folder-row").append(makeBrowseButton("folder", element("other-folder"), translate("Projectenmap")));
 element("other-system").addEventListener("change", showAccessCommand);
 element("other-server").addEventListener("change", () => {
     element("other-port").value = DEFAULT_PORTS[element("other-server").value];

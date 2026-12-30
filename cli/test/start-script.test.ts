@@ -63,6 +63,22 @@ testOnUnix("the start script finds its checkout through symbolic links", () => {
     expect(result.stdout).toBe(`${TOOL_VERSION}\n`);
 });
 
+// As when an editor on Windows starts it in WSL.
+testOnUnix("the start script finds Bun in the home folder when PATH lacks it", () => {
+    const homeDir = path.join(tempDir, "home");
+    const bunDir = path.join(homeDir, ".bun", "bin");
+    fs.mkdirSync(bunDir, { recursive: true });
+    fs.symlinkSync(process.execPath, path.join(bunDir, "bun"));
+
+    const result = spawnSync(path.join(checkoutDir, "bin", "local-llm"), ["version"], {
+        encoding: "utf8",
+        env: { HOME: homeDir, PATH: "/usr/bin:/bin" },
+    });
+
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(`${TOOL_VERSION}\n`);
+});
+
 testOnUnix("the start script passes on the exit code of the CLI", () => {
     const result = spawnSync(path.join(checkoutDir, "bin", "local-llm"), ["no-such-command"], { encoding: "utf8" });
 

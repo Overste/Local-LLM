@@ -1,15 +1,19 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { toWindowsPath } from "../../../opencode/acp-path-rewrite.ts";
+import { sessionProblem } from "../acp-probe.ts";
 import { configFilePath, foundCodeProblem, loadConfig } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import type { HarnessConfig } from "../config.ts";
 import { composeFileArgs, hasTestCommands, runCompose, TEST_SOCKET } from "../docker.ts";
 import type { ComposeContext } from "../docker.ts";
+import { acpCommandOnWindows } from "../editors.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
 import { contextResult, parseLoadedContext } from "../model-context.ts";
 import { endpointAnswers, modelServerUrl, unreachableEndpointError } from "../model-server.ts";
 import { info } from "../output.ts";
-import { prepareRun } from "../prepare.ts";
+import { prepareRun, runsFromSource } from "../prepare.ts";
 import { runCommand } from "../process-runner.ts";
 import type { CommandResult } from "../process-runner.ts";
 import {
@@ -30,9 +34,12 @@ import {
 } from "../verify-events.ts";
 import { checkLlamaServerContext, checkLlamaServerFetchesNoUrls } from "../server-checks.ts";
 import type { CheckResult, ToolUse } from "../verify-events.ts";
+import { programPath } from "../ui/help.ts";
+import { WINDOWS_WSL_PROGRAM, wslDistro } from "../wsl.ts";
 import { containerRunArgs, currentContainerOwner, gitReadOnlyMounts, hostToContainerPath } from "./opencode.ts";
 
 const CONTAINER_TIMEOUT_MS = 600_000;
+const EDITOR_SESSION_TIMEOUT_MS = 120_000;
 const MODEL_SERVER_TIMEOUT_MS = 10_000;
 const MAXIMUM_DETAIL_LENGTH = 300;
 const PROXY_URL = "http://ollama:11434";
@@ -531,6 +538,36 @@ function checkTestRunner(state: VerifyState, folder: ProbeFolder): CheckResult {
     return pass(name);
 }
 
+async function checkEditorSession(folder: ProbeFolder): Promise<CheckResult> {
+    const name = "an editor can open a project";
+    const command = [process.execPath, "acp"];
+    if (runsFromSource()) {
+        command.splice(1, 0, path.resolve(import.meta.dir, "..", "main.ts"));
+    }
+    const problem = await sessionProblem(command, folder.hostPath, EDITOR_SESSION_TIMEOUT_MS);
+    if (problem !== null) {
+        return fail(name, problem);
+    }
+    return pass(name);
+}
+
+// The whole way of an editor on Windows: Windows starts the agent in WSL, and the project has its
+// Windows path.
+async function checkWindowsEditorSession(state: VerifyState, folder: ProbeFolder, distro: string): Promise<CheckResult> {
+    const name = "an editor on Windows can open a project";
+    const { projectsDir, windowsProjectsDir } = state.context;
+    if (windowsProjectsDir === projectsDir) {
+        return fail(name, `the Windows name of ${projectsDir} is not known; see the message of wslpath above`);
+    }
+    const [, ...args] = acpCommandOnWindows(programPath(), distro);
+    const windowsFolder = toWindowsPath(folder.hostPath, { linuxProjectsDir: projectsDir, windowsProjectsDir });
+    const problem = await sessionProblem([WINDOWS_WSL_PROGRAM, ...args], windowsFolder, EDITOR_SESSION_TIMEOUT_MS);
+    if (problem !== null) {
+        return fail(name, `${windowsFolder}: ${problem}`);
+    }
+    return pass(name);
+}
+
 async function checkToolCall(state: VerifyState): Promise<CheckResult> {
     const name = "the model returns a tool call";
     const url = `${modelServerUrl(state.config)}/v1/chat/completions`;
@@ -859,6 +896,15 @@ export async function runVerify(host: HostInfo, options: { agentChecks: boolean 
             record(checkTestRunner(state, folder));
         });
     }
+
+    await withProbeFolder(state, "editor", async (folder) => {
+        record(await checkEditorSession(folder));
+        const distro = wslDistro(host);
+        // Without the Windows drive in WSL, this cannot start a program of Windows.
+        if (distro !== null && existsSync(WINDOWS_WSL_PROGRAM)) {
+            record(await checkWindowsEditorSession(state, folder, distro));
+        }
+    });
 
     await withProbeFolder(state, "tools", (folder) => {
         record(checkOfferedTools(state, folder, "build", BUILD_AGENT_TOOLS));

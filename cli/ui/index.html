@@ -20,7 +20,10 @@
                 <a href="#systeem" id="system-tab">Systeem</a>
                 <a href="#hulp" id="help-tab">Hulp</a>
             </nav>
-            <select class="language" id="language" aria-label="Taal"></select>
+            <div class="page-choices">
+                <select class="page-choice" id="theme" aria-label="Thema"></select>
+                <select class="page-choice" id="language" aria-label="Taal"></select>
+            </div>
         </header>
 
         <main id="status-page">
@@ -60,7 +63,7 @@
                     <p>Draait je model op deze pc, maar op een andere poort? Typ dan <span class="mono">local-llm setup</span> in de terminal.</p>
                     <button type="button" class="button main" id="install-look-again">Opnieuw kijken</button>
                 </div>
-                <p>Draait je model op een andere pc? <a href="#andere-pc">Verbind die pc in drie stappen</a>.</p>
+                <p class="other-link">Draait je model op een andere pc? <a href="#andere-pc">Verbind die pc in drie stappen</a>.</p>
                 <p id="install-problem" class="bad lines" aria-live="polite"></p>
                 <form class="card install" id="install-form" hidden>
                     <div>
@@ -195,7 +198,7 @@
                         <button type="button" class="button" id="save" disabled>Opslaan</button>
                     </div>
                 </div>
-                <p class="card">Draait je model op een andere pc, of wil je dat? <a href="#andere-pc">Model op een andere pc instellen</a>.</p>
+                <p class="card other-link">Draait je model op een andere pc, of wil je dat? <a href="#andere-pc">Model op een andere pc instellen</a>.</p>
                 <p class="quiet">Alles wordt bewaard in <span class="mono" id="settings-file"></span>.</p>
             </div>
         </main>
@@ -260,7 +263,9 @@
                     <h2>3. Kies een model</h2>
                     <div id="other-folder-box" hidden>
                         <label class="field-label" for="other-folder">Projectenmap op deze pc</label>
-                        <input class="field mono" id="other-folder" autocomplete="off" spellcheck="false" aria-describedby="other-folder-error other-folder-help">
+                        <div class="search" id="other-folder-row">
+                            <input class="field mono" id="other-folder" autocomplete="off" spellcheck="false" aria-describedby="other-folder-error other-folder-help">
+                        </div>
                         <p class="field-error" id="other-folder-error" aria-live="polite"></p>
                         <p class="field-help" id="other-folder-help">De agent ziet alleen deze map en kan alleen hier bestanden wijzigen.</p>
                     </div>
@@ -330,9 +335,15 @@
 
                 <section class="card">
                     <h2>Koppelen aan je editor</h2>
-                    <p>Je kunt de agent ook in je editor gebruiken. Kies je editor, kopieer de instelling en start de editor opnieuw.</p>
-                    <p class="help-warning" id="help-wsl" hidden>Local-LLM draait op deze pc in WSL. Deze koppeling werkt alleen met een editor die zelf ook in WSL draait. Met een editor op Windows gebruik je de agent in de terminal.</p>
+                    <p>Je kunt de agent ook in je editor gebruiken. Kies je editor, kopieer de instelling en start de editor opnieuw. Open daarna een project uit je projectenmap, want alleen die map kan de agent zien.</p>
                     <p id="help-message" class="bad" aria-live="polite"></p>
+                    <div id="help-windows" hidden>
+                        <h3>Je editor draait op Windows</h3>
+                        <p>Local-LLM draait op deze pc in WSL. Je editor op Windows start de agent daar. Je kunt een project gewoon openen vanaf elke Windows-schijf, zoals C: of D:.</p>
+                        <p class="help-warning">Dit is nieuw en nog niet op een echte pc getest. Werkt het niet, gebruik de agent dan in de terminal.</p>
+                        <div id="help-windows-editors"></div>
+                        <h3>Je editor draait in WSL</h3>
+                    </div>
                     <div id="help-editors"></div>
                 </section>
 
