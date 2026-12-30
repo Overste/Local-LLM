@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,10 @@ import type { HostInfo } from "../src/host.ts";
 import { parseGraphicsCards, parseLoadedModels, readSystem } from "../src/ui/system.ts";
 import { describeContainer, describeLoadedModel, describeUse } from "../ui/system-text.js";
 import { linuxHost } from "./hosts.ts";
+
+// These tests start the real docker command, and its first start on Windows takes seconds. The code
+// itself waits at most 10 seconds for each command.
+setDefaultTimeout(30_000);
 
 const GIGABYTE = 1024 ** 3;
 
