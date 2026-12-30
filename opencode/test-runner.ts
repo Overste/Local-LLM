@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the test command of a project, for the plugin test-after-change.ts. It is the only program of
+// Runs the test command of a project, for the plugin check-after-change.ts. It is the only program of
 // the container "test-runner" in compose.yaml, which cannot change the projects: it sees them
 // read-only, copies the project, and runs the command in the copy. So a test that the agent wrote
 // can do no more than fail.

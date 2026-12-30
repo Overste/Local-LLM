@@ -32,7 +32,7 @@ const listedFiles = [
     "opencode/opencode.json.tmpl",
 ];
 
-const listedFolders = ["opencode/config/agents", "opencode/config/plugins", "opencode/config/search"];
+const listedFolders = ["opencode/config/agents", "opencode/config/checks", "opencode/config/plugins", "opencode/config/search"];
 
 function listFolder(folder: string): string[] {
     const folderPath = path.join(repoRoot, ...folder.split("/"));

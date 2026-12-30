@@ -88,10 +88,17 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
     if (base === null) {
         throw new HarnessError("model.ollamaBase is not set, so there is no base model to build from");
     }
-
-    const url = modelServerUrl(config) + "/api/create";
     const { name, contextTokens, sampling, draftTokens } = config.model;
-    const request = ollamaCreateRequest(name, base, contextTokens, sampling, draftTokens);
+    await sendCreateRequest(config, ollamaCreateRequest(name, base, contextTokens, sampling, draftTokens));
+}
+
+// The sampling and draft tokens of the config are for the other model, so this one keeps its own.
+export async function createOllamaReviewModel(config: HarnessConfig, name: string, base: string): Promise<void> {
+    await sendCreateRequest(config, ollamaCreateRequest(name, base, config.model.contextTokens, {}, null));
+}
+
+async function sendCreateRequest(config: HarnessConfig, request: OllamaCreateRequest): Promise<void> {
+    const url = modelServerUrl(config) + "/api/create";
     let response: Response;
     try {
         response = await fetch(url, {
@@ -109,7 +116,7 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
 
     const body = await response.text();
     if (response.status === 404 || body.toLowerCase().includes("not found")) {
-        throw new HarnessError(`Ollama does not have the base model ${base}: ${body.trim()}`, `ollama pull ${base}`);
+        throw new HarnessError(`Ollama does not have the base model ${request.from}: ${body.trim()}`, `ollama pull ${request.from}`);
     }
     throw new HarnessError(`POST ${url} answered ${response.status}: ${body.trim()}`);
 }

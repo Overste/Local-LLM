@@ -22,7 +22,7 @@ const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
 const MAXIMUM_RULES_FILE_BYTES = 100_000;
 
-const WIDE_KINDS = ["path", "projects", "lines", "long-text"];
+const WIDE_KINDS = ["path", "projects", "lines", "long-text", "paragraph"];
 
 let settings = null;
 // What Ollama itself is set to, or null until the server told.
@@ -165,6 +165,21 @@ function makeModelInput(field) {
     return makeSelect(field, names.map((name) => ({ value: name, label: name })));
 }
 
+// Like the model of the agent, but it may stay the same one.
+function makeOtherModelInput(field) {
+    const isSavedServer = draft["model.serverKind"] === saved["model.serverKind"];
+    if (!isSavedServer || settings.models.length === 0) {
+        const input = makeInput(field);
+        input.placeholder = translate("Hetzelfde model");
+        return input;
+    }
+    const chosenName = draft[field.name];
+    const isMissing = chosenName !== "" && !settings.models.includes(chosenName);
+    const names = isMissing ? [chosenName, ...settings.models] : settings.models;
+    const choices = names.map((name) => ({ value: name, label: name }));
+    return makeSelect(field, [{ value: "", label: "Hetzelfde model" }, ...choices]);
+}
+
 function makeCheckbox(label, isChecked, onChange) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -195,6 +210,16 @@ function makeLines(field) {
     textArea.className = "field mono";
     textArea.rows = 4;
     textArea.spellcheck = false;
+    textArea.placeholder = translate(field.example);
+    textArea.value = draft[field.name];
+    textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
+    return textArea;
+}
+
+function makeParagraph(field) {
+    const textArea = document.createElement("textarea");
+    textArea.className = "field";
+    textArea.rows = 4;
     textArea.placeholder = translate(field.example);
     textArea.value = draft[field.name];
     textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
@@ -263,11 +288,17 @@ function makeFieldInput(field) {
     if (field.kind === "model") {
         return makeModelInput(field);
     }
+    if (field.kind === "other-model") {
+        return makeOtherModelInput(field);
+    }
     if (field.kind === "lines") {
         return makeLines(field);
     }
     if (field.kind === "long-text") {
         return makeLongText(field);
+    }
+    if (field.kind === "paragraph") {
+        return makeParagraph(field);
     }
     return makeInput(field);
 }

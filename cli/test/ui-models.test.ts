@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
+import { builtModelNames, loadOwnConfig, parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { ModelManager } from "../src/ui/models.ts";
@@ -223,4 +223,14 @@ test("suggestions are models, or the versions of a model after its name", () => 
     expect(suggestionAddress("gemma4:e4")).toBe("/api/models/versions?name=gemma4");
     expect(suggestionAddress("gpt-oss:120b-cloud")).toBeNull();
     expect(suggestionAddress("hf.co/someone/model:Q4")).toBeNull();
+});
+
+test("the model of the review cannot be removed", async () => {
+    saveConfig(host, { ...config, harness: { ...config.harness, review: { ...config.harness.review, model: "qwen3.5:9b" } } });
+    expect(new ModelManager(host, cardOf8Gigabytes).remove("qwen3.5:9b")).rejects.toThrow("the agent uses");
+});
+
+test("the list leaves out the model that up builds for the review", async () => {
+    saveConfig(host, { ...config, model: { ...config.model, name: "coder" }, harness: { ...config.harness, review: { ...config.harness.review, model: "gemma4:e4b" } } });
+    expect(builtModelNames(loadOwnConfig(host), host)).toEqual(["coder", "coder-review"]);
 });

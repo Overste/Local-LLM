@@ -58,6 +58,12 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "harness.reasoningEffort.plan": "text-or-null",
     "harness.reasoningEffort.explore": "text-or-null",
     "harness.reasoningEffort.review": "text-or-null",
+    "harness.review": "json",
+    "harness.review.when": "text",
+    "harness.review.minimumLines": "json",
+    "harness.review.rounds": "json",
+    "harness.review.instructions": "text-or-null",
+    "harness.review.model": "text-or-null",
     "harness.memoryGigabytes": "json",
     "harness.testMinutes": "json",
 };

@@ -98,10 +98,39 @@ export interface HarnessSettings {
     // How long each agent thinks. null leaves it to model.reasoningEffort. See
     // opencode/config/plugins/agent-thinking.ts.
     reasoningEffort: AgentReasoningEffort;
+    // When the review agent checks a change of build: see opencode/config/checks/review-change.ts.
+    review: ReviewSettings;
     // The most memory that the opencode container may use, and so may the test runner.
     memoryGigabytes: number;
     // A run of the command in testCommands stops after this many minutes.
     testMinutes: number;
+}
+
+// The name that OpenCode asks the server for, or null when review uses the model of the other agents.
+// Ollama gives a model a small context unless a build sets another, so up builds it as for the others.
+export function reviewModelName(config: HarnessConfig): string | null {
+    const chosenModel = config.harness.review.model;
+    if (chosenModel === null || config.model.serverKind !== "ollama") {
+        return chosenModel;
+    }
+    return `${config.model.name.replace(/:latest$/, "").replaceAll(":", "-")}-review`;
+}
+
+export const REVIEW_MOMENTS = ["agent-decides", "always", "never"] as const;
+
+export interface ReviewSettings {
+    // "agent-decides": build starts the review itself, or skips it. "always": it starts by itself
+    // after each change. The other fields, except model, apply only then.
+    when: (typeof REVIEW_MOMENTS)[number];
+    // A change of fewer lines is not reviewed on its own.
+    minimumLines: number;
+    // The most reviews for one message. With 1, build reports the problems and repairs none.
+    rounds: number;
+    // What the review agent must look at, next to the coding rules and bugs.
+    instructions: string | null;
+    // A model of its own for the review agent, on the same server. null: the model of the others.
+    // For Ollama, up builds the model that the agent uses from this one: see reviewModelName.
+    model: string | null;
 }
 
 export interface AgentReasoningEffort {
@@ -129,6 +158,7 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     summarizeAt: 0.85,
     foundCode: true,
     reasoningEffort: { build: null, plan: null, explore: null, review: null },
+    review: { when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null, model: null },
     memoryGigabytes: 8,
     testMinutes: 5,
 };
@@ -142,9 +172,14 @@ const HARNESS_FIELD_NAMES = [
     "summarizeAt",
     "foundCode",
     "reasoningEffort",
+    "review",
     "memoryGigabytes",
     "testMinutes",
 ];
+
+const REVIEW_FIELD_NAMES = Object.keys(DEFAULT_HARNESS_SETTINGS.review);
+// They go along with each review, so long ones leave less room for the code.
+const MAXIMUM_REVIEW_INSTRUCTIONS_LENGTH = 4000;
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 const MAXIMUM_KEEP_ALIVE_MINUTES = 1440;
@@ -544,6 +579,49 @@ function parseSteps(value: unknown, source: string): AgentSteps {
     return result;
 }
 
+function parseReviewMoment(value: unknown, source: string): ReviewSettings["when"] {
+    for (const moment of REVIEW_MOMENTS) {
+        if (value === moment) {
+            return moment;
+        }
+    }
+    throw configError(source, "harness.review.when", `must be one of ${REVIEW_MOMENTS.join(", ")}, not ${describeValue(value)}`);
+}
+
+function parseReview(value: unknown, source: string): ReviewSettings {
+    const result: ReviewSettings = { ...DEFAULT_HARNESS_SETTINGS.review };
+    if (value === undefined) {
+        return result;
+    }
+    const review = requireRecord(value, source, "harness.review");
+    for (const name of Object.keys(review)) {
+        if (!REVIEW_FIELD_NAMES.includes(name)) {
+            throw configError(source, `harness.review.${name}`, `is not a review setting; use ${REVIEW_FIELD_NAMES.join(", ")}`);
+        }
+    }
+
+    if (review.when !== undefined) {
+        result.when = parseReviewMoment(review.when, source);
+    }
+    if (review.minimumLines !== undefined) {
+        result.minimumLines = requireInteger(review.minimumLines, source, "harness.review.minimumLines", 1, 10000);
+    }
+    if (review.rounds !== undefined) {
+        result.rounds = requireInteger(review.rounds, source, "harness.review.rounds", 1, 5);
+    }
+    if (review.model !== undefined) {
+        result.model = requireNullableNonEmptyString(review.model, source, "harness.review.model");
+    }
+    if (review.instructions !== undefined) {
+        const field = "harness.review.instructions";
+        result.instructions = requireNullableNonEmptyString(review.instructions, source, field);
+        if (result.instructions !== null && result.instructions.length > MAXIMUM_REVIEW_INSTRUCTIONS_LENGTH) {
+            throw configError(source, field, `must be at most ${MAXIMUM_REVIEW_INSTRUCTIONS_LENGTH} characters long`);
+        }
+    }
+    return result;
+}
+
 function parseHarness(value: unknown, source: string, contextTokens: number): HarnessSettings {
     // A config from before this field has none: OpenCode gets the defaults.
     if (value === undefined) {
@@ -562,6 +640,7 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
         ...DEFAULT_HARNESS_SETTINGS,
         steps: parseSteps(harness.steps, source),
         reasoningEffort: parseAgentReasoningEffort(harness.reasoningEffort, source),
+        review: parseReview(harness.review, source),
     };
     if (harness.toolOutputLines !== undefined) {
         result.toolOutputLines = requireInteger(harness.toolOutputLines, source, "harness.toolOutputLines", 50, 10000);
@@ -677,10 +756,25 @@ export function useProfile(config: HarnessConfig, name: string | null, host: Hos
     return result;
 }
 
-// The model of the config itself and those of its profiles.
-export function modelsOfProfiles(ownConfig: HarnessConfig, host: HostInfo): ModelSettings[] {
+// The config itself and what each of its profiles makes of it.
+export function configsOfProfiles(ownConfig: HarnessConfig, host: HostInfo): HarnessConfig[] {
     const profileNames = [null, ...Object.keys(ownConfig.profiles)];
-    return profileNames.map((name) => useProfile(ownConfig, name, host).model);
+    return profileNames.map((name) => useProfile(ownConfig, name, host));
+}
+
+// The models that up builds in Ollama, for each profile. They are copies with the settings of the agents.
+export function builtModelNames(ownConfig: HarnessConfig, host: HostInfo): string[] {
+    const names: string[] = [];
+    for (const config of configsOfProfiles(ownConfig, host)) {
+        if (config.model.ollamaBase !== null) {
+            names.push(config.model.name);
+        }
+        const reviewModel = reviewModelName(config);
+        if (config.model.serverKind === "ollama" && reviewModel !== null) {
+            names.push(reviewModel);
+        }
+    }
+    return names;
 }
 
 function chosenProfile(config: HarnessConfig, host: HostInfo): string | null {
@@ -772,6 +866,10 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
         if (harnessOverride.reasoningEffort !== undefined) {
             const effortOverride = requireRecord(harnessOverride.reasoningEffort, source, "harness.reasoningEffort");
             harness.reasoningEffort = { ...base.harness.reasoningEffort, ...effortOverride };
+        }
+        if (harnessOverride.review !== undefined) {
+            const reviewOverride = requireRecord(harnessOverride.review, source, "harness.review");
+            harness.review = { ...base.harness.review, ...reviewOverride };
         }
         merged.harness = harness;
     }

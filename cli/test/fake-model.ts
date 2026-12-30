@@ -38,7 +38,9 @@ interface ToolCall {
 interface ScriptedReply {
     prompt: RegExp;
     // callNumber counts the calls for this prompt from 0.
-    toolCall: (match: RegExpMatchArray, callNumber: number) => ToolCall;
+    toolCall: (match: RegExpMatchArray, callNumber: number) => ToolCall | null;
+    // The text after the call, FINAL_TEXT when not set.
+    finalText?: (prompt: string) => string;
     // How often the model makes the call, one after another. 1 when not set.
     times?: number;
 }
@@ -56,10 +58,30 @@ const scriptedReplies: ScriptedReply[] = [
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {
-        // Not from verify but from the plugin test-after-change.ts, for the CI step that breaks a
+        // Not from verify but from the plugin check-after-change.ts, for the CI step that breaks a
         // test. The output of that test names the file and the text that it wants.
         prompt: /^The tests of \S+ fail after your change\.[\s\S]*WANTED: (\S+) with (\S+)/,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
+    },
+    {
+        // The review that check-after-change.ts starts, for the CI step with harness.review. It wants
+        // the file reviewed.txt, and is content when that is the file it must review.
+        prompt: /^Another agent changed these files\./,
+        toolCall: () => ({ name: "shell", arguments: { command: "git status" } }),
+        finalText: (prompt) => {
+            if (prompt.includes("- reviewed.txt")) {
+                return "No problems found.";
+            }
+            return "pump.txt:1 - reviewed.txt is missing - add it";
+        },
+    },
+    {
+        prompt: /^Another agent reviewed your change and found problems:[\s\S]*(reviewed\.txt) is missing[\s\S]*Check each one in the code/,
+        toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: "yes" } }),
+    },
+    {
+        prompt: /^The review of your change is done and found no problems\./,
+        toolCall: () => null,
     },
     {
         // checkSyntaxCheck: the JSON object without its closing brace.
@@ -115,12 +137,19 @@ function messageText(message: ChatMessage): string {
     return texts.join("\n");
 }
 
-// The tool call for this request, or null for a text reply. Throws for a prompt it does not know.
-function plannedToolCall(request: ChatRequest): ToolCall | null {
+interface PlannedReply {
+    // null for a text reply.
+    toolCall: ToolCall | null;
+    text: string;
+}
+
+// Throws for a prompt it does not know.
+function planReply(request: ChatRequest): PlannedReply {
+    const textReply: PlannedReply = { toolCall: null, text: FINAL_TEXT };
     const tools = request.tools ?? [];
     const messages = request.messages ?? [];
     if (tools.length === 0) {
-        return null;
+        return textReply;
     }
     // Since the last prompt: a plugin can send one of its own after the agent's work.
     let toolResultCount = 0;
@@ -146,19 +175,19 @@ function plannedToolCall(request: ChatRequest): ToolCall | null {
         }
         // One tool call per prompt, or "times" calls: after the last result, the agent's turn ends.
         const times = scriptedReply.times ?? 1;
-        if (toolResultCount >= times) {
-            return null;
+        const toolCall = toolResultCount < times ? scriptedReply.toolCall(match, toolResultCount) : null;
+        if (toolCall === null) {
+            return { toolCall: null, text: scriptedReply.finalText?.(prompt) ?? FINAL_TEXT };
         }
-        const toolCall = scriptedReply.toolCall(match, toolResultCount);
         const offeredNames = tools.map((tool) => tool.function.name);
         if (!offeredNames.includes(toolCall.name)) {
             throw new Error(`the request does not offer the tool ${toolCall.name}; it offers ${offeredNames.join(", ")}`);
         }
-        return toolCall;
+        return { toolCall, text: FINAL_TEXT };
     }
     // After a tool result, the turn ends also for a prompt without a scripted reply.
     if (toolResultCount > 0) {
-        return null;
+        return textReply;
     }
     throw new Error(`no scripted reply for the prompt ${JSON.stringify(prompt.slice(0, LOGGED_CHARACTERS))}`);
 }
@@ -183,10 +212,10 @@ function streamChunk(delta: Record<string, unknown>, finishReason: string | null
     return `data: ${JSON.stringify(chunk)}\n\n`;
 }
 
-function streamedReply(toolCall: ToolCall | null): Response {
+function streamedReply({ toolCall, text }: PlannedReply): Response {
     let body = streamChunk({ role: "assistant" }, null);
     if (toolCall === null) {
-        body += streamChunk({ content: FINAL_TEXT }, null);
+        body += streamChunk({ content: text }, null);
         body += streamChunk({}, "stop");
     } else {
         const callWithIndex = { index: 0, ...openAiToolCall(toolCall) };
@@ -197,8 +226,8 @@ function streamedReply(toolCall: ToolCall | null): Response {
     return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
 }
 
-function wholeReply(toolCall: ToolCall | null): Response {
-    let message: Record<string, unknown> = { role: "assistant", content: FINAL_TEXT };
+function wholeReply({ toolCall, text }: PlannedReply): Response {
+    let message: Record<string, unknown> = { role: "assistant", content: text };
     let finishReason = "stop";
     if (toolCall !== null) {
         message = { role: "assistant", content: null, tool_calls: [openAiToolCall(toolCall)] };
@@ -215,24 +244,25 @@ function wholeReply(toolCall: ToolCall | null): Response {
 
 async function answerChat(request: Request): Promise<Response> {
     const chatRequest = (await request.json()) as ChatRequest;
-    let toolCall: ToolCall | null;
+    let reply: PlannedReply;
     try {
-        toolCall = plannedToolCall(chatRequest);
+        reply = planReply(chatRequest);
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         console.error(`fake-model: ${reason}`);
         return new Response(`fake-model: ${reason}\n`, { status: 500 });
     }
 
+    const { toolCall, text } = reply;
     if (toolCall === null) {
-        console.log(`fake-model: text "${FINAL_TEXT}"`);
+        console.log(`fake-model: text "${text}"`);
     } else {
         console.log(`fake-model: ${toolCall.name} ${JSON.stringify(toolCall.arguments)}`);
     }
     if (chatRequest.stream === true) {
-        return streamedReply(toolCall);
+        return streamedReply(reply);
     }
-    return wholeReply(toolCall);
+    return wholeReply(reply);
 }
 
 Bun.serve({

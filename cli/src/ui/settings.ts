@@ -1,11 +1,12 @@
 import { PathFieldError } from "../commands/config-check.ts";
 import { changeConfig, type ConfigChange } from "../commands/config-set.ts";
-import { ConfigFieldError, isRecord, modelsOfProfiles, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
+import { builtModelNames, ConfigFieldError, isRecord, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
 import { findLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo, type OperatingSystem } from "../host.ts";
 import { listModels } from "../model-server.ts";
 import type { HarnessError } from "../output.ts";
 import type { CommandRunner } from "../process-runner.ts";
+import { sameModelName } from "../setup-detect.ts";
 import { readRules, type UiRules } from "./rules.ts";
 import type { Problem } from "./status.ts";
 
@@ -55,10 +56,8 @@ async function modelsToChoose(config: HarnessConfig, host: HostInfo): Promise<st
     } catch {
         return [];
     }
-    const builtNames = modelsOfProfiles(config, host)
-        .filter((model) => model.ollamaBase !== null)
-        .map((model) => model.name);
-    return names.filter((name) => !builtNames.includes(name.replace(/:latest$/, ""))).sort();
+    const builtNames = builtModelNames(config, host);
+    return names.filter((name) => !builtNames.some((builtName) => sameModelName(name, builtName))).sort();
 }
 
 export function foundLanguages(projectsDir: string, host: HostInfo): FoundLanguage[] {

@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { configFilePath, modelServerPort } from "../config.ts";
+import { configFilePath, modelServerPort, reviewModelName } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, hasTestCommands, runCompose, type ComposeContext } from "../docker.ts";
 import { buildImage, updateFoundLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
+    createOllamaReviewModel,
     endpointAnswers,
     portInUse,
     unreachableEndpointError,
@@ -109,6 +110,12 @@ export async function runUp(host: HostInfo): Promise<void> {
     if (config.model.serverKind === "ollama" && config.model.ollamaBase !== null) {
         info(`building the model ${config.model.name} from ${config.model.ollamaBase}`);
         await createOllamaModel(config);
+    }
+    const reviewModel = reviewModelName(config);
+    const reviewBase = config.harness.review.model;
+    if (config.model.serverKind === "ollama" && reviewModel !== null && reviewBase !== null) {
+        info(`building the model ${reviewModel} for the review from ${reviewBase}`);
+        await createOllamaReviewModel(config, reviewModel, reviewBase);
     }
     saveLastUpSettings(host, config);
     info("the model server is ready");

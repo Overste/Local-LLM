@@ -166,6 +166,15 @@ function chosenReasoningEfforts(config: HarnessConfig): Record<string, string> {
     return chosen;
 }
 
+// For the plugin check-after-change.ts. Empty: it then starts no review.
+function automaticReview(config: HarnessConfig): string {
+    const { when, minimumLines, rounds, instructions } = config.harness.review;
+    if (when !== "always") {
+        return "";
+    }
+    return JSON.stringify({ minimumLines, rounds, instructions });
+}
+
 export function composeEnvironment(context: ComposeContext): Record<string, string> {
     const { host, config, runtime } = context;
     const hostPath = pathFor(host);
@@ -176,7 +185,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         foundCode = "off";
     }
 
-    // Empty: the plugin test-after-change.ts then does nothing.
+    // Empty: the plugin check-after-change.ts then runs no tests.
     let testSocket = "";
     if (hasTestCommands(config)) {
         testSocket = TEST_SOCKET;
@@ -203,6 +212,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         RUN_DIR: context.runDir,
         FOUND_CODE: foundCode,
         TEST_SOCKET: testSocket,
+        REVIEW: automaticReview(config),
         AGENT_THINKING: JSON.stringify(chosenReasoningEfforts(config)),
         PROTECTED_FILES: JSON.stringify(config.protectedFiles),
         MEMORY_LIMIT: `${config.harness.memoryGigabytes}g`,

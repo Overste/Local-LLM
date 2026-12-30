@@ -233,6 +233,41 @@ export const GROUPS = [
         ],
         moreSections: [
             {
+                title: "Controle door een aparte agent",
+                explanation: "De agent review leest een wijziging na op fouten en op je codeerregels. Hij begint met een leeg gesprek en kan zelf niets wijzigen. Vindt hij iets, dan herstelt de agent build het.",
+                fields: [
+                    {
+                        name: "harness.review.when",
+                        kind: "choice",
+                        label: "Wanneer controleren",
+                        choices: [
+                            { value: "agent-decides", label: "De agent beslist zelf" },
+                            { value: "always", label: "Altijd na een wijziging" },
+                            { value: "never", label: "Nooit vanzelf" },
+                        ],
+                        help: "Beslist de agent zelf, dan slaat een klein model de controle soms over. Bij Altijd start Local-LLM de controle, na de tests. Je wacht dan langer op het antwoord. Het aantal regels, het aantal controles en de aandachtspunten gelden alleen bij Altijd.",
+                    },
+                    { name: "harness.review.minimumLines", kind: "number", label: "Controleren vanaf, in regels", minimum: 1, maximum: 10000, help: "Een kleinere wijziging wordt niet meteen gecontroleerd, maar telt mee bij de volgende. Met 10 slaat hij bijvoorbeeld een typefout over. Standaard 1: elke wijziging." },
+                    { name: "harness.review.rounds", kind: "number", label: "Meeste controles per vraag", minimum: 1, maximum: 5, help: "Bij 1 vertelt de agent alleen wat er mis is. Bij 2 herstelt hij het ook en volgt er nog een controle. Meer rondes duren langer. Standaard 2." },
+                    {
+                        name: "harness.review.model",
+                        kind: "other-model",
+                        label: "Model voor de controle",
+                        optional: true,
+                        help: "Een ander model maakt andere fouten, en ziet dus soms wat het eerste model mist. Passen niet allebei de modellen tegelijk in het geheugen van je GPU, dan moet Ollama steeds wisselen. Dat duurt per keer enkele seconden tot een minuut.",
+                    },
+                    {
+                        name: "harness.review.instructions",
+                        kind: "paragraph",
+                        label: "Waar de controle extra op let",
+                        optional: true,
+                        maximumLength: 4000,
+                        example: "Bijvoorbeeld:\n- Staat er een test bij elke nieuwe functie?\n- Komen er geen wachtwoorden in de logs?",
+                        help: "Dit komt bij je codeerregels, die de controle altijd al nagaat.",
+                    },
+                ],
+            },
+            {
                 title: "Hoelang de agent doorgaat",
                 explanation: "De agent werkt in stappen, zoals een bestand lezen, code wijzigen of een commando uitvoeren. Dit is het hoogste aantal stappen per vraag, zodat een model dat zich blijft herhalen vanzelf stopt. Stopt de agent te vroeg bij een grote taak, kies dan een hoger getal.",
                 fields: [
@@ -460,6 +495,9 @@ function fieldError(field, value, os) {
     }
     if (field.kind === "long-text" && value.length > MAXIMUM_RULES_LENGTH) {
         return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: MAXIMUM_RULES_LENGTH });
+    }
+    if (field.kind === "paragraph" && value.trim().length > field.maximumLength) {
+        return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: field.maximumLength });
     }
     if (field.kind === "model" && value.trim() === "") {
         return translate("Vul de naam van het model in.");

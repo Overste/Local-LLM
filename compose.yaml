@@ -130,8 +130,10 @@ services:
       EDITOR_MAY_USE_LINUX_PATHS: ${EDITOR_MAY_USE_LINUX_PATHS}
       # Read by the plugin found-code.ts: "on" or "off". See harness.foundCode in cli/src/config.ts.
       LOCAL_LLM_FOUND_CODE: ${FOUND_CODE}
-      # Read by the plugin test-after-change.ts. Empty when the config has no testCommands.
+      # Read by the plugin check-after-change.ts. Empty when the config has no testCommands.
       LOCAL_LLM_TEST_SOCKET: ${TEST_SOCKET}
+      # Read by the same plugin, as JSON. Empty when harness.review.when is not "always".
+      LOCAL_LLM_REVIEW: ${REVIEW}
       # Read by the plugin agent-thinking.ts, as JSON. "{}" when no agent has a value of its own.
       LOCAL_LLM_AGENT_THINKING: ${AGENT_THINKING}
       # Read by the plugin protect-files.ts, as a JSON list: protectedFiles of the config.
@@ -179,6 +181,8 @@ services:
       # The search that the plugin found-code.ts imports. Not in the plugins folder: OpenCode loads
       # each file in there as a plugin.
       - ./opencode/config/search:/home/opencode/.config/opencode/search:ro
+      # What the plugin check-after-change.ts imports.
+      - ./opencode/config/checks:/home/opencode/.config/opencode/checks:ro
       - opencode-data:/home/opencode/.local
       # Only the socket of test-runner. Read-only: the agent can connect to it, not replace it.
       - test-socket:/test-runner:ro
