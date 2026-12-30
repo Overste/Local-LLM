@@ -6,6 +6,7 @@ import { currentHost } from "../src/host.ts";
 import type { CommandResult } from "../src/process-runner.ts";
 import {
     authorizedKeysLine,
+    checkOllamaBase,
     checkRulesFile,
     expandHome,
     isValidSshHost,
@@ -33,6 +34,11 @@ test("input checks", () => {
     expect(parseContextTokens("16384")).toBe(16384);
     expect(isValidProjectName("my-app")).toBe(true);
     expect(isValidProjectName("../x")).toBe(false);
+});
+
+test("a model that runs on ollama.com is refused as the base of the agent", () => {
+    expect(checkOllamaBase("gemma4:e4b")).toEqual({ ok: true, value: "gemma4:e4b" });
+    expect(checkOllamaBase("kimi-k2.6:cloud").ok).toBe(false);
 });
 
 const noNetworkDrive = (): CommandResult => ({ status: 1, stdout: "", stderr: "" });
