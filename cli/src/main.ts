@@ -10,6 +10,7 @@ import { runUpdate } from "./commands/update.ts";
 import { runVerify } from "./commands/verify.ts";
 import { loadConfig } from "./config.ts";
 import { PROFILE_VARIABLE, TOOL_NAME, TOOL_VERSION } from "./constants.ts";
+import { repairCurrentFolder } from "./current-folder.ts";
 import { commandHelp, GENERAL_HELP, requestedHelp } from "./help.ts";
 import { currentHost } from "./host.ts";
 import { formatError, HarnessError } from "./output.ts";
@@ -143,5 +144,6 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+    repairCurrentFolder();
     process.exit(await main(process.argv.slice(2)));
 }

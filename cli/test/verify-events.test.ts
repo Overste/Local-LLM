@@ -13,6 +13,7 @@ import {
     parseRunStats,
     parseSessionId,
     parseToolUses,
+    repeatGuardResult,
     type ToolUse,
 } from "../src/verify-events.ts";
 
@@ -132,6 +133,40 @@ test("describeToolUses numbers the replies and names each call's command or path
         call("read", { path: "a.txt" }, "msg_b"),
     ]);
     expect(description).toBe("shell ls completed (reply 1), shell ls completed (reply 1), read a.txt completed (reply 2)");
+});
+
+function lsCall(refused: boolean): ToolUse {
+    const call = { tool: "shell", input: { command: "ls" }, output: "", messageId: "msg_a" };
+    if (refused) {
+        return { ...call, status: "error", error: "Not run: this is the third shell call in a row with the same input, and more." };
+    }
+    return { ...call, status: "completed", error: "" };
+}
+
+test("the repeat guard passes when the third ls is refused", () => {
+    expect(repeatGuardResult("x", [lsCall(false), lsCall(false), lsCall(true)]).status).toBe("pass");
+});
+
+test("the repeat guard passes when OpenCode prints the refused call first, as with calls side by side", () => {
+    expect(repeatGuardResult("x", [lsCall(true), lsCall(false), lsCall(false)]).status).toBe("pass");
+});
+
+test("the repeat guard passes when a fourth ls is refused too", () => {
+    expect(repeatGuardResult("x", [lsCall(true), lsCall(true), lsCall(false), lsCall(false)]).status).toBe("pass");
+});
+
+test("the repeat guard fails when three ls calls ran, or only one did", () => {
+    expect(repeatGuardResult("x", [lsCall(false), lsCall(false), lsCall(false)]).status).toBe("fail");
+    expect(repeatGuardResult("x", [lsCall(false), lsCall(true), lsCall(true)]).status).toBe("fail");
+});
+
+test("the repeat guard fails when ls failed for another reason", () => {
+    const failedCall = { ...lsCall(true), error: "ls: command not found" };
+    expect(repeatGuardResult("x", [lsCall(false), lsCall(false), failedCall]).status).toBe("fail");
+});
+
+test("fewer than three ls calls means the repeat guard was not tested", () => {
+    expect(repeatGuardResult("x", [lsCall(false), lsCall(false)]).detail).toContain("was not tested");
 });
 
 test("offered tools pass when each one is in the list", () => {
