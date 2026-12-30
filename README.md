@@ -1147,6 +1147,23 @@ bin/compare-models.sh --first-round  # 10 runs per model, with and without think
 bin/compare-models.sh <model> ...    # 30 runs for the best ones
 ```
 
+### Measuring the cache of the model server
+
+In each step the agent sends the whole conversation again. A model server that
+keeps what it has read only reads the new part, which makes the steps much
+faster. `bin/measure-cache.sh` shows in a few minutes whether yours does, with
+the model of your config:
+
+```sh
+bin/measure-cache.sh
+```
+
+It prints how many tokens of each step came from the cache, and says whether the
+cache works between the steps of one task, after another request in between, and
+at your next question. The last one can be lower with a model that thinks: many
+models leave their earlier thinking out once you ask something new, so the server
+reads again from there.
+
 ### Measuring the search
 
 What the search does not find, a small model rarely finds after it.
@@ -1599,6 +1616,8 @@ and run `ollama create autocomplete -f Modelfile`.
 | `eval/build-agent/` | How `bin/eval-build-agent.sh` and `bin/eval-build-agent-tasks.sh` measure, when the found code helps enough, the questions and the tasks |
 | `cli/scripts/measure-explore-search.ts` | Measure, without a model, how often the search finds the files of an answer |
 | `bin/eval-explore-search.sh` | Measure the search on three existing projects, without a model |
+| `bin/measure-cache.sh` | Measure whether the model server keeps what it has read between the steps of a task |
+| `cli/scripts/measure-prompt-cache.ts` | The measurement that `bin/measure-cache.sh` starts |
 | `bin/compare-models.sh` | Compare the models in `eval/models` as the `build` agent, on changes in code |
 | `bin/eval-build-agent.sh` | Measure whether the plugin `found-code.ts` helps the `build` agent, with your local model |
 | `cli/scripts/measure-build-agent.ts` | The measurement that `bin/eval-build-agent.sh` starts |
