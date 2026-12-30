@@ -124,11 +124,12 @@
                     <form id="models-search-form">
                         <label class="field-label" for="models-search">Zoek een model op ollama.com</label>
                         <div class="search">
-                            <input class="field" type="search" id="models-search" spellcheck="false" aria-describedby="models-search-error models-search-help">
+                            <input class="field" type="search" id="models-search" list="models-suggestions" autocomplete="off" spellcheck="false" aria-describedby="models-search-error models-search-help">
                             <button type="submit" class="button main" id="models-search-button">Zoeken</button>
                         </div>
+                        <datalist id="models-suggestions"></datalist>
                         <p class="field-error" id="models-search-error" aria-live="polite"></p>
-                        <p class="field-help" id="models-search-help">Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Je ziet alleen modellen die tools kunnen gebruiken. ollama.com ziet je zoekwoord en je internetadres, maar niets van je code.</p>
+                        <p class="field-help" id="models-search-help">Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Je ziet alleen modellen die tools kunnen gebruiken. Tijdens het typen komen er suggesties van ollama.com. Die site ziet dus wat je hier typt en je internetadres, maar niets van je code.</p>
                     </form>
                     <div class="list-top">
                         <h3 id="models-list-title" aria-live="polite">Aanbevolen</h3>
