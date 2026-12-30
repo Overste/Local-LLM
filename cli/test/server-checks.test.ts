@@ -31,6 +31,7 @@ function configFor(path: string, body: unknown): HarnessConfig {
         testCommands: {},
         projectRules: {},
         protectedFiles: [],
+        packages: [],
         harness: DEFAULT_HARNESS_SETTINGS,
     };
 }

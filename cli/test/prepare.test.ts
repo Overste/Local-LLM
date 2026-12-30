@@ -19,6 +19,7 @@ const config: HarnessConfig = {
     testCommands: {},
     projectRules: {},
     protectedFiles: [],
+    packages: [],
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 

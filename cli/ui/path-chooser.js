@@ -75,3 +75,17 @@ export function choosePath(kind, startPath, onChosen) {
     dialog.showModal();
     openFolder(startPath);
 }
+
+// The button that fills in the path of a chosen folder or file.
+export function makeBrowseButton(kind, input, subject) {
+    const button = makeButton("button", translate("Bladeren"), () => {
+        choosePath(kind, input.value, (path) => {
+            input.value = path;
+            // The same as when the user types it.
+            input.dispatchEvent(new Event("input"));
+            button.focus();
+        });
+    });
+    button.setAttribute("aria-label", translate("Bladeren voor {subject}", { subject }));
+    return button;
+}
