@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local-LLM</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="view.js"></script>
+</head>
+<body>
+    <div class="page">
+        <header class="top">
+            <strong class="product">Local-LLM</strong>
+            <span class="quiet" id="version"></span>
+            <div class="page-choices">
+                <select class="page-choice" id="theme" aria-label="Thema"></select>
+                <select class="page-choice" id="language" aria-label="Taal"></select>
+            </div>
+        </header>
+
+        <main id="login-page" hidden>
+            <h1>Meekijken met Local-LLM</h1>
+            <form class="card" id="login-form">
+                <label class="field-label" for="password">Wachtwoord</label>
+                <div class="search">
+                    <input class="field" type="text" id="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required aria-describedby="login-error login-help">
+                    <button type="submit" class="button main" id="login-button">Meekijken</button>
+                </div>
+                <p class="field-error" id="login-error" aria-live="polite"></p>
+                <p class="field-help" id="login-help">Het staat in de terminal waarin local-llm ui --network draait. Na elke nieuwe start is het anders.</p>
+            </form>
+        </main>
+
+        <main id="view-page" hidden>
+            <section class="summary">
+                <div class="summary-text" aria-live="polite">
+                    <h1 id="headline">Even kijken</h1>
+                    <p id="view-connection"></p>
+                </div>
+            </section>
+            <div class="system">
+                <section class="card">
+                    <h2>Agent</h2>
+                    <p class="strong" id="agent-status"></p>
+                </section>
+                <section class="card" id="model-card">
+                    <h2>Model</h2>
+                    <p class="mono" id="model-name"></p>
+                    <p id="model-status"></p>
+                    <p class="lines" id="model-download" hidden></p>
+                </section>
+                <section class="card">
+                    <h2>Controle van de beveiliging</h2>
+                    <p id="check-summary"></p>
+                </section>
+            </div>
+            <div class="system" id="system-content" hidden>
+                <p class="card" id="system-elsewhere" hidden>Het model draait op nog een andere pc. De GPU, het geheugen en de schijf hieronder zijn die van de pc met Local-LLM.</p>
+                <section class="card">
+                    <h2>GPU</h2>
+                    <div id="system-graphics"></div>
+                </section>
+                <section class="card">
+                    <h2>Geladen model</h2>
+                    <div id="system-models"></div>
+                </section>
+                <section class="card">
+                    <h2>Geheugen en schijf</h2>
+                    <div id="system-computer"></div>
+                </section>
+                <section class="card">
+                    <h2>Containers</h2>
+                    <ul class="rows" id="system-containers"></ul>
+                </section>
+                <section class="card">
+                    <h2>Versies</h2>
+                    <ul class="rows" id="system-versions"></ul>
+                </section>
+            </div>
+        </main>
+
+        <footer class="quiet bottom">Alleen meekijken. Wijzigen, starten en stoppen kan alleen op de pc met Local-LLM.</footer>
+    </div>
+</body>
+</html>

@@ -1,6 +1,17 @@
 // The English texts of the page, each after the Dutch text in the code or in index.html. The test in
 // test/ui-language.test.ts finds a text that is missing here, or that the page no longer uses.
 export const ENGLISH_TEXTS = {
+    "Bijgewerkt om {time}.": "Updated at {time}.",
+    "Geen verbinding. De pagina blijft het proberen. Draait local-llm ui --network nog?": "No connection. The page keeps trying. Does local-llm ui --network still run?",
+    "Dit wachtwoord klopt niet.": "This password is not right.",
+    "Er is te vaak een fout wachtwoord ingevuld. Wacht een minuut en probeer het opnieuw.": "A wrong password was filled in too often. Wait a minute and try again.",
+    "Meekijken met Local-LLM": "Look at Local-LLM",
+    "Wachtwoord": "Password",
+    "Meekijken": "Look",
+    "Het staat in de terminal waarin local-llm ui --network draait. Na elke nieuwe start is het anders.": "It is in the terminal that runs local-llm ui --network. After each new start it is another one.",
+    "Het model draait op nog een andere pc. De GPU, het geheugen en de schijf hieronder zijn die van de pc met Local-LLM.": "The model runs on yet another PC. The GPU, the memory and the disk below are those of the PC with Local-LLM.",
+    "Geheugen en schijf": "Memory and disk",
+    "Alleen meekijken. Wijzigen, starten en stoppen kan alleen op de pc met Local-LLM.": "Only for looking. You can change, start and stop only on the PC with Local-LLM.",
     "Verwijderen": "Remove",
     "Project toevoegen": "Add project",
     "Bezig met opslaan…": "Saving…",

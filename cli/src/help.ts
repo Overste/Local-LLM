@@ -64,7 +64,7 @@ example:
   ${TOOL_NAME} rebuild
 `;
 
-const UI_HELP = `usage: ${TOOL_NAME} ui [--no-browser]
+const UI_HELP = `usage: ${TOOL_NAME} ui [--no-browser] [--network]
 
 Opens a page in your browser that shows whether everything runs, with buttons to start,
 stop and check, and with the settings. Only this computer can open the page, with the
@@ -73,10 +73,15 @@ The containers keep running after that.
 
 options:
   --no-browser  only print the address
+  --network     also open a second page for the other devices on your network, such as
+                your phone. It asks for a password, which the command prints, and only
+                shows what runs: it cannot change, start or stop anything. With this
+                option the command runs until you press Ctrl-C
 
 examples:
   ${TOOL_NAME} ui
   ${TOOL_NAME} ui --no-browser
+  ${TOOL_NAME} ui --network
 `;
 
 const OPENCODE_HELP = `usage: ${TOOL_NAME} opencode [arguments]

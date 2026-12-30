@@ -67,12 +67,12 @@ const SECURITY_HEADERS: Record<string, string> = {
     "Cache-Control": "no-store",
 };
 
-function jsonResponse(status: number, value: unknown): Response {
+export function jsonResponse(status: number, value: unknown): Response {
     return Response.json(value, { status, headers: SECURITY_HEADERS });
 }
 
 // A request that the page would not send. The server answers with this status.
-class RequestError extends Error {
+export class RequestError extends Error {
     readonly status: number;
 
     constructor(status: number, message: string) {
@@ -81,7 +81,7 @@ class RequestError extends Error {
     }
 }
 
-function hasToken(request: Request, token: string): boolean {
+export function hasToken(request: Request, token: string): boolean {
     const expected = Buffer.from(`Bearer ${token}`);
     const received = Buffer.from(request.headers.get("Authorization") ?? "");
     return received.length === expected.length && timingSafeEqual(received, expected);
@@ -99,7 +99,7 @@ function comesFromThisPage(request: Request, port: number): boolean {
     return origin === null || origin === `http://${host}`;
 }
 
-function fileResponse(files: EmbeddedFile[], urlPath: string): Response {
+export function fileResponse(files: EmbeddedFile[], urlPath: string): Response {
     const filePath = urlPath === "/" ? "index.html" : urlPath.slice(1);
     const file = files.find((candidate) => candidate.path === filePath);
     if (file === undefined) {
@@ -117,7 +117,7 @@ function requireJson(request: Request): void {
 }
 
 // The value of one name in the JSON object that the page sends.
-async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
+export async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
     requireJson(request);
     let body: unknown;
     try {

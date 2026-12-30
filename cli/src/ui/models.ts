@@ -107,6 +107,10 @@ export class ModelManager {
         return this.download?.state === "running";
     }
 
+    currentDownload(): Download | null {
+        return this.download;
+    }
+
     async read(): Promise<UiModels> {
         const config = loadConfig(this.host);
         const usesOllama = config.model.serverKind === "ollama";
