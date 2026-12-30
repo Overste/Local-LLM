@@ -102,7 +102,7 @@ jobs:
       # upload-artifact drops the executable bit.
       - name: Make the executable runnable
         run: chmod +x dist/local-llm-linux-x64
-      - name: Install Ollama and pull the test model
+      - name: Install Ollama
         # A fixed version, so a new Ollama cannot change the result of a run.
         # The installer comes from the same tag in Ollama's repository. Dependabot
         # does not see this version: update it by hand.
@@ -120,7 +120,15 @@ jobs:
           sudo systemctl restart ollama
           # The service may not answer right after the start.
           curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/ > /dev/null
-          ollama pull qwen2.5:1.5b
+      # With the download of setup, so CI also tries that with a real Ollama.
+      - name: Pull the test model
+        working-directory: cli
+        run: |
+          bun -e '
+            import { downloadOllamaModel } from "./src/model-download.ts";
+            await downloadOllamaModel("http://127.0.0.1:11434", "qwen2.5:1.5b", () => {});
+          '
+          ollama list | grep -q "qwen2.5:1.5b"
       - name: Write the config file
         run: |
           mkdir -p "$HOME/projects-ci"

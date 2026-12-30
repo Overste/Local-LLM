@@ -6,9 +6,9 @@ folder, has no route to the internet, asks before a command that changes
 something and checks the syntax after each edit. You start it from Zed, a
 JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
 
-The model is your own. This tool does not install, size or tune a model
-server: you run Ollama, LM Studio or another server on your machine, or on one
-you reach by SSH. Nothing leaves your machines.
+The model is your own. `setup` can download one for Ollama, but this tool does
+not install or tune a model server: you run Ollama, LM Studio or another server
+on your machine, or on one you reach by SSH. Nothing leaves your machines.
 
 ## What it guarantees
 
@@ -145,13 +145,14 @@ No WSL distribution, bash or Node is needed.
    `setup` writes the full path of the executable into the editor snippets, so
    moving it later breaks the editor config.
 5. Run `local-llm setup`.
-6. Run `git config --global safe.bareRepository explicit`, unless you work
-   with bare repositories: see [Security](#security). It needs git 2.38 or
-   later.
+   It offers to run `git config --global safe.bareRepository explicit`. Say yes,
+   unless you work with bare repositories: see [Security](#security). It needs
+   git 2.38 or later. With `--yes`, `setup` leaves this to you.
 
-`setup` asks for the projects folder, the model server and model, the coding
-rules and, for a model on another machine, the SSH address. It checks Docker
-and the model, builds the images, starts the services, runs `verify` and shows
+`setup` first names what it does not find on your computer, such as Docker or
+Ollama, and how to install it. It asks for the projects folder, the model
+server and model, the coding rules and, for a model on another machine, the SSH
+address. It checks Docker and the model, builds the images, starts the services, runs `verify` and shows
 the config for each editor. It is safe to rerun: with a config in place, it
 skips the questions.
 
@@ -160,8 +161,18 @@ a model server at port 11434 (Ollama) or 1234 (OpenAI-compatible), a projects
 folder that it accepts, and as the base model the one an existing `agent`
 model was built from, with its context size (by `parent_model`, or else by
 the weights file both models share). Without such a model it offers
-the largest model on the server. For an Ollama model on this machine it then
-loads the model with that context and asks Ollama how much of it is in the
+the largest model on the server.
+
+Ollama has no model yet? Then `setup` shows a short list with the size of each
+download, and suggests the one that fits the memory of your NVIDIA graphics
+card. You can also type another name from
+[Ollama's library](https://ollama.com/library). `setup` downloads the model
+after you agree, and with `--yes` at once: up to 18 GB. After a stop, the next
+try goes on from there. Your computer downloads it; the container still cannot
+reach the internet. `setup` refuses a model that runs in Ollama's cloud.
+
+For an Ollama model on this machine it then loads the model with that context
+and asks Ollama how much of it is in the
 GPU's memory; when part would run on the CPU, which makes it several times
 slower, it offers half the context, down to 8192 tokens. It does this with a
 separate `local-llm-gpu-check` model, which it deletes afterwards, so a running

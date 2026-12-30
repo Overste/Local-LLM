@@ -44,9 +44,15 @@ import {
     readWindowsUserSetting,
     writeWindowsUserSetting,
 } from "../ollama-settings.ts";
-import { detectModelServer, detectOllamaBase, type DetectedServer } from "../setup-detect.ts";
+import { bareRepositorySettingIsMissing, setBareRepositorySetting } from "../git-settings.ts";
+import { nvidiaMemoryGigabytes } from "../gpu-memory.ts";
+import { missingPrograms } from "../missing-programs.ts";
+import { describeCatalogModel, MODEL_CATALOG, suggestedModel } from "../model-catalog.ts";
+import { downloadOllamaModel, isCloudModelName, type DownloadProgress } from "../model-download.ts";
+import { detectModelServer, detectOllamaBase, sameModelName, type DetectedServer } from "../setup-detect.ts";
 
 const SSH_CHECK_TIMEOUT_MS = 30000;
+const BYTES_PER_GIGABYTE = 1_000_000_000;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; problem: string };
 
@@ -271,7 +277,11 @@ async function askModel(
             throw unreachableEndpointError(draftConfig, configPath);
         }
         modelNames = await listModels(draftConfig);
-        info(`models on the server: ${modelNames.join(", ")}`);
+        if (modelNames.length === 0) {
+            info("the server has no models yet");
+        } else {
+            info(`models on the server: ${modelNames.join(", ")}`);
+        }
     }
 
     const anyName = (answer: string): Checked<string> => ({ ok: true, value: answer });
@@ -286,9 +296,14 @@ async function askModel(
                 if (choice.contextTokens !== null) {
                     defaultContextTokens = choice.contextTokens;
                 }
+            } else {
+                defaultBase = suggestModelToDownload();
             }
         }
-        model.ollamaBase = await askUntilValid("Model to build the agent from", defaultBase, anyName, options);
+        model.ollamaBase = await askUntilValid("Model to build the agent from", defaultBase, checkOllamaBase, options);
+        if (tunnel === null) {
+            await downloadMissingModel(port, model.ollamaBase, modelNames, options);
+        }
         model.sampling = recommendedSampling(model.ollamaBase);
         model.keepAliveMinutes = DEFAULT_KEEP_ALIVE_MINUTES;
         if (Object.keys(model.sampling).length > 0) {
@@ -324,6 +339,87 @@ async function askModel(
         options,
     );
     return model;
+}
+
+export function checkOllamaBase(name: string): Checked<string> {
+    if (isCloudModelName(name)) {
+        return { ok: false, problem: `${name} runs on ollama.com, so your code would leave this computer` };
+    }
+    return { ok: true, value: name };
+}
+
+// Shows the models that setup knows, and returns the name of the one that fits this computer best.
+function suggestModelToDownload(): string {
+    const gpuGigabytes = nvidiaMemoryGigabytes(runCommand);
+    if (gpuGigabytes === null) {
+        info("found no NVIDIA graphics card, so the smallest model is the suggestion");
+    } else {
+        info(`found an NVIDIA graphics card with ${gpuGigabytes} GB of memory`);
+    }
+    info("models that setup can download; any other name from https://ollama.com/library works too:");
+    for (const model of MODEL_CATALOG) {
+        print(`      ${describeCatalogModel(model)}`);
+    }
+    return suggestedModel(gpuGigabytes).name;
+}
+
+function progressText(progress: DownloadProgress): string {
+    if (progress.totalBytes === 0) {
+        return progress.status;
+    }
+    const percent = Math.floor((100 * progress.completedBytes) / progress.totalBytes);
+    const completedGigabytes = (progress.completedBytes / BYTES_PER_GIGABYTE).toFixed(1);
+    const totalGigabytes = (progress.totalBytes / BYTES_PER_GIGABYTE).toFixed(1);
+    return `${percent}% (${completedGigabytes} of ${totalGigabytes} GB)`;
+}
+
+// In a terminal one line that changes. Elsewhere, such as in a log file, a line for each 10%.
+function downloadReporter(): (progress: DownloadProgress) => void {
+    const isTerminal = process.stderr.isTTY === true;
+    let lastText = "";
+    let lastTenth = -1;
+    return (progress) => {
+        const text = progressText(progress);
+        if (isTerminal) {
+            if (text !== lastText) {
+                process.stderr.write(`\r\x1b[K      ${text}`);
+                lastText = text;
+            }
+            return;
+        }
+        if (progress.totalBytes === 0) {
+            return;
+        }
+        const tenth = Math.floor((10 * progress.completedBytes) / progress.totalBytes);
+        if (tenth > lastTenth) {
+            print(`      ${text}`);
+            lastTenth = tenth;
+        }
+    };
+}
+
+async function downloadMissingModel(port: number, name: string, modelNames: string[], options: SetupOptions): Promise<void> {
+    if (modelNames.some((modelName) => sameModelName(modelName, name))) {
+        return;
+    }
+    let sizeText = "";
+    const catalogModel = MODEL_CATALOG.find((model) => model.name === name);
+    if (catalogModel !== undefined) {
+        sizeText = ` (${catalogModel.downloadGigabytes} GB)`;
+    }
+    if (!(await confirmUnlessAccepted(`${name} is not on the server yet. Download it now${sizeText}?`, options))) {
+        throw new HarnessError(`the model ${name} is not on the server`, `run: ollama pull ${name}, then ${TOOL_NAME} setup again`);
+    }
+
+    info(`downloading ${name}; when you stop it with Ctrl+C, the next try goes on from there`);
+    try {
+        await downloadOllamaModel(`http://127.0.0.1:${port}`, name, downloadReporter());
+    } finally {
+        if (process.stderr.isTTY === true) {
+            process.stderr.write("\n");
+        }
+    }
+    info(`downloaded ${name}`);
 }
 
 interface GpuCheck {
@@ -488,6 +584,41 @@ function settingsOfExistingConfig(host: HostInfo): Pick<HarnessConfig, "language
     }
 }
 
+// Only a list: detectDockerRuntime stops setup when Docker is missing, and setup can go on without the others.
+async function showMissingPrograms(host: HostInfo): Promise<void> {
+    const modelServerAnswers = (await detectModelServer()) !== null;
+    const missing = missingPrograms(host, modelServerAnswers, runCommand);
+    if (missing.length === 0) {
+        return;
+    }
+    info("not found on this computer:");
+    for (const program of missing) {
+        print(`      ${program.name}`);
+        print(`        install: ${program.install}`);
+    }
+}
+
+// It is a setting of all git repositories of the user, so --yes does not change it.
+async function offerGitSetting(options: SetupOptions): Promise<void> {
+    if (!bareRepositorySettingIsMissing(runCommand)) {
+        return;
+    }
+    if (options.acceptDefaults) {
+        info("to stop git from running programs that a folder in a project names, run: git config --global safe.bareRepository explicit");
+        return;
+    }
+    const question =
+        "Set safe.bareRepository=explicit for git? A folder in a project can then not make git on this computer " +
+        "run a program. Answer n when you work with bare repositories";
+    if (!(await confirm(question))) {
+        return;
+    }
+    const problem = setBareRepositorySetting(runCommand);
+    if (problem !== null) {
+        info(`could not set safe.bareRepository: ${problem}`);
+    }
+}
+
 async function createConfig(host: HostInfo, options: SetupOptions): Promise<HarnessConfig> {
     const configPath = configFilePath(host);
     const detectedServer = await detectModelServer();
@@ -587,13 +718,18 @@ function printEditorSnippets(host: HostInfo, executablePath: string): void {
 export async function runSetup(host: HostInfo, options: SetupOptions): Promise<number> {
     const executablePath = process.execPath;
 
+    const configPath = configFilePath(host);
+    if (!fs.existsSync(configPath)) {
+        await showMissingPrograms(host);
+    }
     const runtime = detectDockerRuntime(host, runCommand);
     if (runtime.kind === "other") {
         info(runtimeOtherNote(runtime.operatingSystem));
     }
 
+    await offerGitSetting(options);
+
     let config: HarnessConfig;
-    const configPath = configFilePath(host);
     if (fs.existsSync(configPath)) {
         info(`Using the settings in ${configPath}`);
         config = await checkContextOfConfig(host, loadConfig(host), options);

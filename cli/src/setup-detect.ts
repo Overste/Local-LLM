@@ -126,7 +126,7 @@ export function parseOllamaShow(body: unknown): ShownModel {
     return agent;
 }
 
-function sameModelName(first: string, second: string): boolean {
+export function sameModelName(first: string, second: string): boolean {
     return withTag(first) === withTag(second);
 }
 
