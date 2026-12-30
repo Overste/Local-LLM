@@ -7,7 +7,7 @@ import {
     OPENCODE_VERSION,
     TOOL_NAME,
 } from "./constants.ts";
-import { foundCodeProblem } from "./config.ts";
+import { foundCodeProblem, modelServerPort } from "./config.ts";
 import type { HarnessConfig } from "./config.ts";
 import { pathFor } from "./host.ts";
 import { extraPackages } from "./language-packs.ts";
@@ -189,6 +189,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         ALPINE_IMAGE_TAG,
         NODE_IMAGE_TAG,
         MODEL_PORT: String(config.model.port),
+        REMOTE_MODEL_PORT: String(modelServerPort(config)),
         RELAY_NETWORK_MODE: relay.networkMode,
         RELAY_TARGET: relay.target,
         PROJECTS_DIR_HOST: context.projectsDir,

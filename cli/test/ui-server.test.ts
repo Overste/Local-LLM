@@ -6,6 +6,7 @@ import { JobRunner } from "../src/ui/job.ts";
 import { readHelp } from "../src/ui/help.ts";
 import type { UiInstall } from "../src/ui/install.ts";
 import { ModelManager } from "../src/ui/models.ts";
+import { OtherComputer } from "../src/ui/other-computer.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
 import type { UiSystem } from "../src/ui/system.ts";
@@ -37,6 +38,7 @@ beforeEach(() => {
         jobs,
         readStatus: async () => STATUS,
         models: new ModelManager(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
+        otherComputer: new OtherComputer(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         readSystem: async () => SYSTEM,
         readHelp: () => readHelp(linuxHost),
         listFolder: (path) => ({ path: path ?? "/home/ann", parent: "/home", folders: [], files: [] }),
