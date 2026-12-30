@@ -42,6 +42,14 @@ function addReviewModel(renderedConfig: string, config: HarnessConfig, reviewMod
     return `${JSON.stringify(opencodeConfig, null, 2)}\n`;
 }
 
+// OpenCode wants the part that stays free. Without a value it keeps at least 16,000 tokens free from a
+// context of 32,000 tokens, so a larger context would be summarized sooner than a smaller one.
+function compactionBuffer(config: HarnessConfig): string {
+    const freePercent = (1 - config.harness.summarizeAt) * 100;
+    // Rounded, because 1 - 0.85 gives 0.15000000000000002.
+    return `${Math.round(freePercent * 10) / 10}%`;
+}
+
 export function renderOpencodeConfig(template: string, config: HarnessConfig): string {
     const name = config.model.name;
     let displayName = name;
@@ -57,6 +65,7 @@ export function renderOpencodeConfig(template: string, config: HarnessConfig): s
         TOOL_OUTPUT_LINES: String(config.harness.toolOutputLines),
         TOOL_OUTPUT_BYTES: String(config.harness.toolOutputBytes),
         OUTPUT_TOKENS: String(config.harness.outputTokens),
+        COMPACTION_BUFFER: compactionBuffer(config),
     });
     const reviewModel = reviewModelName(config);
     if (reviewModel === null || reviewModel === name) {

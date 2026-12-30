@@ -39,6 +39,9 @@ export interface TunnelSettings {
     sshHost: string;
     sshKey: string;
     useAgent: boolean;
+    // The port of the model server on the other machine. null when it is the same as model.port, the
+    // port on this computer. Another one is needed when a local Ollama already holds that port.
+    remotePort: number | null;
 }
 
 // The fields as the user wrote them. parseConfig checks them together with the rest of the config.
@@ -87,6 +90,8 @@ export interface HarnessSettings {
     // The part of model.contextTokens that OpenCode counts with. OpenCode estimates tokens up to
     // 25% too low for code, so it gets less than the whole context.
     contextShare: number;
+    // The part of that share that a conversation may fill before OpenCode summarizes its older part.
+    summarizeAt: number;
     // Whether build and plan get the code that a search finds for the first message of a session:
     // see opencode/config/plugins/found-code.ts.
     foundCode: boolean;
@@ -150,6 +155,7 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     toolOutputBytes: 16384,
     outputTokens: 16384,
     contextShare: 0.75,
+    summarizeAt: 0.85,
     foundCode: true,
     reasoningEffort: { build: null, plan: null, explore: null, review: null },
     review: { when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null, model: null },
@@ -163,6 +169,7 @@ const HARNESS_FIELD_NAMES = [
     "toolOutputBytes",
     "outputTokens",
     "contextShare",
+    "summarizeAt",
     "foundCode",
     "reasoningEffort",
     "review",
@@ -224,6 +231,7 @@ const FIELD_FIXES: Record<string, string> = {
     "tunnel.sshHost": 'set tunnel.sshHost to the SSH address of the model server, such as "ann@gpu-pc"',
     "tunnel.sshKey": `set tunnel.sshKey to the full path of the tunnel's key, which ${TOOL_NAME} setup creates`,
     "tunnel.useAgent": "set tunnel.useAgent to false, or to true to use the SSH agent",
+    "tunnel.remotePort": "set tunnel.remotePort to the port of the model server on the other machine, or to null when it is model.port",
     rulesFile: "set rulesFile to the full path of your coding rules, or to null",
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
     languages: "correct the list, or remove languages: the container then gets only the languages that your projects use",
@@ -409,7 +417,13 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
         );
     }
 
-    return { sshHost, sshKey, useAgent };
+    // A config from before this field has none.
+    let remotePort: number | null = null;
+    if (tunnel.remotePort !== undefined && tunnel.remotePort !== null) {
+        remotePort = requireInteger(tunnel.remotePort, source, "tunnel.remotePort", 1, 65535);
+    }
+
+    return { sshHost, sshKey, useAgent, remotePort };
 }
 
 function parseLanguages(value: unknown, source: string): string[] {
@@ -636,6 +650,9 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     }
     if (harness.contextShare !== undefined) {
         result.contextShare = requireNumber(harness.contextShare, source, "harness.contextShare", 0.5, 0.95);
+    }
+    if (harness.summarizeAt !== undefined) {
+        result.summarizeAt = requireNumber(harness.summarizeAt, source, "harness.summarizeAt", 0.5, 0.9);
     }
     if (harness.foundCode !== undefined) {
         result.foundCode = requireBoolean(harness.foundCode, source, "harness.foundCode");
@@ -949,6 +966,11 @@ export function writeConfigFile(host: HostInfo, value: unknown): string {
 
 export function saveConfig(host: HostInfo, config: HarnessConfig): string {
     return writeConfigFile(host, config);
+}
+
+// The port that the model server listens on, on the machine where it runs.
+export function modelServerPort(config: HarnessConfig): number {
+    return config.tunnel?.remotePort ?? config.model.port;
 }
 
 // OpenCode estimates tokens up to 25% too low for code, so by default it gets three quarters of

@@ -60,9 +60,10 @@
                         <li>Installeer Ollama van <a href="https://ollama.com/download" target="_blank" rel="noreferrer">ollama.com/download</a>. Heb je het al, start het dan.</li>
                         <li>Klik hieronder op Opnieuw kijken.</li>
                     </ol>
-                    <p>Draait je model op een andere pc of op een andere poort? Typ dan <span class="mono">local-llm setup</span> in de terminal.</p>
+                    <p>Draait je model op deze pc, maar op een andere poort? Typ dan <span class="mono">local-llm setup</span> in de terminal.</p>
                     <button type="button" class="button main" id="install-look-again">Opnieuw kijken</button>
                 </div>
+                <p class="other-link">Draait je model op een andere pc? <a href="#andere-pc">Verbind die pc in drie stappen</a>.</p>
                 <p id="install-problem" class="bad lines" aria-live="polite"></p>
                 <form class="card install" id="install-form" hidden>
                     <div>
@@ -185,12 +186,8 @@
                 <p class="mono" id="settings-problem-detail"></p>
             </section>
             <div class="settings-form" id="settings-form" hidden>
-                <div class="card form-card" id="settings-main"></div>
-                <details class="card form-card" id="settings-more-box">
-                    <summary>Meer instellingen</summary>
-                    <p class="field-help">Alles hier heeft al een goede waarde. Verander alleen iets als je daar een reden voor hebt.</p>
-                    <div id="settings-more"></div>
-                </details>
+                <nav class="buttons" id="settings-jump" aria-label="Onderdelen van de instellingen"></nav>
+                <div class="settings-form" id="settings-groups"></div>
                 <div class="save-bar">
                     <p id="save-message" aria-live="polite"></p>
                     <div class="buttons">
@@ -199,7 +196,87 @@
                         <button type="button" class="button" id="save" disabled>Opslaan</button>
                     </div>
                 </div>
-                <p class="quiet">Een model op een andere pc stel je in met <span class="mono">local-llm setup</span>, omdat daar een SSH-sleutel bij hoort. Alles wordt bewaard in <span class="mono" id="settings-file"></span>.</p>
+                <p class="card other-link">Draait je model op een andere pc, of wil je dat? <a href="#andere-pc">Model op een andere pc instellen</a>.</p>
+                <p class="quiet">Alles wordt bewaard in <span class="mono" id="settings-file"></span>.</p>
+            </div>
+        </main>
+
+        <main id="other-computer-page" hidden>
+            <div class="summary-text">
+                <h1>Model op een andere pc</h1>
+                <p>Gebruik hier een model dat op een andere pc in je netwerk draait, bijvoorbeeld een pc met een sterke videokaart. De verbinding is versleuteld via SSH. Er gaat geen poort van het model open, dus de rest van je netwerk kan er niet bij.</p>
+            </div>
+            <p id="other-problem" class="bad lines" aria-live="polite"></p>
+            <section class="confirm" id="other-current" aria-label="Huidige verbinding" hidden>
+                <p id="other-current-text"></p>
+                <button type="button" class="button" id="other-leave">Weer een model op deze pc gebruiken</button>
+            </section>
+            <div class="help">
+                <section class="card">
+                    <h2>1. Geef deze pc toegang</h2>
+                    <p>Zorg dat Ollama op de andere pc draait en minstens één model heeft. Plak daarna dit in een terminal op die pc. Deze pc kan dan alleen bij het model, niet bij bestanden of andere programma’s.</p>
+                    <p id="other-ssh-linux">Staat SSH daar nog niet aan, dan zet het commando dat aan. Het vraagt dan om je wachtwoord van die pc.</p>
+                    <p id="other-ssh-mac" hidden>Zet op de Mac eerst SSH aan: open Systeeminstellingen, ga naar Algemeen en dan Delen, en zet Inloggen op afstand aan.</p>
+                    <div id="other-access"></div>
+                    <details>
+                        <summary>Een Mac, een andere modelserver of een andere poort</summary>
+                        <div class="other-fields">
+                            <div>
+                                <label class="field-label" for="other-system">Systeem van de andere pc</label>
+                                <select class="field" id="other-system">
+                                    <option value="linux">Ubuntu of Debian</option>
+                                    <option value="mac">macOS</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="other-server">Modelserver</label>
+                                <select class="field" id="other-server">
+                                    <option value="ollama">Ollama</option>
+                                    <option value="openai-compatible">Andere server, zoals LM Studio</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="other-port">Poort van de modelserver</label>
+                                <input class="field" id="other-port" inputmode="numeric" autocomplete="off" value="11434" aria-describedby="other-port-error">
+                                <p class="field-error" id="other-port-error" aria-live="polite"></p>
+                            </div>
+                        </div>
+                        <p class="field-help">Een andere pc met Windows kan deze pagina nog niet instellen.</p>
+                    </details>
+                </section>
+                <form class="card" id="other-form">
+                    <h2>2. Maak verbinding</h2>
+                    <div>
+                        <label class="field-label" for="other-address">De laatste regel die je op de andere pc ziet</label>
+                        <div class="search">
+                            <input class="field mono" id="other-address" autocomplete="off" spellcheck="false" placeholder="ann@192.168.1.20 SHA256:…" aria-describedby="other-address-error other-address-help">
+                            <button type="submit" class="button main" id="other-connect">Verbinden</button>
+                        </div>
+                        <p class="field-error" id="other-address-error" aria-live="polite"></p>
+                        <p class="field-help" id="other-address-help">Na het plakken maakt Local-LLM vanzelf verbinding. Aan de code achter het adres herkent het de goede pc.</p>
+                    </div>
+                    <p id="other-result" class="lines" aria-live="polite"></p>
+                </form>
+                <form class="card install" id="other-model-form" hidden>
+                    <h2>3. Kies een model</h2>
+                    <div id="other-folder-box" hidden>
+                        <label class="field-label" for="other-folder">Projectenmap op deze pc</label>
+                        <div class="path-row" id="other-folder-row">
+                            <input class="field mono" id="other-folder" autocomplete="off" spellcheck="false" aria-describedby="other-folder-error other-folder-help">
+                        </div>
+                        <p class="field-error" id="other-folder-error" aria-live="polite"></p>
+                        <p class="field-help" id="other-folder-help">De agent ziet alleen deze map en kan alleen hier bestanden wijzigen.</p>
+                    </div>
+                    <fieldset aria-describedby="other-model-error">
+                        <legend class="field-label">Model op de andere pc</legend>
+                        <p class="field-error" id="other-model-error" aria-live="polite"></p>
+                        <div class="model-choices" id="other-models"></div>
+                    </fieldset>
+                    <div>
+                        <button type="submit" class="button main" id="other-use">Gebruiken en starten</button>
+                        <p class="field-help">Local-LLM start opnieuw met dit model. Is er nog een agent open, dan verliest die de verbinding.</p>
+                    </div>
+                </form>
             </div>
         </main>
 

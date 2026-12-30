@@ -7,7 +7,7 @@ import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { readRules, saveRules } from "../src/ui/rules.ts";
 import { foundLanguages, readSettings, saveSettings } from "../src/ui/settings.ts";
-import { describeFoundLanguages, draftWithModel, fieldOfServerError, findChanges, findErrors, findField, hasChanges, isShown, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
+import { describeFoundLanguages, draftWithModel, fieldOfServerError, findChanges, findErrors, findField, GROUPS, hasChanges, isSectionShown, isShown, makeDraft, SECTIONS } from "../ui/settings-form.js";
 import { linuxHost } from "./hosts.ts";
 
 // findmnt answers nothing, so no folder counts as a network drive.
@@ -53,7 +53,7 @@ function errorOf(name: string, value: unknown, hostOs = "linux"): string | undef
 
 // The page chooses a profile, and "config set" makes one.
 test("the page has a field for each setting, except the tunnel, the profiles and the name of the built model", () => {
-    const names = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
+    const names = SECTIONS.flatMap((section) => section.fields.map((field) => field.name));
     const { tunnel: _tunnel, profiles: _profiles, model, harness, ...others } = config;
     const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
     const { steps, reasoningEffort, review, ...harnessFields } = harness;
@@ -73,7 +73,7 @@ test("the page has a field for each setting, except the tunnel, the profiles and
 });
 
 test("each large text field shows an example while it is empty", () => {
-    const fieldNames = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
+    const fieldNames = SECTIONS.flatMap((section) => section.fields.map((field) => field.name));
     const textFields = fieldNames.map(findField).filter((field) => field.kind === "lines" || field.kind === "long-text");
     expect(textFields.map((field) => field.name)).toContain("packages");
     for (const field of textFields) {
@@ -212,7 +212,7 @@ test("the models to choose leave out the one that up builds", async () => {
 });
 
 test("each field but a choice explains itself", () => {
-    for (const section of [...SECTIONS, ...MORE_SECTIONS]) {
+    for (const section of SECTIONS) {
         for (const field of section.fields as { name: string; kind: string; help?: string }[]) {
             const isExplainedBySection = ["choice", "choices", "model"].includes(field.kind);
             expect(isExplainedBySection || field.help !== undefined, field.name).toBe(true);
@@ -220,8 +220,18 @@ test("each field but a choice explains itself", () => {
     }
 });
 
+test("another server than Ollama shows no section about Ollama and no empty section", () => {
+    const shownTitles = (serverKind: "ollama" | "openai-compatible") => {
+        const draft = makeDraft({ ...config, model: { ...config.model, serverKind } });
+        const modelGroup = GROUPS.find((group) => group.id === "model")!;
+        return [...modelGroup.sections, ...modelGroup.moreSections].filter((section) => isSectionShown(section, draft)).map((section) => section.title);
+    };
+    expect(shownTitles("ollama")).toEqual(["Model", "Instellingen van Ollama zelf", "Gedrag van het model"]);
+    expect(shownTitles("openai-compatible")).toEqual(["Model"]);
+});
+
 test("everything about the coding rules is in one section", () => {
-    const sections = [...SECTIONS, ...MORE_SECTIONS].filter((section) => section.fields.some((field) => /rules/i.test(field.name)));
+    const sections = SECTIONS.filter((section) => section.fields.some((field) => /rules/i.test(field.name)));
     expect(sections.map((section) => section.fields.map((field) => field.name))).toEqual([["rulesText", "rulesFile", "projectRules"]]);
 });
 

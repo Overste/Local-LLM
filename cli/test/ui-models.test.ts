@@ -95,7 +95,7 @@ test("the models of the profiles are in use too, and the chosen profile decides 
 });
 
 test("the card of this computer says nothing about a model on another one", async () => {
-    saveConfig(host, { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false } });
+    saveConfig(host, { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false, remotePort: null } });
     expect((await new ModelManager(host, cardOf8Gigabytes).read()).gpuGigabytes).toBeNull();
 });
 
