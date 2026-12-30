@@ -4,8 +4,9 @@ import { UI_FILES } from "../generated/assets.ts";
 import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
 import { runCommand } from "../process-runner.ts";
-import { readHelp } from "../ui/help.ts";
+import { programPath, readHelp } from "../ui/help.ts";
 import { checkInstallAnswers, readInstall } from "../ui/install.ts";
+import { addToJetBrains } from "../ui/jetbrains.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
@@ -63,6 +64,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean; sh
         readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
         readHelp: () => readHelp(host),
+        addToJetBrains: () => addToJetBrains(host, programPath(), new Date()),
         readInstall: () => readInstall(host, runCommand),
         checkInstall: (answers) => checkInstallAnswers(host, answers, runCommand),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
