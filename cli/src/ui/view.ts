@@ -51,6 +51,7 @@ function shareJob(job: Job | null): Job | null {
         finishedAt: job.finishedAt,
         succeeded: job.succeeded,
         steps: [],
+        downloadPercent: job.downloadPercent,
         checks: job.checks.map((check) => ({ name: "", result: check.result, detail: "" })),
         problem: null,
     };

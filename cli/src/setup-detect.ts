@@ -36,7 +36,8 @@ export interface BaseModelChoice {
     reason: string;
 }
 
-function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
+// Enough of a config to ask a model server something before there is a real one.
+export function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
     return {
         projectsDir: "",
         model: { serverKind, port, name: "agent", contextTokens: 0, ollamaBase: null, sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
@@ -143,6 +144,11 @@ function isEmbeddingModel(name: string): boolean {
     return name.toLowerCase().includes("embed");
 }
 
+// Whether setup can build the agent from this model. The agent that it built before is no choice itself.
+export function canBeAgentBase(name: string, agentName: string): boolean {
+    return !sameModelName(name, agentName) && !isEmbeddingModel(name);
+}
+
 // Prefers the base of an agent model that setup built before, so a second setup, for example
 // in WSL next to Windows, builds the same agent. Otherwise the largest model, because small
 // ones are often for autocomplete; the user sees the choice and can type another.
@@ -165,7 +171,7 @@ export function chooseOllamaBase(
 
     let largest: OllamaModelInfo | null = null;
     for (const model of models) {
-        if (sameModelName(model.name, agentName) || isEmbeddingModel(model.name)) {
+        if (!canBeAgentBase(model.name, agentName)) {
             continue;
         }
         if (largest === null || model.sizeBytes > largest.sizeBytes) {
@@ -208,7 +214,7 @@ async function findModelWithWeights(
     weightsFile: string,
 ): Promise<string | null> {
     for (const model of models) {
-        if (sameModelName(model.name, agentName) || isEmbeddingModel(model.name)) {
+        if (!canBeAgentBase(model.name, agentName)) {
             continue;
         }
         const shown = await showModel(serverUrl, model.name);
@@ -219,9 +225,14 @@ async function findModelWithWeights(
     return null;
 }
 
+export async function listOllamaModels(port: number): Promise<OllamaModelInfo[]> {
+    const serverUrl = modelServerUrl(draftConfig("ollama", port));
+    return parseOllamaTags(await fetchJson(`${serverUrl}/api/tags`));
+}
+
 export async function detectOllamaBase(port: number, agentName: string): Promise<BaseModelChoice | null> {
     const serverUrl = modelServerUrl(draftConfig("ollama", port));
-    const models = parseOllamaTags(await fetchJson(`${serverUrl}/api/tags`));
+    const models = await listOllamaModels(port);
 
     let existingAgent: ExistingAgent | null = null;
     const agentIsOnServer = models.some((model) => sameModelName(model.name, agentName));

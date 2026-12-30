@@ -29,6 +29,7 @@ const FAILED_CHECK: Job = {
     finishedAt: "2026-12-30T09:01:00.000Z",
     succeeded: false,
     steps: ["secret step"],
+    downloadPercent: null,
     checks: [{ name: "secret check", result: "fail", detail: "secret detail" }],
     problem: { what: "secret problem", fix: null },
 };

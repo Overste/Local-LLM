@@ -3,7 +3,7 @@ import { runConfigSet } from "./commands/config-set.ts";
 import { runDown } from "./commands/down.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
-import { runSetup } from "./commands/setup.ts";
+import { parseSetupOptions, runSetup } from "./commands/setup.ts";
 import { runUi } from "./commands/ui.ts";
 import { runUp } from "./commands/up.ts";
 import { runUpdate } from "./commands/update.ts";
@@ -87,11 +87,12 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
         return 0;
     }
     if (command === "setup") {
-        if (args.length > 0 && !(args.length === 1 && args[0] === "--yes")) {
+        const options = parseSetupOptions(args);
+        if (options === null) {
             return reportWrongUsage(command);
         }
         await checkForUpdate(currentHost());
-        return runSetup(currentHost(), { acceptDefaults: args[0] === "--yes" });
+        return runSetup(currentHost(), options);
     }
     if (command === "new-project") {
         if (args.length > 1) {

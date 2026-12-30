@@ -25,6 +25,10 @@ export interface SuggestedModel {
     gpuGigabytes: number;
 }
 
+export function suggestedModels(): SuggestedModel[] {
+    return MODEL_CATALOG.map(({ name, downloadGigabytes, gpuGigabytes }) => ({ name, downloadGigabytes, gpuGigabytes }));
+}
+
 export interface Download {
     name: string;
     state: "running" | "paused" | "failed" | "finished";
@@ -117,7 +121,7 @@ export class ModelManager {
         return {
             usesOllama,
             installed: usesOllama ? await readInstalledModels(config) : null,
-            suggested: MODEL_CATALOG.map(({ name, downloadGigabytes, gpuGigabytes }) => ({ name, downloadGigabytes, gpuGigabytes })),
+            suggested: suggestedModels(),
             gpuGigabytes: config.tunnel === null ? this.gpuGigabytes : null,
             download: this.download,
         };
