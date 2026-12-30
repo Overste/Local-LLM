@@ -31,7 +31,7 @@ const STAND_IN_MODEL: ModelSettings = {
     draftTokens: null,
 };
 
-const STAND_IN_TUNNEL: TunnelSettings = { sshHost: "model-server", sshKey: "key", useAgent: false };
+const STAND_IN_TUNNEL: TunnelSettings = { sshHost: "model-server", sshKey: "key", useAgent: false, remotePort: null };
 
 function standInConfig(host: HostInfo): HarnessConfig {
     return {

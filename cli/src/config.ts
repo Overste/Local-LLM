@@ -39,6 +39,9 @@ export interface TunnelSettings {
     sshHost: string;
     sshKey: string;
     useAgent: boolean;
+    // The port of the model server on the other machine. null when it is the same as model.port, the
+    // port on this computer. Another one is needed when a local Ollama already holds that port.
+    remotePort: number | null;
 }
 
 export interface HarnessConfig {
@@ -177,6 +180,7 @@ const FIELD_FIXES: Record<string, string> = {
     "tunnel.sshHost": 'set tunnel.sshHost to the SSH address of the model server, such as "ann@gpu-pc"',
     "tunnel.sshKey": `set tunnel.sshKey to the full path of the tunnel's key, which ${TOOL_NAME} setup creates`,
     "tunnel.useAgent": "set tunnel.useAgent to false, or to true to use the SSH agent",
+    "tunnel.remotePort": "set tunnel.remotePort to the port of the model server on the other machine, or to null when it is model.port",
     rulesFile: "set rulesFile to the full path of your coding rules, or to null",
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
     languages: "correct the list, or remove languages: the container then gets only the languages that your projects use",
@@ -359,7 +363,13 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
         );
     }
 
-    return { sshHost, sshKey, useAgent };
+    // A config from before this field has none.
+    let remotePort: number | null = null;
+    if (tunnel.remotePort !== undefined && tunnel.remotePort !== null) {
+        remotePort = requireInteger(tunnel.remotePort, source, "tunnel.remotePort", 1, 65535);
+    }
+
+    return { sshHost, sshKey, useAgent, remotePort };
 }
 
 function parseLanguages(value: unknown, source: string): string[] {
@@ -712,6 +722,11 @@ export function writeConfigFile(host: HostInfo, value: unknown): string {
 
 export function saveConfig(host: HostInfo, config: HarnessConfig): string {
     return writeConfigFile(host, config);
+}
+
+// The port that the model server listens on, on the machine where it runs.
+export function modelServerPort(config: HarnessConfig): number {
+    return config.tunnel?.remotePort ?? config.model.port;
 }
 
 // OpenCode estimates tokens up to 25% too low for code, so by default it gets three quarters of

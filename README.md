@@ -369,7 +369,24 @@ When the model runs on another machine, such as a PC with a GPU, `setup` asks
 for its SSH address, for example `ann@gpu-pc`. A tunnel container then carries
 the model's port over SSH. It publishes the model on `127.0.0.1:<port>` of
 your computer too, so an editor's own AI features can use it. That port must
-be free.
+be free. No port of the model server opens to your network.
+
+The easiest way is `local-llm ui`: the page **Settings** links to **Model on
+another computer**. It works for a first installation too, and takes four steps:
+
+1. Turn on SSH on the other computer, with the model server running there.
+2. Paste one command in a terminal there. It gives this computer access to the
+   model's port only, and prints the address and the fingerprint of that
+   computer.
+3. Fill in the address and compare the fingerprint. The page then tries the
+   connection.
+4. Choose a model that is on the other computer.
+
+The page picks a free port on this computer, so a local Ollama can stay
+(`tunnel.remotePort` holds the port on the other computer). It gives the agent
+model a name with the name of this computer, such as `agent-laptop`, so several
+computers can share one Ollama. The commands on the page are for Ubuntu, Debian
+and macOS. For another system, use `setup` and the line below.
 
 - **The tunnel gets a key of its own.** `setup` creates
   `~/.ssh/local-llm-tunnel`, without a passphrase, and shows a line to add to
@@ -393,13 +410,13 @@ be free.
   The server then lets the key reach the model's port and nothing else. So a
   copy of the key in the container gives no shell on the server.
 - **`setup` shows the line only when it creates the key.** After a change of
-  `model.port`, update the `permitopen` port in that line on the server by
-  hand.
+  `model.port` or `tunnel.remotePort`, update the `permitopen` port in that line
+  on the server by hand, or run the command of step 2 on the page again.
 - **The server's SSH daemon must allow TCP forwarding**
   (`AllowTcpForwarding`). Ubuntu does by default, Alpine does not.
 - **Only that key goes into the container**, with `~/.ssh/known_hosts` and
   `~/.ssh/config`, each read-only. Your other keys stay out of it.
-- **`setup` first logs in with your own key**
+- **Without a tunnel key, `setup` first logs in with your own key**
   (`ssh -o BatchMode=yes <host> true`), so that login must work without a
   prompt. Log in once with your own `ssh` before, to record the server's host
   key.
@@ -648,10 +665,11 @@ checkout, see [Run from source](#run-from-source).
 | `model.keepAliveMinutes` | Ollama only: how many minutes the model stays in memory after a request, from 1 to 1440. Optional; `setup` fills in 30. `null` leaves it to Ollama. See below |
 | `model.reasoningEffort` | How long the model thinks before it answers: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Optional; `null` leaves it to the model server. A model knows only some of these: Qwen3.8 has `none`, `low`, `medium` and `xhigh`, and Muse Glimmer 1.5 cannot turn it off |
 | `model.draftTokens` | Ollama only: how many tokens the model guesses ahead, from 0 to 16. Guessing is faster but takes memory. Optional; `null` keeps the value of `ollamaBase`. Set `0` for `qwen4:35b-a3b` on a GPU with 24 GB, or a part of it runs on the CPU |
-| `tunnel` | `null` for a model on this machine, otherwise the three fields below |
+| `tunnel` | `null` for a model on this machine, otherwise the fields below |
 | `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
+| `tunnel.remotePort` | The port of the model server on the other machine. Optional; `null` when it is the same as `model.port` |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `projectRules` | The file with the rules of one project, such as `{"my-app": "/home/ann/rules/my-app.md"}`. Optional; empty by default. See [Your coding rules](#your-coding-rules) |
 | `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
@@ -1293,10 +1311,9 @@ Check each of these:
 
 **`port <port> on this computer is already in use`**
 Another program holds the port that the tunnel publishes, often a local
-Ollama. Stop the program that holds the port on this computer. The same port
-number is used on the server, so changing `model.port` also means that the
-model server on the other machine must listen on the new port and that the
-`permitopen` port in the `authorized_keys` line must change.
+Ollama. Stop that program, or give the tunnel another port: set `model.port` to
+a free port on this computer and `tunnel.remotePort` to the port of the model
+server on the other machine. The `authorized_keys` line there stays the same.
 
 **`opencode container gets a reply from http://ollama:11434/v1` fails in `verify`**
 The model answers on the host, but the relay container cannot reach it. On

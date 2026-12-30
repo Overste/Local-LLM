@@ -31,6 +31,7 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "tunnel.sshHost": "text",
     "tunnel.sshKey": "text",
     "tunnel.useAgent": "json",
+    "tunnel.remotePort": "json",
     rulesFile: "text-or-null",
     timeZone: "text",
     languages: "json",

@@ -66,7 +66,7 @@ test("readProjectRules gives the text of each file, and names the project of a m
 });
 
 test("toolPaths protects the tunnel key and its public key", () => {
-    const tunnel = { sshHost: "ann@gpu-pc", sshKey: "/home/ann/Projects/keys/tunnel", useAgent: false };
+    const tunnel = { sshHost: "ann@gpu-pc", sshKey: "/home/ann/Projects/keys/tunnel", useAgent: false, remotePort: null };
     const paths = toolPaths(linuxHost, { ...config, tunnel });
     expect(paths).toContain("/home/ann/Projects/keys/tunnel");
     expect(paths).toContain("/home/ann/Projects/keys/tunnel.pub");

@@ -8,11 +8,11 @@ const ERROR_FIELDS = { projectsDir: "install-folder-error", model: "install-mode
 let isShown = false;
 let afterStart = async () => {};
 
-function makeModelChoice(choice, isChosen) {
+export function makeModelChoice(choice, isChosen, groupName) {
     const label = makeElement("label", "model-choice", "");
     const radio = document.createElement("input");
     radio.type = "radio";
-    radio.name = "install-model";
+    radio.name = groupName;
     radio.value = choice.name;
     radio.checked = isChosen;
     const text = makeElement("span", "model-text", "");
@@ -46,7 +46,7 @@ async function fillForm() {
         element("install-form").hidden = install.server === null;
         element("install-folder").value ||= install.projectsDir;
         const modelBefore = chosenModel() ?? install.preferredModel;
-        const rows = modelChoices(install).map((choice) => makeModelChoice(choice, choice.name === modelBefore));
+        const rows = modelChoices(install).map((choice) => makeModelChoice(choice, choice.name === modelBefore, "install-model"));
         element("install-models").replaceChildren(...rows);
     } catch (error) {
         showFailure(error);

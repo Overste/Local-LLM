@@ -7,6 +7,7 @@ import { formatTime, translate } from "./language.js";
 import { hideInstall, showInstall } from "./install-form.js";
 import { installSteps } from "./install-text.js";
 import { isDownloading, refreshModels } from "./models-page.js";
+import { openOtherComputer } from "./other-computer-page.js";
 import { openSettings } from "./settings-page.js";
 import { canInstall, describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
 import { refreshSystem } from "./system-page.js";
@@ -202,6 +203,7 @@ const PAGES = [
     { hash: "#instellingen", id: "settings" },
     { hash: "#systeem", id: "system" },
     { hash: "#hulp", id: "help" },
+    { hash: "#andere-pc", id: "other-computer", tab: "settings" },
 ];
 
 function openPageId() {
@@ -216,7 +218,11 @@ function showPage() {
     const openId = openPageId();
     for (const page of PAGES) {
         element(`${page.id}-page`).hidden = page.id !== openId;
-        element(`${page.id}-tab`).ariaCurrent = page.id === openId ? "page" : "false";
+    }
+    // A page without a tab of its own names the tab that it belongs to.
+    const openPage = PAGES.find((page) => page.id === openId);
+    for (const page of PAGES.filter((candidate) => candidate.tab === undefined)) {
+        element(`${page.id}-tab`).ariaCurrent = page.id === (openPage.tab ?? openPage.id) ? "page" : "false";
     }
     if (openId === "settings") {
         void openSettings();
@@ -226,6 +232,12 @@ function showPage() {
     }
     if (openId === "system") {
         void refreshSystem();
+    }
+    if (openId === "other-computer") {
+        void openOtherComputer(async () => {
+            location.hash = "";
+            await refresh();
+        });
     }
     if (openId === "help") {
         void openHelp();

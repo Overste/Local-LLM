@@ -64,7 +64,7 @@ test("starts none when several fit, or when the model is on another machine or s
     expect(several.started).toEqual([]);
 
     const single = fakeDocker([OLLAMA_LINE], 0);
-    const tunnel = { sshHost: "ann@gpu-pc", sshKey: "/home/ann/.ssh/key", useAgent: false };
+    const tunnel = { sshHost: "ann@gpu-pc", sshKey: "/home/ann/.ssh/key", useAgent: false, remotePort: null };
     startStoppedOllamaContainer({ ...config, tunnel }, single.runner);
     startStoppedOllamaContainer({ ...config, model: { ...config.model, serverKind: "openai-compatible" } }, single.runner);
     expect(single.started).toEqual([]);

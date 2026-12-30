@@ -17,7 +17,7 @@ const localOllamaConfig: HarnessConfig = {
 
 const tunnelConfig: HarnessConfig = {
     ...localOllamaConfig,
-    tunnel: { sshHost: "ann@gpu", sshKey: "/home/ann/.ssh/tunnel", useAgent: false },
+    tunnel: { sshHost: "ann@gpu", sshKey: "/home/ann/.ssh/tunnel", useAgent: false, remotePort: null },
 };
 
 test("the create request sets the context size", () => {

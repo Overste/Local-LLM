@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import { parseArgs } from "node:util";
 import {
     configFilePath,
@@ -7,6 +6,7 @@ import {
     MINIMUM_CONTEXT_TOKENS,
     SSH_HOST_PATTERN,
     loadConfig,
+    modelServerPort,
     saveConfig,
     type HarnessConfig,
     type HarnessSettings,
@@ -50,6 +50,7 @@ import { nvidiaMemoryGigabytes } from "../gpu-memory.ts";
 import { missingPrograms } from "../missing-programs.ts";
 import { describeCatalogModel, MODEL_CATALOG, suggestedModel } from "../model-catalog.ts";
 import { downloadOllamaModel, isCloudModelName, type DownloadProgress } from "../model-download.ts";
+import { authorizedKeysLine, makeTunnelKey, tunnelKeyPath } from "../tunnel-key.ts";
 import { detectModelServer, detectOllamaBase, sameModelName, type DetectedServer } from "../setup-detect.ts";
 
 const SSH_CHECK_TIMEOUT_MS = 30000;
@@ -129,14 +130,6 @@ export function recommendedSampling(baseModel: string): SamplingSettings {
         return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 };
     }
     return {};
-}
-
-export function tunnelKeyPath(host: HostInfo): string {
-    return pathFor(host).join(host.homeDir, ".ssh", `${TOOL_NAME}-tunnel`);
-}
-
-export function authorizedKeysLine(publicKey: string, port: number): string {
-    return `restrict,port-forwarding,permitopen="127.0.0.1:${port}",command="/bin/false" ${publicKey.trim()}`;
 }
 
 function print(text: string): void {
@@ -237,7 +230,7 @@ async function askTunnel(host: HostInfo, options: SetupOptions): Promise<TunnelS
         }
         return { ok: false, problem: `"${answer}" is not a valid SSH address` };
     }, options);
-    return { sshHost, sshKey: tunnelKeyPath(host), useAgent: false };
+    return { sshHost, sshKey: tunnelKeyPath(host), useAgent: false, remotePort: null };
 }
 
 async function askModel(
@@ -728,16 +721,9 @@ async function createTunnelKey(host: HostInfo, config: HarnessConfig, tunnel: Tu
         );
     }
 
-    fs.mkdirSync(pathFor(host).dirname(tunnel.sshKey), { recursive: true, mode: 0o700 });
-    const comment = `${TOOL_NAME}-tunnel@${os.hostname()}`;
-    const keygen = runCommand("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", tunnel.sshKey]);
-    if (keygen.status !== 0) {
-        throw new HarnessError(`ssh-keygen failed with status ${keygen.status}: ${keygen.stderr.trim()}`);
-    }
-
-    const publicKey = fs.readFileSync(`${tunnel.sshKey}.pub`, "utf8");
+    const publicKey = makeTunnelKey(host, tunnel.sshKey);
     print(`Add this line to ~/.ssh/authorized_keys on ${tunnel.sshHost}:`);
-    print(authorizedKeysLine(publicKey, config.model.port));
+    print(authorizedKeysLine(publicKey, modelServerPort(config)));
 
     const lineIsAdded = await confirm(`Is the line in ~/.ssh/authorized_keys on ${tunnel.sshHost}?`);
     if (!lineIsAdded) {
@@ -799,7 +785,10 @@ export async function runSetup(host: HostInfo, options: SetupOptions): Promise<n
     }
 
     if (config.tunnel !== null) {
-        checkTunnelLogin(config.tunnel);
+        // The user's own login is only needed to put the line of a new key on the other machine.
+        if (!fs.existsSync(config.tunnel.sshKey)) {
+            checkTunnelLogin(config.tunnel);
+        }
         await createTunnelKey(host, config, config.tunnel, executablePath);
     }
 

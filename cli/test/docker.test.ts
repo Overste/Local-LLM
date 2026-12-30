@@ -65,7 +65,7 @@ function linuxContext(projectsDir: string): ComposeContext {
 }
 
 function linuxTunnelContext(useAgent: boolean): ComposeContext {
-    const tunnel = { sshHost: "gpu-box", sshKey: "/home/ann/.ssh/tunnel_key", useAgent };
+    const tunnel = { sshHost: "gpu-box", sshKey: "/home/ann/.ssh/tunnel_key", useAgent, remotePort: null };
     return {
         ...linuxContext("/home/ann/Projects"),
         config: buildConfig(linuxHost, "/home/ann/Projects", tunnel),

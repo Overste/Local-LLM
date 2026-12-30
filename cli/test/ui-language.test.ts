@@ -17,6 +17,7 @@ const NOT_TRANSLATED = [
     "Local-LLM", "local-llm opencode", "OpenCode", "Ollama", "Docker", "Status", "Model", "GPU", "Containers", "Agent",
     "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
     "Content-Type", "Authorization", "POST", "Zed", "JetBrains", "Neovim",
+    "macOS", "sudo apt install openssh-server",
 ];
 
 function readUiFile(fileName: string): string {
