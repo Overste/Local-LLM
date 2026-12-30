@@ -7,6 +7,7 @@
 
 import { Plugin } from "@opencode/plugin";
 import { request } from "node:http";
+import { resolve as resolvePath } from "node:path";
 
 const toolsThatChangeFiles = ["edit", "write", "patch"];
 // After this many failed runs for one message of the user, build stops and says what still fails. A
@@ -18,16 +19,20 @@ const maximumOutputCharacters = 6000;
 
 interface TestRun {
     status: "no-command" | "passed" | "failed" | "timed-out" | "could-not-run";
+    project: string;
     command: string;
     output: string;
 }
 
-interface TestCommand {
-    command: string | null;
+interface ProjectTest {
+    project: string;
+    command: string;
 }
 
 interface SessionState {
     hasUntestedChange: boolean;
+    // Since the last run that passed, so each changed project is tested again after a repair.
+    changedPaths: Set<string>;
     failedRuns: number;
     knowsAboutTests: boolean;
 }
@@ -37,13 +42,32 @@ const stateBySession = new Map<string, SessionState>();
 function sessionState(sessionID: string): SessionState {
     let state = stateBySession.get(sessionID);
     if (state === undefined) {
-        state = { hasUntestedChange: false, failedRuns: 0, knowsAboutTests: false };
+        state = { hasUntestedChange: false, changedPaths: new Set(), failedRuns: 0, knowsAboutTests: false };
         stateBySession.set(sessionID, state);
     }
     return state;
 }
 
-function askTestRunner<Answer>(socketPath: string, requestPath: "/command" | "/run", directory: string): Promise<Answer> {
+// Each file in the text of a patch, after a line such as "*** Update File: src/pump.php".
+const patchPathPattern = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+
+function pathsInInput(input: unknown): string[] {
+    if (typeof input !== "object" || input === null) {
+        return [];
+    }
+    if ("path" in input && typeof input.path === "string") {
+        return [input.path];
+    }
+    const paths: string[] = [];
+    if ("patchText" in input && typeof input.patchText === "string") {
+        for (const match of input.patchText.matchAll(patchPathPattern)) {
+            paths.push(match[1].trim());
+        }
+    }
+    return paths;
+}
+
+function askTestRunner<Answer>(socketPath: string, requestPath: "/projects" | "/run", paths: string[]): Promise<Answer> {
     return new Promise((resolve, reject) => {
         const testRequest = request({ socketPath, path: requestPath, method: "POST" }, (response) => {
             let body = "";
@@ -61,7 +85,7 @@ function askTestRunner<Answer>(socketPath: string, requestPath: "/command" | "/r
             });
         });
         testRequest.on("error", reject);
-        testRequest.end(JSON.stringify({ directory }));
+        testRequest.end(JSON.stringify({ paths }));
     });
 }
 
@@ -73,9 +97,9 @@ function endOfOutput(output: string): string {
 }
 
 function messageForBuild(testRun: TestRun, isLastRun: boolean): string {
-    let problem = "The tests of the project fail after your change.";
+    let problem = `The tests of ${testRun.project} fail after your change.`;
     if (testRun.status === "timed-out") {
-        problem = "The tests of the project did not finish in time after your change.";
+        problem = `The tests of ${testRun.project} did not finish in time after your change.`;
     }
     let task =
         "Repair what your change broke, with the smallest edit. The tests then run again by themselves: do not run them " +
@@ -116,11 +140,12 @@ export default Plugin.define({
                     state.knowsAboutTests = false;
                     return;
                 }
-                const { command } = await askTestRunner<TestCommand>(socketPath, "/command", projectDirectory);
-                if (command !== null) {
+                const projectTests = await askTestRunner<ProjectTest[]>(socketPath, "/projects", [projectDirectory]);
+                if (projectTests.length > 0) {
+                    const commands = projectTests.map(({ project, command }) => `- ${project}: ${command}`).join("\n");
                     const text =
-                        `The tests of this project (${command}) run by themselves when you are done with a change, and you get ` +
-                        "the errors. Do not run them yourself.";
+                        "These tests run by themselves when you are done with a change, and you get the errors. Do not run them " +
+                        `yourself.\n${commands}`;
                     event.messages.push({ text });
                 }
             } catch (error) {
@@ -130,7 +155,11 @@ export default Plugin.define({
 
         await ctx.tool.hook("execute.after", (event) => {
             if (event.status === "completed" && toolsThatChangeFiles.includes(event.tool)) {
-                sessionState(event.sessionID).hasUntestedChange = true;
+                const state = sessionState(event.sessionID);
+                state.hasUntestedChange = true;
+                for (const filePath of pathsInInput(event.input)) {
+                    state.changedPaths.add(resolvePath(projectDirectory, filePath));
+                }
             }
         });
 
@@ -145,13 +174,14 @@ export default Plugin.define({
 
             // An error in this hook could end the session, and the change itself is there.
             try {
-                const testRun = await askTestRunner<TestRun>(socketPath, "/run", projectDirectory);
+                const testRun = await askTestRunner<TestRun>(socketPath, "/run", [...state.changedPaths]);
                 // A message here always starts another turn of the model, so a pass stays silent.
                 if (testRun.status === "no-command" || testRun.status === "passed") {
+                    state.changedPaths.clear();
                     return;
                 }
                 if (testRun.status === "could-not-run") {
-                    const problem = `The tests of the project could not run: ${endOfOutput(testRun.output)}`;
+                    const problem = `The tests of ${testRun.project} could not run: ${endOfOutput(testRun.output)}`;
                     await ctx.session.synthetic({
                         sessionID: event.sessionID,
                         text: `${problem}\n\nDo not change anything for this. Tell the user in one sentence.`,
@@ -163,7 +193,7 @@ export default Plugin.define({
                 await ctx.session.synthetic({
                     sessionID: event.sessionID,
                     text: messageForBuild(testRun, state.failedRuns === maximumFailedRuns),
-                    description: `Tests failed: ${testRun.command}`,
+                    description: `Tests of ${testRun.project} failed: ${testRun.command}`,
                 });
             } catch (error) {
                 console.error("test-after-change: could not run the tests:", error);

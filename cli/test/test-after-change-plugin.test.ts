@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { text as readText } from "node:stream/consumers";
 
 // OpenCode gives its plugins this module.
 mock.module("@opencode/plugin", () => ({ Plugin: { define: (plugin: unknown) => plugin } }));
@@ -25,6 +26,7 @@ let sessionCount = 0;
 let agent: string | undefined;
 let testStatus = "failed";
 let testRuns = 0;
+let testedPaths: string[] = [];
 let messagesToModel: { text: string }[] = [];
 const hooks = new Map<string, Hook>();
 
@@ -33,7 +35,7 @@ async function callHook(name: string, event: Record<string, unknown>): Promise<v
 }
 
 async function changeFile(): Promise<void> {
-    await callHook("execute.after", { tool: "edit", status: "completed" });
+    await callHook("execute.after", { tool: "edit", status: "completed", input: { path: "my-app/pump.php" } });
 }
 
 async function becomeIdle(background: { sessionID: string }[] = []): Promise<void> {
@@ -43,13 +45,15 @@ async function becomeIdle(background: { sessionID: string }[] = []): Promise<voi
 beforeEach(async () => {
     folder = mkdtempSync(path.join(os.tmpdir(), "test-after-change-"));
     const socketFile = path.join(folder, "runner.sock");
-    server = createServer((request, response) => {
-        if (request.url === "/command") {
-            response.end(JSON.stringify({ command: "npm test" }));
+    server = createServer(async (request, response) => {
+        const { paths } = JSON.parse(await readText(request)) as { paths: string[] };
+        if (request.url === "/projects") {
+            response.end(JSON.stringify([{ project: "my-app", command: "npm test" }]));
             return;
         }
         testRuns += 1;
-        response.end(JSON.stringify({ status: testStatus, command: "npm test", output: "\u001b[31mexpected 40\u001b[0m" }));
+        testedPaths = paths;
+        response.end(JSON.stringify({ status: testStatus, project: "my-app", command: "npm test", output: "\u001b[31mexpected 40\u001b[0m" }));
     });
     await new Promise<void>((resolve) => server.listen(socketFile, resolve));
 
@@ -66,7 +70,7 @@ beforeEach(async () => {
         hooks.set(name, hook);
     };
     await plugin.setup({
-        location: { directory: "/projects/my-app" },
+        location: { directory: "/projects" },
         tool: { hook: addHook },
         session: {
             hook: addHook,
@@ -90,7 +94,7 @@ testWithSocket("a change whose tests fail gives the model the errors, without co
     await changeFile();
     await becomeIdle();
     expect(messagesToModel).toHaveLength(1);
-    expect(messagesToModel[0].text).toContain("npm test");
+    expect(messagesToModel[0].text).toContain("The tests of my-app fail after your change. Command: npm test");
     expect(messagesToModel[0].text).toContain("\nexpected 40\n");
 });
 
@@ -134,7 +138,7 @@ testWithSocket("build hears once that the tests run by themselves, and another a
     await callHook("experimental.step", { first: true, messages });
     await callHook("experimental.step", { first: true, messages });
     expect(messages).toHaveLength(1);
-    expect(messages[0].text).toContain("Do not run them yourself");
+    expect(messages[0].text).toContain("- my-app: npm test");
 });
 
 testWithSocket("a test runner that does not answer does not break the session", async () => {
@@ -142,4 +146,18 @@ testWithSocket("a test runner that does not answer does not break the session", 
     await changeFile();
     await becomeIdle();
     expect(messagesToModel).toEqual([]);
+});
+
+testWithSocket("every changed file is tested again until the tests pass", async () => {
+    const patchText = "*** Begin Patch\n*** Update File: shop/cart.php\n@@\n*** Add File: shop/new.php\n*** End Patch";
+    await callHook("execute.after", { tool: "patch", status: "completed", input: { patchText } });
+    await becomeIdle();
+    await changeFile();
+    testStatus = "passed";
+    await becomeIdle();
+    const [cart, newFile, pump] = ["shop/cart.php", "shop/new.php", "my-app/pump.php"].map((file) => path.resolve("/projects", file));
+    expect(testedPaths).toEqual([cart, newFile, pump]);
+    await changeFile();
+    await becomeIdle();
+    expect(testedPaths).toEqual([pump]);
 });

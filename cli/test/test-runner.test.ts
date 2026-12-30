@@ -16,7 +16,11 @@ let projectDir = "";
 let server: Server | null = null;
 
 function startWithCommand(command: string, timeLimitMilliseconds = 10000): void {
-    writeFileSync(path.join(folder, "commands.json"), JSON.stringify({ "my-app": command }));
+    startWithCommands({ "my-app": command }, timeLimitMilliseconds);
+}
+
+function startWithCommands(commands: Record<string, string>, timeLimitMilliseconds = 10000): void {
+    writeFileSync(path.join(folder, "commands.json"), JSON.stringify(commands));
     server = startTestRunner({
         socketFile: path.join(folder, "runner.sock"),
         commandsFile: path.join(folder, "commands.json"),
@@ -32,8 +36,8 @@ async function send(requestPath: string, body: string): Promise<Response> {
     return fetch(`http://test-runner${requestPath}`, { unix: path.join(folder, "runner.sock"), method: "POST", body });
 }
 
-async function runTests(directory: string): Promise<TestRun> {
-    const response = await send("/run", JSON.stringify({ directory }));
+async function runTests(...paths: string[]): Promise<TestRun> {
+    const response = await send("/run", JSON.stringify({ paths }));
     return (await response.json()) as TestRun;
 }
 
@@ -89,15 +93,28 @@ testOnLinux("a process that a test leaves behind does not keep the run going", a
 
 testOnLinux("the request cannot give a command, and a project without one is not tested", async () => {
     startWithCommand("echo from the config");
-    const response = await send("/run", JSON.stringify({ directory: projectDir, command: "echo from the agent" }));
+    const response = await send("/run", JSON.stringify({ paths: [projectDir], command: "echo from the agent" }));
     expect(((await response.json()) as TestRun).output).toBe("from the config\n");
     expect((await runTests(path.join(folder, "projects/other"))).status).toBe("no-command");
     expect((await send("/run", "no JSON")).status).toBe(400);
     expect((await send("/other", "{}")).status).toBe(404);
 });
 
-testOnLinux("/command tells the test command of a project", async () => {
-    startWithCommand("npm test");
-    expect(await (await send("/command", JSON.stringify({ directory: projectDir }))).json()).toEqual({ command: "npm test" });
-    expect(await (await send("/command", JSON.stringify({ directory: folder }))).json()).toEqual({ command: null });
+testOnLinux("each project with a changed file is tested, up to the first that fails", async () => {
+    mkdirSync(path.join(folder, "projects/shop"));
+    startWithCommands({ "my-app": "true", shop: "echo broken; exit 1" });
+    const testRun = await runTests(path.join(projectDir, "pump.txt"), path.join(folder, "projects/shop/cart.txt"));
+    expect(testRun).toEqual({ status: "failed", project: "shop", command: "echo broken; exit 1", output: "broken\n" });
+});
+
+testOnLinux("/projects gives the project of a session, or all of them in the projects folder", async () => {
+    const commands = { "my-app": "npm test", shop: "phpunit" };
+    startWithCommands(commands);
+    const projectsOf = async (directory: string): Promise<unknown> => {
+        return (await send("/projects", JSON.stringify({ paths: [directory] }))).json();
+    };
+    const myApp = { project: "my-app", command: "npm test" };
+    expect(await projectsOf(projectDir)).toEqual([myApp]);
+    expect(await projectsOf(path.join(folder, "projects"))).toEqual([myApp, { project: "shop", command: "phpunit" }]);
+    expect(await projectsOf(path.join(folder, "projects/other"))).toEqual([]);
 });

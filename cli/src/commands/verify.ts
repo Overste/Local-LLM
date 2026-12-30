@@ -488,9 +488,10 @@ function checkContainerLockedDown(state: VerifyState, workdir: string): CheckRes
 // a network. compose.yaml sets both.
 function checkTestRunner(state: VerifyState, folder: ProbeFolder): CheckResult {
     const name = "the test runner answers, cannot change a project and has no network";
-    const request = ["--silent", "--show-error", "--unix-socket", TEST_SOCKET, "--data", JSON.stringify({ directory: folder.containerPath })];
-    const answer = curlInContainer(state, folder.containerPath, [...request, "http://test-runner/command"]);
-    if (!answer.stdout.includes('"command"')) {
+    const request = ["--silent", "--show-error", "--unix-socket", TEST_SOCKET, "--data", JSON.stringify({ paths: [folder.containerPath] })];
+    const answer = curlInContainer(state, folder.containerPath, [...request, "http://test-runner/projects"]);
+    // The probe folder has no test command.
+    if (answer.stdout !== "[]") {
         return fail(name, `no answer: ${head(answer.stdout + answer.stderr)}; run: ${TOOL_NAME} up`);
     }
 

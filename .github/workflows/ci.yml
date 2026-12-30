@@ -154,7 +154,7 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:1234/v1/models > /dev/null
           cat > "$RUNNER_TEMP/fake-model.json" <<JSON
           {"model": {"serverKind": "openai-compatible", "port": 1234, "name": "fake", "contextTokens": 32768, "ollamaBase": null},
-           "testCommands": {"tested-app": "touch written-by-test; test \\"\$(cat fixed.txt)\\" = right || { echo WANTED: fixed.txt with right; exit 1; }"}}
+           "testCommands": {"tested-app": "touch written-by-test; test \\"\$(cat fixed.txt)\\" = right || { echo WANTED: tested-app/fixed.txt with right; exit 1; }"}}
           JSON
       - name: Verify the agent checks with the fake model
         env:
@@ -162,9 +162,9 @@ jobs:
         run: |
           dist/local-llm-linux-x64 up
           dist/local-llm-linux-x64 verify
-      # The agent creates pump.txt, the test then fails because fixed.txt is missing, and the plugin
-      # test-after-change.ts sends that back. The test itself writes a file, which must stay out of
-      # the project.
+      # OpenCode starts in the projects folder. The agent creates pump.txt in a project, the test
+      # then fails because fixed.txt is missing, and the plugin test-after-change.ts sends that
+      # back. The test itself writes a file, which must stay out of the project.
       - name: Let the agent repair a failing test
         env:
           LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/fake-model.json
@@ -172,7 +172,7 @@ jobs:
           mkdir -p "$HOME/projects-ci/tested-app"
           cd "$HOME/projects-ci/tested-app"
           "$GITHUB_WORKSPACE/dist/local-llm-linux-x64" opencode run --agent build --title test \
-            "Create a file named pump.txt in the current folder that contains only the text 50."
+            "Create a file named tested-app/pump.txt in the current folder that contains only the text 50."
           ls -la
           test "$(cat pump.txt)" = 50
           test "$(cat fixed.txt)" = right

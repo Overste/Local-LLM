@@ -4,12 +4,13 @@
 // read-only, copies the project, and runs the command in the copy. So a test that the agent wrote
 // can do no more than fail.
 //
-// The agent can send any bytes to this server. So a request only names a folder, and the command
+// The agent can send any bytes to this server. So a request only names files, and the command
 // comes from a file that the CLI writes from "testCommands" in the config.
 //
-//   POST /command {"directory": "/projects/my-app"}  the test command: {"command": "vendor/bin/phpunit"},
-//                                                   or {"command": null} for a project without one
-//   POST /run {"directory": "/projects/my-app"}      runs it, and answers a TestRun
+//   POST /projects {"paths": ["/projects"]}              the projects with a test command that hold a
+//                                                        path, or lie in it: a list of ProjectTest
+//   POST /run {"paths": ["/projects/my-app/pump.php"]}   tests the projects that hold these files, up
+//                                                        to the first that fails: a TestRun
 
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -33,29 +34,31 @@ export type TestStatus = "no-command" | "passed" | "failed" | "timed-out" | "cou
 
 export interface TestRun {
     status: TestStatus;
+    // The folder of the project, below the projects folder. Empty when there is no command.
+    project: string;
     command: string;
     // The last lines that the command printed, or why it could not run.
     output: string;
 }
 
-interface ProjectTest {
+export interface ProjectTest {
     project: string;
     command: string;
 }
 
-const MAXIMUM_REQUEST_CHARACTERS = 10000;
+const MAXIMUM_REQUEST_CHARACTERS = 1000000;
 // Tests print their failures last, so the end counts. The plugin cuts it further for the model.
 const MAXIMUM_OUTPUT_CHARACTERS = 20000;
 // rsync's exit status when a file disappeared while it copied, such as a temporary file of an editor.
 const RSYNC_VANISHED_FILES_STATUS = 24;
 
-// The project in the config that holds this folder. The longest name wins, so a project in a folder
+// The project in the config that holds this file or folder. The longest name wins, so a project in a folder
 // of another one gets its own command.
-export function findProjectTest(directory: string, projectsDir: string, commands: Record<string, string>): ProjectTest | null {
-    const folder = path.posix.relative(projectsDir, path.posix.resolve(projectsDir, directory));
+export function findProjectTest(filePath: string, projectsDir: string, commands: Record<string, string>): ProjectTest | null {
+    const relativePath = path.posix.relative(projectsDir, path.posix.resolve(projectsDir, filePath));
     let found: ProjectTest | null = null;
     for (const [project, command] of Object.entries(commands)) {
-        const isInProject = folder === project || folder.startsWith(`${project}/`);
+        const isInProject = relativePath === project || relativePath.startsWith(`${project}/`);
         if (isInProject && (found === null || project.length > found.project.length)) {
             found = { project, command };
         }
@@ -96,7 +99,7 @@ function endProcesses(processGroup: number | undefined, endAllProcesses: boolean
     }
 }
 
-function runCommand(command: string, copyDir: string, settings: TestRunnerSettings): Promise<TestRun> {
+function runCommand({ project, command }: ProjectTest, copyDir: string, settings: TestRunnerSettings): Promise<TestRun> {
     return new Promise((resolve) => {
         let output = "";
         let timedOut = false;
@@ -119,7 +122,7 @@ function runCommand(command: string, copyDir: string, settings: TestRunnerSettin
 
         test.on("error", (error) => {
             clearTimeout(timer);
-            resolve({ status: "could-not-run", command, output: error.message });
+            resolve({ status: "could-not-run", project, command, output: error.message });
         });
         // A process that the command left behind can keep the output open, and "close" waits for that.
         test.on("exit", () => endProcesses(test.pid, settings.endAllProcesses));
@@ -131,31 +134,62 @@ function runCommand(command: string, copyDir: string, settings: TestRunnerSettin
             } else if (exitCode === 0) {
                 status = "passed";
             }
-            resolve({ status, command, output });
+            resolve({ status, project, command, output });
         });
     });
 }
 
-function readProjectTest(directory: string, settings: TestRunnerSettings): ProjectTest | null {
-    // Read for each request: the CLI writes the file again at each start.
-    const commands = JSON.parse(readFileSync(settings.commandsFile, "utf8")) as Record<string, string>;
-    return findProjectTest(directory, settings.projectsDir, commands);
+// Read for each request: the CLI writes the file again at each start.
+function readTestCommands(settings: TestRunnerSettings): Record<string, string> {
+    return JSON.parse(readFileSync(settings.commandsFile, "utf8")) as Record<string, string>;
 }
 
-async function runTests(directory: string, settings: TestRunnerSettings): Promise<TestRun> {
-    const projectTest = readProjectTest(directory, settings);
-    if (projectTest === null) {
-        return { status: "no-command", command: "", output: "" };
+function findProjectTests(paths: string[], settings: TestRunnerSettings): ProjectTest[] {
+    const commands = readTestCommands(settings);
+    const projectTests = new Map<string, ProjectTest>();
+    for (const filePath of paths) {
+        const projectTest = findProjectTest(filePath, settings.projectsDir, commands);
+        if (projectTest !== null) {
+            projectTests.set(projectTest.project, projectTest);
+        }
     }
+    return [...projectTests.values()];
+}
+
+// A session in the terminal starts in the projects folder itself, so it can reach every project.
+function findReachableProjectTests(paths: string[], settings: TestRunnerSettings): ProjectTest[] {
+    const projectTests = findProjectTests(paths, settings);
+    for (const [project, command] of Object.entries(readTestCommands(settings))) {
+        const projectDir = path.posix.join(settings.projectsDir, project);
+        const isInPath = paths.some((folder) => projectDir.startsWith(`${path.posix.resolve(folder)}/`));
+        if (isInPath && !projectTests.some((projectTest) => projectTest.project === project)) {
+            projectTests.push({ project, command });
+        }
+    }
+    return projectTests;
+}
+
+async function runTests(paths: string[], settings: TestRunnerSettings): Promise<TestRun> {
+    let lastRun: TestRun = { status: "no-command", project: "", command: "", output: "" };
+    for (const projectTest of findProjectTests(paths, settings)) {
+        lastRun = await runProjectTest(projectTest, settings);
+        if (lastRun.status !== "passed") {
+            break;
+        }
+    }
+    return lastRun;
+}
+
+async function runProjectTest(projectTest: ProjectTest, settings: TestRunnerSettings): Promise<TestRun> {
     const copyDir = path.join(settings.copiesDir, projectTest.project);
     const copyProblem = copyProject(path.join(settings.projectsDir, projectTest.project), copyDir);
     if (copyProblem !== null) {
-        return { status: "could-not-run", command: projectTest.command, output: copyProblem };
+        return { ...projectTest, status: "could-not-run", output: copyProblem };
     }
-    return runCommand(projectTest.command, copyDir, settings);
+    return runCommand(projectTest, copyDir, settings);
 }
 
-async function readDirectory(request: IncomingMessage): Promise<string | null> {
+async function readPaths(request: IncomingMessage): Promise<string[] | null> {
     let body = "";
     request.setEncoding("utf8");
     for await (const part of request) {
@@ -166,11 +200,14 @@ async function readDirectory(request: IncomingMessage): Promise<string | null> {
     }
     try {
         const parsed: unknown = JSON.parse(body);
-        if (typeof parsed === "object" && parsed !== null && "directory" in parsed && typeof parsed.directory === "string") {
-            return parsed.directory;
+        if (typeof parsed === "object" && parsed !== null && "paths" in parsed && Array.isArray(parsed.paths)) {
+            const paths: unknown[] = parsed.paths;
+            if (paths.every((filePath) => typeof filePath === "string")) {
+                return paths;
+            }
         }
     } catch {
-        // Not JSON: refused below, like every other body that names no folder.
+        // Not JSON: refused below, like every other body that names no files.
     }
     return null;
 }
@@ -184,21 +221,20 @@ export function startTestRunner(settings: TestRunnerSettings): ReturnType<typeof
     let previousRun: Promise<unknown> = Promise.resolve();
 
     async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
-        if (request.method !== "POST" || (request.url !== "/run" && request.url !== "/command")) {
+        if (request.method !== "POST" || (request.url !== "/run" && request.url !== "/projects")) {
             response.writeHead(404).end();
             return;
         }
-        const directory = await readDirectory(request);
-        if (directory === null) {
+        const paths = await readPaths(request);
+        if (paths === null) {
             response.writeHead(400).end();
             return;
         }
-        if (request.url === "/command") {
-            const projectTest = readProjectTest(directory, settings);
-            answerJson(response, { command: projectTest?.command ?? null });
+        if (request.url === "/projects") {
+            answerJson(response, findReachableProjectTests(paths, settings));
             return;
         }
-        const run = previousRun.then(() => runTests(directory, settings));
+        const run = previousRun.then(() => runTests(paths, settings));
         previousRun = run.catch(() => undefined);
         answerJson(response, await run);
     }

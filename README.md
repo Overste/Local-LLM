@@ -691,7 +691,7 @@ project in the config, by its folder in the projects folder, and run
 ```
 
 When `build` is done with a change, the plugin `test-after-change.ts` has the
-tests run. When they fail, `build` gets the end of the output and repairs its
+tests run of each project in which it changed a file. When they fail, `build` gets the end of the output and repairs its
 change, and the tests run again. After three failed runs for one message of
 yours it stops, and tells you what still fails. When they pass, you see nothing.
 
@@ -1339,7 +1339,7 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   sees the projects folder read-only and runs the tests in a copy. It has the
   same limits as the OpenCode container: no capabilities, a read-only root, 1024
   processes and 8 GB of memory. The agent reaches it only through a unix socket,
-  and can only name a folder: the command comes from your config. That command
+  and can only name files: the command comes from your config. That command
   does run files of the project that the agent may change, such as a script in
   `package.json`. What a test prints, the agent reads. The copies have no size
   limit, so a test can fill the disk that holds Docker's volumes; each run
@@ -1480,7 +1480,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.yaml` | The `relay`, `ollama-proxy`, `tunnel`, `opencode` and `test-runner` services |
 | `compose.agent.yaml` | Adds the SSH agent to `tunnel` |
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
-| `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`) the ACP path bridge and the test runner |
+| `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`), the ACP path bridge and the test runner |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, the found code before the first message, and the tests after a change |
 | `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` |

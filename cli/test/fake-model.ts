@@ -58,7 +58,7 @@ const scriptedReplies: ScriptedReply[] = [
     {
         // Not from verify but from the plugin test-after-change.ts, for the CI step that breaks a
         // test. The output of that test names the file and the text that it wants.
-        prompt: /^The tests of the project fail after your change\.[\s\S]*WANTED: (\S+) with (\S+)/,
+        prompt: /^The tests of \S+ fail after your change\.[\s\S]*WANTED: (\S+) with (\S+)/,
         toolCall: (match) => ({ name: "write", arguments: { path: match[1], content: match[2] } }),
     },
     {
