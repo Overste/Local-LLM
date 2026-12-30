@@ -45,7 +45,7 @@ async function copyText(textElement, message) {
     }
 }
 
-function makeCopyBox(text, buttonLabel) {
+export function makeCopyBox(text, buttonLabel) {
     const code = makeElement("pre", "mono", text);
     const message = makeElement("p", "small", "");
     message.setAttribute("aria-live", "polite");

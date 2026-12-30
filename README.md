@@ -403,7 +403,24 @@ When the model runs on another machine, such as a PC with a GPU, `setup` asks
 for its SSH address, for example `ann@gpu-pc`. A tunnel container then carries
 the model's port over SSH. It publishes the model on `127.0.0.1:<port>` of
 your computer too, so an editor's own AI features can use it. That port must
-be free.
+be free. No port of the model server opens to your network.
+
+The easiest way is `local-llm ui`: the page **Settings** links to **Model on
+another computer**. It works for a first installation too, and takes three steps:
+
+1. Paste one command in a terminal on the other computer, with the model server
+   running there. It installs the SSH server when there is none, gives this
+   computer access to the model's port only, and prints one line with the
+   address and the fingerprint of that computer.
+2. Paste that line on the page. It connects only when the computer at that
+   address has that fingerprint, and then tries the model server.
+3. Choose a model that is on the other computer.
+
+The page picks a free port on this computer, so a local Ollama can stay
+(`tunnel.remotePort` holds the port on the other computer). It gives the agent
+model a name with the name of this computer, such as `agent-laptop`, so several
+computers can share one Ollama. The commands on the page are for Ubuntu, Debian
+and macOS. For another system, use `setup` and the line below.
 
 - **The tunnel gets a key of its own.** `setup` creates
   `~/.ssh/local-llm-tunnel`, without a passphrase, and shows a line to add to
@@ -427,13 +444,13 @@ be free.
   The server then lets the key reach the model's port and nothing else. So a
   copy of the key in the container gives no shell on the server.
 - **`setup` shows the line only when it creates the key.** After a change of
-  `model.port`, update the `permitopen` port in that line on the server by
-  hand.
+  `model.port` or `tunnel.remotePort`, update the `permitopen` port in that line
+  on the server by hand, or run the command of step 1 on the page again.
 - **The server's SSH daemon must allow TCP forwarding**
   (`AllowTcpForwarding`). Ubuntu does by default, Alpine does not.
 - **Only that key goes into the container**, with `~/.ssh/known_hosts` and
   `~/.ssh/config`, each read-only. Your other keys stay out of it.
-- **`setup` first logs in with your own key**
+- **Without a tunnel key, `setup` first logs in with your own key**
   (`ssh -o BatchMode=yes <host> true`), so that login must work without a
   prompt. Log in once with your own `ssh` before, to record the server's host
   key.
@@ -599,6 +616,14 @@ The rules of one project are in the same part of the page. The buttons Bladeren
 (Browse) show the names of folders and text files on your computer, so you can
 choose a path instead of typing it.
 
+The page has a part for Ollama and a part for OpenCode. The part for OpenCode
+holds what belongs to the agent, such as how long the model thinks for each
+agent. The part for Ollama also shows four settings of Ollama itself, with
+advice: `OLLAMA_KV_CACHE_TYPE`, `OLLAMA_FLASH_ATTENTION`, `OLLAMA_NUM_PARALLEL`
+and `OLLAMA_MAX_LOADED_MODELS`. The page only reads them, from the Docker
+container of Ollama or from the user environment of Windows. It never changes
+them, because other programs may use the same Ollama.
+
 Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
 GPU is shown only for an NVIDIA card, and the loaded model only for Ollama.
@@ -686,15 +711,16 @@ checkout, see [Run from source](#run-from-source).
 | `model.keepAliveMinutes` | Ollama only: how many minutes the model stays in memory after a request, from 1 to 1440. Optional; `setup` fills in 30. `null` leaves it to Ollama. See below |
 | `model.reasoningEffort` | How long the model thinks before it answers: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Optional; `null` leaves it to the model server. A model knows only some of these: Qwen3.8 has `none`, `low`, `medium` and `xhigh`, and Muse Glimmer 1.5 cannot turn it off |
 | `model.draftTokens` | Ollama only: how many tokens the model guesses ahead, from 0 to 16. Guessing is faster but takes memory. Optional; `null` keeps the value of `ollamaBase`. Set `0` for `qwen4:35b-a3b` on a GPU with 24 GB, or a part of it runs on the CPU |
-| `tunnel` | `null` for a model on this machine, otherwise the three fields below |
+| `tunnel` | `null` for a model on this machine, otherwise the fields below |
 | `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
+| `tunnel.remotePort` | The port of the model server on the other machine. Optional; `null` when it is the same as `model.port` |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `projectRules` | The file with the rules of one project, such as `{"my-app": "/home/ann/rules/my-app.md"}`. Optional; empty by default. See [Your coding rules](#your-coding-rules) |
 | `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
-| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `summarizeAt`, `foundCode`, `reasoningEffort`, `review`, `memoryGigabytes` and `testMinutes`. See below |
 | `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `cpp`, `elixir`, `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
 | `packages` | Debian packages that are always in the container, for another language or program, such as `["ghc", "lua5.4"]`. Optional; empty by default. See below |
 | `profile` | The profile that is used, or `null` for none. Optional. See [Profiles](#profiles) |
@@ -712,7 +738,7 @@ set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
 After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens`,
-`testCommands`, `languages`, `packages` or `profile`, run `up`.
+`testCommands`, `languages`, `packages`, `profile` or `harness.review.model`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
 the syntax checks. Another language is added when one of your projects uses it,
@@ -791,8 +817,14 @@ that is left out keeps its default:
 | `toolOutputBytes` | 16384 | 4096 to 1 MiB | ... or at this many bytes, whichever comes first |
 | `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
 | `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
+| `summarizeAt` | 0.85 | 0.5 to 0.9 | The part of that share that a conversation may fill before OpenCode summarizes its older part. Higher keeps more of the conversation, lower leaves more room for a long answer |
 | `foundCode` | `true` | `true` or `false` | Whether `build` and `plan` start with the code that a search finds for your first message. See [the harness](#the-harness) |
 | `reasoningEffort.build`, `.plan`, `.explore`, `.review` | `null` | as `model.reasoningEffort` | How long one agent thinks, such as `high` for `plan` and `none` for `build`. `null` keeps `model.reasoningEffort` |
+| `review.when` | `agent-decides` | `agent-decides`, `always` or `never` | Whether the `review` agent checks each change by itself. See [the harness](#the-harness) |
+| `review.minimumLines` | 1 | 1 to 10000 | With `always`: a change of fewer lines waits for the next review |
+| `review.rounds` | 2 | 1 to 5 | With `always`: the most reviews for one message of yours. With 1, `build` tells you the problems and repairs none |
+| `review.instructions` | `null` | up to 4000 characters | With `always`: what the review must look at, next to your coding rules and bugs |
+| `review.model` | `null` | a model on your server | Another model for the `review` agent. `null` uses the same one |
 | `memoryGigabytes` | 8 | 2 to 256 | The most memory of the container, and of the one that runs the tests. Stay below the memory of your computer, or the limit protects nothing |
 | `testMinutes` | 5 | 1 to 120 | A run of a command in `testCommands` stops after this time |
 
@@ -808,7 +840,8 @@ For example, for a model with 131072 tokens of context:
 ```
 
 The steps go into the `steps:` line of each agent file, which the CLI writes
-to the run folder with every other line unchanged; the permission rules of the
+to the run folder. In `build.md` it also sets the step about the review, as
+`review.when` says. Every other line stays unchanged; the permission rules of the
 agents are not configurable. A change applies at the next run of OpenCode, and for the
 tests after `up`. A command keeps its last
 lines, where a test run shows its result; other tools keep their first. The
@@ -927,7 +960,7 @@ project in the config, by its folder in the projects folder, and run
 "testCommands": { "my-app": "vendor/bin/phpunit", "shop/api": "npm test" }
 ```
 
-When `build` is done with a change, the plugin `test-after-change.ts` has the
+When `build` is done with a change, the plugin `check-after-change.ts` has the
 tests run of each project in which it changed a file. When they fail, `build` gets the end of the output and repairs its
 change, and the tests run again. After three failed runs for one message of
 yours it stops, and tells you what still fails. When they pass, you see nothing.
@@ -951,6 +984,40 @@ a copy and has no network at all. See [Security](#security).
   `harness.testMinutes` in the config higher.
 - The first run copies the whole project, with its dependencies, to a Docker
   volume. Later runs copy what changed.
+
+**A separate agent reviews each change.** The instructions of `build` ask it to
+call the `review` agent, but a small local model sometimes skips that. With
+`always`, the plugin `check-after-change.ts` starts the review itself:
+
+```json
+"harness": {
+    "review": {
+        "when": "always",
+        "minimumLines": 5,
+        "rounds": 2,
+        "instructions": "Check that each new function has a test."
+    }
+}
+```
+
+When `build` is done with a change and the tests pass, `review` starts in a
+session of its own. It gets the names of the changed files, your message, your
+coding rules and `instructions`, but not how `build` reasoned. It can only read.
+When it finds problems, `build` checks and repairs them, and the review runs
+again. After the last of the `rounds`, `build` tells you what is still wrong.
+
+- It takes longer, because the model reads the change once more in each round.
+- It uses the same model, so it can miss what `build` missed. `review.model` names
+  another one on the same server, such as `qwen3.5:9b`; this also applies when
+  `build` calls the review itself. For Ollama, `up` builds `agent-review` from it,
+  with the context of `model.contextTokens`. After a switch to a
+  [profile](#profiles) that changes only `review.model`, run `up` again. When both models do not fit in the
+  GPU's memory together, Ollama loads them in turn, which takes time.
+- How many mistakes a review finds is not measured yet. Keep checking the changes
+  yourself.
+- When you stop `build` during a review, the review stops too.
+- With `never`, `build` is told not to call `review`, unless you ask for it.
+- `steps.review` and `reasoningEffort.review` set how long it works and thinks.
 
 **Files the agents may not write.** `build` may edit every file in a project,
 except:
@@ -1386,10 +1453,9 @@ Check each of these:
 
 **`port <port> on this computer is already in use`**
 Another program holds the port that the tunnel publishes, often a local
-Ollama. Stop the program that holds the port on this computer. The same port
-number is used on the server, so changing `model.port` also means that the
-model server on the other machine must listen on the new port and that the
-`permitopen` port in the `authorized_keys` line must change.
+Ollama. Stop that program, or give the tunnel another port: set `model.port` to
+a free port on this computer and `tunnel.remotePort` to the port of the model
+server on the other machine. The `authorized_keys` line there stays the same.
 
 **`opencode container gets a reply from http://ollama:11434/v1` fails in `verify`**
 The model answers on the host, but the relay container cannot reach it. On
@@ -1773,6 +1839,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`), the ACP path bridge and the test runner |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
 | `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, the found code before the first message, the name of a session, and the tests after a change |
+| `opencode/config/checks/` | The tests and the review after a change, used by the plugin `check-after-change.ts` |
 | `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |

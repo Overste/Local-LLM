@@ -184,6 +184,7 @@ test("harness refuses unknown names and values out of range", () => {
     expect(parse({ steps: { build: 0 } })).toThrow(/harness\.steps\.build must be an integer from 1 to 1000/);
     expect(parse({ toolOutputLines: 10 })).toThrow(/harness\.toolOutputLines/);
     expect(parse({ contextShare: 1 })).toThrow(/harness\.contextShare must be a number from 0\.5 to 0\.95/);
+    expect(parse({ summarizeAt: 0.95 })).toThrow(/harness\.summarizeAt must be a number from 0\.5 to 0\.9/);
 });
 
 test("harness.foundCode turns the found code off, and must be true or false", () => {
@@ -264,6 +265,19 @@ test("each agent can have its own reasoning effort, and an override changes only
     const parse = (reasoningEffort: unknown) => () => parseConfig({ ...validConfig, harness: { reasoningEffort } }, "/x/config.json", linuxHost);
     expect(parse({ build: "a lot" })).toThrow(/harness\.reasoningEffort\.build must be null or one of none/);
     expect(parse({ general: "low" })).toThrow(/harness\.reasoningEffort\.general is not an agent/);
+});
+
+test("the review settings have defaults, and a wrong one is refused", () => {
+    const parse = (review: unknown) => parseConfig({ ...validConfig, harness: { review } }, "/x/config.json", linuxHost);
+    expect(parse(undefined).harness.review).toEqual({ when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null, model: null });
+    const config = parse({ when: "always", instructions: "Check the units." });
+    const overridden = applyOverride(config, { harness: { review: { rounds: 1 } } }, "override.json", linuxHost);
+    expect(overridden.harness.review).toEqual({ when: "always", minimumLines: 1, rounds: 1, instructions: "Check the units.", model: null });
+
+    expect(() => parse({ when: "sometimes" })).toThrow(/harness\.review\.when must be one of agent-decides, always, never/);
+    expect(() => parse({ rounds: 0 })).toThrow(/harness\.review\.rounds must be an integer from 1 to 5/);
+    expect(() => parse({ agent: "x" })).toThrow(/harness\.review\.agent is not a review setting/);
+    expect(() => parse({ instructions: "x".repeat(4001) })).toThrow(/must be at most 4000 characters/);
 });
 
 test("memoryGigabytes and testMinutes have a default and a range", () => {

@@ -5,7 +5,6 @@ import { expect, test } from "bun:test";
 import { currentHost } from "../src/host.ts";
 import type { CommandResult } from "../src/process-runner.ts";
 import {
-    authorizedKeysLine,
     checkOllamaBase,
     checkRulesFile,
     expandHome,
@@ -14,8 +13,8 @@ import {
     parsePort,
     parseSetupOptions,
     recommendedSampling,
-    tunnelKeyPath,
 } from "../src/commands/setup.ts";
+import { authorizedKeysLine, tunnelKeyPath } from "../src/tunnel-key.ts";
 import { isValidProjectName } from "../src/commands/new-project.ts";
 import { linuxHost, windowsHost } from "./hosts.ts";
 

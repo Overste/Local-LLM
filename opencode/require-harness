@@ -20,6 +20,7 @@ for file in \
   "$config_dir/agents/build.md" \
   "$config_dir/plugins/protect-files.ts" \
   "$config_dir/search/found-code.ts" \
+  "$config_dir/checks/review-change.ts" \
   /etc/local-llm/project-rules.json; do
   if [ ! -f "$file" ]; then
     missing="$missing $file"

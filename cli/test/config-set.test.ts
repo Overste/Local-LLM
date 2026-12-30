@@ -158,6 +158,8 @@ test("up is needed for what it builds or starts, not for what OpenCode reads at 
     expect(needsUpAfter("testCommands.my-app", "npm test")).toBe(true);
     expect(needsUpAfter("harness.testMinutes", "20")).toBe(true);
     expect(needsUpAfter("harness.reasoningEffort.plan", "high")).toBe(false);
+    expect(needsUpAfter("harness.review.when", "always")).toBe(false);
+    expect(needsUpAfter("harness.review.model", "qwen3.5:9b")).toBe(true);
     // The test runner now sees the projects folder too.
     expect(needsUpAfter("projectsDir", "/srv/projects")).toBe(true);
     // Removing the last test command stops the test runner.
