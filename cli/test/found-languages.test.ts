@@ -61,7 +61,7 @@ function contextWith(languages: string[], foundLanguages: string[]): ComposeCont
 // Records the packages of each build.
 function buildRunner(builds: string[], status: number): CommandRunner {
     return (_command, args, options) => {
-        expect(args.slice(-3)).toEqual(["build", "--quiet", "opencode"]);
+        expect(args.slice(-2)).toEqual(["build", "opencode"]);
         builds.push(options?.env?.EXTRA_PACKAGES ?? "");
         return { status, stdout: "", stderr: "no internet" };
     };
@@ -141,10 +141,24 @@ test("buildImage builds with the packages of the config", () => {
 test("buildImage names a package that Debian does not have", () => {
     const messages = ["E: Unable to locate package cobolt", "E: Package 'cobolt' has no installation candidate"];
     for (const message of messages) {
-        const runner: CommandRunner = () => ({ status: 1, stdout: "", stderr: `#9 0.5 ${message}\n#9 ERROR` });
+        const runner: CommandRunner = () => ({ status: 1, stdout: `#9 0.5 ${message}`, stderr: "failed to solve" });
         const error = catchHarnessError(() => buildImage(contextWith([], []), false, runner));
         expect(error.what).toBe("Debian has no package cobolt");
         expect(error.fix).toContain("packages");
     }
     expect(catchHarnessError(() => buildImage(contextWith([], []), false, buildRunner([], 1))).what).toContain("no internet");
+});
+
+test("buildImage lets Docker print what apt-get says, and shows only the end of it", () => {
+    let buildArgs: string[] = [];
+    const lines = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join("\n");
+    const runner: CommandRunner = (_command, args) => {
+        buildArgs = args;
+        return { status: 1, stdout: "", stderr: lines };
+    };
+    const error = catchHarnessError(() => buildImage(contextWith([], []), false, runner));
+    // With --quiet, Docker leaves out the output of the commands in the Dockerfile.
+    expect(buildArgs).not.toContain("--quiet");
+    expect(error.what).toContain("line 199");
+    expect(error.what).not.toContain("line 100\n");
 });
