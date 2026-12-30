@@ -315,6 +315,8 @@ jobs:
               apt-get install --simulate --no-install-recommends "$package" > /dev/null 2>&1 || missing="$missing $package"
             done
             echo "Not in Debian:$missing"
+            echo "Packages of the languages that the page says are not in Debian:"
+            apt-cache search --names-only "^(dotnet|dart|flutter|julia|nim|zig)"
             test -z "$missing"
           '
       # The first installation from the page. Without Ollama, setup finds the fake model, which passes

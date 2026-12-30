@@ -38,7 +38,7 @@ async function readPage(url: string): Promise<string> {
     return response.text();
 }
 
-// Each ability is the whole text of an element. The filters of the page itself start with a capital.
+// Each ability is the whole text of an element.
 function findAbilities(html: string): string[] | null {
     const abilities = new Set<string>();
     for (const match of html.matchAll(/>\s*(tools|thinking|vision|cloud)\s*</g)) {
@@ -48,13 +48,17 @@ function findAbilities(html: string): string[] | null {
 }
 
 // The models that the search page links to, in its order. The abilities of a model stand between its
-// link and that of the next one.
+// link and that of the next one. After the last model come the filters of the page, with the same
+// words, so its part ends with its list item.
 export function parseSearchPage(html: string): FoundModel[] {
     const links = [...html.matchAll(/href="\/library\/([a-z0-9][a-z0-9._-]*)"/gi)];
     const models: FoundModel[] = [];
     links.forEach((link, index) => {
         const name = link[1];
-        const abilities = findAbilities(html.slice(link.index + link[0].length, links[index + 1]?.index));
+        const start = link.index + link[0].length;
+        const isLast = index === links.length - 1;
+        const end = isLast ? html.indexOf("</li>", start) : links[index + 1].index;
+        const abilities = findAbilities(html.slice(start, end === -1 ? undefined : end));
         const known = models.find((model) => model.name === name);
         if (known === undefined) {
             models.push({ name, abilities });

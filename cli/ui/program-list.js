@@ -24,11 +24,9 @@ export const PROGRAMS = [
     { name: "ImageMagick", packageName: "imagemagick" },
     { name: "Java", language: "java", otherNames: ["jdk", "maven"] },
     { name: "jq", packageName: "jq" },
-    { name: "Julia", packageName: "julia" },
     { name: "Kotlin", packageName: "kotlin" },
     { name: "LaTeX", packageName: "texlive-latex-base" },
     { name: "Lua", packageName: "lua5.4" },
-    { name: "Nim", packageName: "nim" },
     { name: "OCaml", packageName: "ocaml" },
     { name: "Octave", packageName: "octave", otherNames: ["matlab"] },
     { name: "Pandoc", packageName: "pandoc" },
@@ -45,7 +43,6 @@ export const PROGRAMS = [
     { name: "SQLite", packageName: "sqlite3" },
     { name: "Swift", packageName: "swiftlang" },
     { name: "Tcl", packageName: "tcl" },
-    { name: "Zig", packageName: "zig" },
 ];
 
 // What the image always holds: see opencode/Dockerfile.
@@ -55,8 +52,11 @@ export const ALWAYS_PRESENT = [
     { name: "Python" },
 ];
 
-// Languages that people look for, but that Debian does not have.
+// Languages that people look for, but that Debian trixie does not have.
 export const NOT_IN_DEBIAN = [
     { name: "C#", otherNames: ["csharp", "dotnet", ".net", "f#"] },
     { name: "Dart", otherNames: ["flutter"] },
+    { name: "Julia" },
+    { name: "Nim" },
+    { name: "Zig" },
 ];

@@ -163,11 +163,11 @@ test("a model that the agent uses is not removed", async () => {
 
 test("a search page gives each model once, with what it can do", () => {
     const html = `
-        <label>Vision</label><label>Thinking</label>
+        <label>vision</label><label>thinking</label>
         <a href="/library/qwen3.8" class="x">Qwen</a>
         <a href="/library/qwen3.8"><p>A model with vision and thinking.</p><span class="tag">tools</span><span> thinking </span><span>9b</span></a>
-        <a href="/library/qwen4">4</a>
-        <a href="/someone/other">other</a><a href="/library">all</a><button>Vision</button>`;
+        <li><a href="/library/qwen4">4</a>
+        <a href="/someone/other">other</a><a href="/library">all</a></li><label>vision</label>`;
     expect(parseSearchPage(html)).toEqual([
         { name: "qwen3.8", abilities: ["tools", "thinking"] },
         { name: "qwen4", abilities: null },
