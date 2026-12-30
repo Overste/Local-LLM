@@ -102,6 +102,11 @@ main {
     min-width: 0;
 }
 
+/* In the column of main, the 440px above would be a height. */
+main > .summary-text {
+    flex: none;
+}
+
 .summary-text p {
     max-width: 60ch;
     margin-top: 12px;
@@ -551,6 +556,92 @@ details.form-card {
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: pre-line;
+}
+
+.lines {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+#models-problem:empty {
+    display: none;
+}
+
+#models-page .card {
+    padding: 24px 28px;
+}
+
+.model-list {
+    padding: 0;
+    list-style: none;
+}
+
+.model-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1.5px solid #d5dee4;
+}
+
+.model-row:last-child {
+    border-bottom: 0;
+}
+
+.model-text {
+    flex: 1 1 300px;
+    min-width: 0;
+}
+
+.model-text h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.model-text .small {
+    color: var(--ink-quiet);
+}
+
+.download,
+.search,
+.list-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: center;
+}
+
+.download {
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--ground);
+}
+
+#models-search-form {
+    margin-top: 16px;
+}
+
+.search .field {
+    flex: 1 1 280px;
+    width: auto;
+    margin-top: 0;
+}
+
+.search {
+    margin-top: 6px;
+}
+
+.list-top {
+    justify-content: space-between;
+    margin-top: 24px;
+}
+
+.list-top h3 {
+    margin: 0;
+    font-size: 17px;
 }
 
 .system {

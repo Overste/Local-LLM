@@ -15,6 +15,7 @@
             <span class="quiet" id="version"></span>
             <nav aria-label="Onderdelen">
                 <a href="#" id="status-tab">Status</a>
+                <a href="#modellen" id="models-tab">Modellen</a>
                 <a href="#instellingen" id="settings-tab">Instellingen</a>
                 <a href="#systeem" id="system-tab">Systeem</a>
             </nav>
@@ -91,6 +92,51 @@
                     <div class="check-groups" id="check-groups"></div>
                 </details>
             </section>
+        </main>
+
+        <main id="models-page" hidden>
+            <div class="summary-text">
+                <h1>Modellen</h1>
+                <p id="models-intro"></p>
+            </div>
+            <p id="models-problem" class="bad lines" aria-live="polite"></p>
+            <div class="save-bar" id="models-restart-bar" hidden>
+                <p>Start opnieuw om het gekozen model te gebruiken.</p>
+                <button type="button" class="button" id="models-restart">Opnieuw starten</button>
+            </div>
+            <div class="settings-form" id="models-content" hidden>
+                <section class="card">
+                    <h2>Je modellen in Ollama</h2>
+                    <p class="field-help" id="models-none" hidden>Er staat nog geen model in Ollama. Download er hieronder een.</p>
+                    <ul class="model-list" id="models-installed"></ul>
+                </section>
+                <section class="card">
+                    <h2>Downloaden</h2>
+                    <div class="download" id="models-download" hidden>
+                        <div class="model-text">
+                            <progress id="models-download-bar" aria-label="Voortgang van de download"></progress>
+                            <p class="lines" id="models-download-text"></p>
+                        </div>
+                        <button type="button" class="button" id="models-pause">Pauzeren</button>
+                        <button type="button" class="button" id="models-resume">Verder downloaden</button>
+                    </div>
+                    <form id="models-search-form">
+                        <label class="field-label" for="models-search">Zoek een model op ollama.com</label>
+                        <div class="search">
+                            <input class="field" type="search" id="models-search" spellcheck="false" aria-describedby="models-search-error models-search-help">
+                            <button type="submit" class="button main" id="models-search-button">Zoeken</button>
+                        </div>
+                        <p class="field-error" id="models-search-error" aria-live="polite"></p>
+                        <p class="field-help" id="models-search-help">Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Je ziet alleen modellen die tools kunnen gebruiken. ollama.com ziet je zoekwoord en je internetadres, maar niets van je code.</p>
+                    </form>
+                    <div class="list-top">
+                        <h3 id="models-list-title" aria-live="polite">Aanbevolen</h3>
+                        <button type="button" class="button" id="models-back" hidden>Terug naar aanbevolen</button>
+                    </div>
+                    <ul class="model-list" id="models-available"></ul>
+                </section>
+                <p class="promise">Alleen jij kunt hier modellen downloaden, via Ollama. De agent zelf kan dat niet en blijft zonder internet.</p>
+            </div>
         </main>
 
         <main id="settings-page" hidden>

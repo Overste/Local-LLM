@@ -1,5 +1,6 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
+import { isDownloading, refreshModels } from "./models-page.js";
 import { openSettings } from "./settings-page.js";
 import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
 import { refreshSystem } from "./system-page.js";
@@ -171,12 +172,15 @@ function show() {
     showProgress();
     showRoute();
     showCheck();
-    element("restart").hidden = !status.changedSinceLastUp || !status.docker.anyServiceRunning || jobRuns();
+    const waitsForRestart = status.changedSinceLastUp && status.docker.anyServiceRunning && !jobRuns();
+    element("restart").hidden = !waitsForRestart;
+    element("models-restart-bar").hidden = !waitsForRestart;
 }
 
 // Each page, by the part of the address behind the #. So the back button works.
 const PAGES = [
     { hash: "", id: "status" },
+    { hash: "#modellen", id: "models" },
     { hash: "#instellingen", id: "settings" },
     { hash: "#systeem", id: "system" },
 ];
@@ -197,6 +201,9 @@ function showPage() {
     }
     if (openId === "settings") {
         void openSettings();
+    }
+    if (openId === "models") {
+        void refreshModels();
     }
     if (openId === "system") {
         void refreshSystem();
@@ -228,6 +235,9 @@ async function refresh() {
         if (status === null || statusIsOld || (wasRunning && !jobRuns())) {
             status = await callServer("/api/status");
             lastStatusAt = Date.now();
+            if (openPageId() === "models" && !isDownloading()) {
+                await refreshModels();
+            }
             if (openPageId() === "system") {
                 await refreshSystem();
             }
@@ -292,6 +302,10 @@ async function keepLooking() {
         if (jobRuns() || Date.now() - lastStatusAt >= STATUS_POLL_MS) {
             await refresh();
         }
+        // The progress of a download moves each second.
+        if (openPageId() === "models" && isDownloading()) {
+            await refreshModels();
+        }
     }
     if (!hasEnded) {
         setTimeout(keepLooking, JOB_POLL_MS);
@@ -303,10 +317,12 @@ element("cancel-stop").addEventListener("click", () => {
     asksToStop = false;
     show();
 });
-element("restart").addEventListener("click", () => {
-    location.hash = "";
-    void startJob("start");
-});
+for (const id of ["restart", "models-restart"]) {
+    element(id).addEventListener("click", () => {
+        location.hash = "";
+        void startJob("start");
+    });
+}
 window.addEventListener("hashchange", showPage);
 element("quick-check").addEventListener("click", () => startJob("quick-check"));
 element("full-check").addEventListener("click", () => startJob("full-check"));

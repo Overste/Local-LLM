@@ -3,9 +3,11 @@ import http from "node:http";
 import { UI_FILES } from "../src/generated/assets.ts";
 import { HarnessError } from "../src/output.ts";
 import { JobRunner } from "../src/ui/job.ts";
+import { ModelManager } from "../src/ui/models.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
 import type { UiSystem } from "../src/ui/system.ts";
+import { linuxHost } from "./hosts.ts";
 
 const TOKEN = "the-right-token";
 const SYSTEM = { modelIsElsewhere: false } as UiSystem;
@@ -28,6 +30,7 @@ beforeEach(() => {
         token: TOKEN,
         jobs,
         readStatus: async () => STATUS,
+        models: new ModelManager(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         readSystem: async () => SYSTEM,
         readSettings: async () => {
             throw new HarnessError("the config is broken", "repair it");
@@ -72,7 +75,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/elements.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/elements.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -158,4 +161,14 @@ test("a config that cannot be read gives its error and fix", async () => {
     const answer = await send("GET", "/api/settings", rightHeaders());
     expect(answer.status).toBe(500);
     expect(JSON.parse(answer.body).error).toBe("error: the config is broken\n  fix: repair it");
+});
+
+test("a wrong name of a model is refused before Ollama sees it", async () => {
+    const headers = rightHeaders();
+    for (const name of ["", "../etc", "a b", "http://evil.example/x", "-x", "a:b:c", 5, null]) {
+        expect((await send("POST", "/api/models/download", headers, JSON.stringify({ name }))).status).toBe(400);
+        expect((await send("POST", "/api/models/remove", headers, JSON.stringify({ name }))).status).toBe(400);
+    }
+    expect((await send("GET", "/api/models/remove", headers)).status).toBe(404);
+    expect((await send("GET", "/api/models", { Host: headers.Host })).status).toBe(401);
 });

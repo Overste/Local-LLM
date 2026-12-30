@@ -3,6 +3,7 @@ import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { formatError, HarnessError } from "../output.ts";
 import { isJobName, type JobRunner } from "./job.ts";
+import type { ModelManager } from "./models.ts";
 import { isSettingChanges, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
 import type { UiSystem } from "./system.ts";
@@ -14,10 +15,14 @@ export interface UiServerOptions {
     readStatus: () => Promise<UiStatus>;
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
+    models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
 }
 
 const MAXIMUM_REQUEST_BYTES = 64 * 1024;
+
+// Such as "gemma4:e4b", or "hf.co/someone/some-model:Q4_K_M".
+const MODEL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*(:[a-z0-9._-]+)?$/i;
 
 const CONTENT_TYPES: Record<string, string> = {
     html: "text/html; charset=utf-8",
@@ -116,6 +121,41 @@ async function saveSettings(request: Request, options: UiServerOptions): Promise
     return jsonResponse(200, options.saveSettings(changes));
 }
 
+async function readModelName(request: Request): Promise<string> {
+    const name = await readBodyField(request, "name");
+    if (typeof name !== "string" || !MODEL_NAME_PATTERN.test(name)) {
+        throw new RequestError(400, "this is not the name of a model");
+    }
+    return name;
+}
+
+async function answerAboutModels(request: Request, models: ModelManager): Promise<Response> {
+    const url = new URL(request.url);
+    const action = `${request.method} ${url.pathname}`;
+    if (action === "GET /api/models") {
+        return jsonResponse(200, await models.read());
+    }
+    if (action === "GET /api/models/search") {
+        return jsonResponse(200, { names: await models.search(url.searchParams.get("text") ?? "") });
+    }
+    if (action === "GET /api/models/versions") {
+        return jsonResponse(200, { versions: await models.versions(url.searchParams.get("name") ?? "") });
+    }
+    if (action === "POST /api/models/download") {
+        models.startDownload(await readModelName(request));
+        return jsonResponse(202, {});
+    }
+    if (action === "POST /api/models/pause") {
+        models.pauseDownload();
+        return jsonResponse(200, {});
+    }
+    if (action === "POST /api/models/remove") {
+        await models.remove(await readModelName(request));
+        return jsonResponse(200, {});
+    }
+    return jsonResponse(404, { error: "not found" });
+}
+
 async function answer(request: Request, port: number, options: UiServerOptions): Promise<Response> {
     if (!comesFromThisPage(request, port)) {
         return jsonResponse(403, { error: "wrong Host or Origin" });
@@ -148,6 +188,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/settings" && request.method === "POST") {
         return saveSettings(request, options);
+    }
+    if (urlPath === "/api/models" || urlPath.startsWith("/api/models/")) {
+        return answerAboutModels(request, options.models);
     }
     return jsonResponse(404, { error: "not found" });
 }
