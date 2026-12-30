@@ -9,6 +9,7 @@ const localOllamaConfig: HarnessConfig = {
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
     languages: [],
+    testCommands: {},
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 

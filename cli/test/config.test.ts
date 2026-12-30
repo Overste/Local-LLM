@@ -19,6 +19,7 @@ const validConfig = {
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
     languages: [],
+    testCommands: {},
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
@@ -202,4 +203,20 @@ test("the default outputTokens passes with a small context, also through an over
     const config = parseConfig(smallContext, "config.json", linuxHost);
     expect(config.harness.outputTokens).toBe(DEFAULT_HARNESS_SETTINGS.outputTokens);
     expect(applyOverride(config, { languages: ["go"] }, "override.json", linuxHost).languages).toEqual(["go"]);
+});
+
+test("testCommands holds a command per project folder, and an override can set it", () => {
+    const testCommands = { "my-app": "vendor/bin/phpunit", "shop/api": "npm test" };
+    const config = parseConfig({ ...validConfig, testCommands }, "config.json", linuxHost);
+    expect(config.testCommands).toEqual(testCommands);
+    const { testCommands: _testCommands, ...withoutTestCommands } = validConfig;
+    expect(parseConfig(withoutTestCommands, "config.json", linuxHost).testCommands).toEqual({});
+    expect(applyOverride(config, { testCommands: { other: "make test" } }, "override.json", linuxHost).testCommands).toEqual({ other: "make test" });
+});
+
+test("testCommands refuses a folder outside the projects folder and an empty command", () => {
+    for (const project of ["../secrets", "/etc", "my-app/", "", ".", "shop\\api"]) {
+        expect(() => parseConfig({ ...validConfig, testCommands: { [project]: "npm test" } }, "config.json", linuxHost)).toThrow(/testCommands must name/);
+    }
+    expect(() => parseConfig({ ...validConfig, testCommands: { "my-app": " " } }, "config.json", linuxHost)).toThrow(/must hold a command/);
 });

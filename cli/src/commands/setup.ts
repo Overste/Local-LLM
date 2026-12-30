@@ -260,6 +260,7 @@ async function askModel(
             rulesFile: null,
             timeZone: "UTC",
             languages: [],
+            testCommands: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         };
         if (!(await endpointAnswers(draftConfig))) {
@@ -332,7 +333,7 @@ async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): 
     if (base === null) {
         return { contextTokens: startTokens, partOnCpu: false };
     }
-    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [], harness: DEFAULT_HARNESS_SETTINGS });
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [], testCommands: {}, harness: DEFAULT_HARNESS_SETTINGS });
     const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
     if (fit.kind === "fits") {
         if (fit.contextTokens < startTokens) {
@@ -471,14 +472,14 @@ async function askRulesFile(host: HostInfo, projectsDir: string, options: SetupO
     );
 }
 
-// Setup asks nothing about languages and harness limits, so a new config keeps the ones the old
+// Setup asks nothing about languages, test commands and harness limits, so a new config keeps the ones the old
 // config named.
-function settingsOfExistingConfig(host: HostInfo): { languages: string[]; harness: HarnessSettings } {
+function settingsOfExistingConfig(host: HostInfo): Pick<HarnessConfig, "languages" | "testCommands" | "harness"> {
     try {
         const existing = loadConfig(host);
-        return { languages: existing.languages, harness: existing.harness };
+        return { languages: existing.languages, testCommands: existing.testCommands, harness: existing.harness };
     } catch {
-        return { languages: [], harness: DEFAULT_HARNESS_SETTINGS };
+        return { languages: [], testCommands: {}, harness: DEFAULT_HARNESS_SETTINGS };
     }
 }
 
@@ -501,9 +502,9 @@ async function createConfig(host: HostInfo, options: SetupOptions): Promise<Harn
     const rulesFile = await askRulesFile(host, projectsDir, options);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    const { languages, harness } = settingsOfExistingConfig(host);
+    const { languages, testCommands, harness } = settingsOfExistingConfig(host);
 
-    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone, languages, harness };
+    const config: HarnessConfig = { projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, harness };
     const savedPath = saveConfig(host, config);
     info(`saved the settings in ${savedPath}`);
     return config;

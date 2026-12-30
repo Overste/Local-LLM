@@ -44,6 +44,7 @@ function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
         rulesFile: null,
         timeZone: "UTC",
         languages: [],
+        testCommands: {},
         harness: DEFAULT_HARNESS_SETTINGS,
     };
 }

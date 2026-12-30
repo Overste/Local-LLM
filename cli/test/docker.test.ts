@@ -28,6 +28,7 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
             languages: [],
+            testCommands: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",
@@ -129,6 +130,12 @@ test("FOUND_CODE follows harness.foundCode", () => {
     expect(composeEnvironment(context).FOUND_CODE).toBe("on");
     const withoutFoundCode = { ...context, config: { ...context.config, harness: { ...context.config.harness, foundCode: false } } };
     expect(composeEnvironment(withoutFoundCode).FOUND_CODE).toBe("off");
+});
+test("TEST_SOCKET is empty without test commands", () => {
+    const context = linuxContext("/home/ann/Projects");
+    expect(composeEnvironment(context).TEST_SOCKET).toBe("");
+    const withTests = { ...context, config: { ...context.config, testCommands: { "my-app": "npm test" } } };
+    expect(composeEnvironment(withTests).TEST_SOCKET).toBe("/test-runner/runner.sock");
 });
 test("without a tunnel the key paths point at a file that does not exist", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));

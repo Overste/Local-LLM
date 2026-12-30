@@ -143,6 +143,13 @@ export function containerProjectsDir(projectsDir: string, host: HostInfo): strin
     return projectsDir;
 }
 
+// Where opencode/test-runner.ts listens, in both containers.
+export const TEST_SOCKET = "/test-runner/runner.sock";
+
+export function hasTestCommands(config: HarnessConfig): boolean {
+    return Object.keys(config.testCommands).length > 0;
+}
+
 export function composeEnvironment(context: ComposeContext): Record<string, string> {
     const { host, config, runtime } = context;
     const hostPath = pathFor(host);
@@ -151,6 +158,12 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
     let foundCode = "on";
     if (foundCodeProblem(config) !== null) {
         foundCode = "off";
+    }
+
+    // Empty: the plugin test-after-change.ts then does nothing.
+    let testSocket = "";
+    if (hasTestCommands(config)) {
+        testSocket = TEST_SOCKET;
     }
 
     const environment: Record<string, string> = {
@@ -172,6 +185,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         EXTRA_PACKAGES: extraPackages(config.languages),
         RUN_DIR: context.runDir,
         FOUND_CODE: foundCode,
+        TEST_SOCKET: testSocket,
     };
 
     const tunnel = config.tunnel;

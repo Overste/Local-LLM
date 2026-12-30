@@ -129,6 +129,7 @@ export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeCo
     fs.mkdirSync(runDir, { recursive: true });
     fs.writeFileSync(hostPath.join(runDir, "opencode.json"), renderOpencodeConfig(findOpencodeTemplate(), config));
     fs.writeFileSync(hostPath.join(runDir, "opencode-rules.md"), readRulesFile(host, config));
+    fs.writeFileSync(hostPath.join(runDir, "test-commands.json"), JSON.stringify(config.testCommands));
     writeAgentFiles(hostPath.join(runDir, "agents"), config);
 
     return {

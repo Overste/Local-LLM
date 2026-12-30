@@ -16,6 +16,11 @@ RUN apt-get update \
         ripgrep \
         fd-find \
         php-cli \
+        php-intl \
+        php-mbstring \
+        php-sqlite3 \
+        php-xml \
+        rsync \
         python3 \
         python3-yaml \
         ca-certificates \
@@ -84,11 +89,19 @@ RUN chmod 755 /usr/local/bin/acp-path-bridge.ts
 COPY print-model-request.ts /usr/local/bin/print-model-request.ts
 RUN chmod 755 /usr/local/bin/print-model-request.ts
 
+# Runs the tests of a project, in a container of its own: see the service test-runner in compose.yaml.
+COPY test-runner.ts /usr/local/bin/test-runner.ts
+RUN chmod 755 /usr/local/bin/test-runner.ts
+
 # The container may run as any uid (see containerUser in cli/src/docker.ts), so its
 # home is writable by all.
 ENV HOME=/home/opencode
 RUN mkdir -p /home/opencode/.config/opencode /home/opencode/.local /workspace \
     && chmod -R 777 /home/opencode
+
+# A new volume gets the mode of the folder that it is mounted on. The user of the container must be
+# able to write in both.
+RUN mkdir /test-runner /test-copies && chmod 777 /test-runner /test-copies
 
 WORKDIR /workspace
 
