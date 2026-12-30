@@ -7,6 +7,7 @@ import type { ComposeContext } from "../docker.ts";
 import { updateFoundLanguages } from "../found-languages.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
+import { buildMissingModel } from "../model-server.ts";
 import { HarnessError, info } from "../output.ts";
 import { prepareRun } from "../prepare.ts";
 import { isInside } from "../projects-dir.ts";
@@ -283,6 +284,7 @@ export async function runInContainer(
 
     if (needsModel) {
         checkProxyRuns(context, sshConfigExists, runCommand);
+        await buildMissingModel(context.config);
     }
 
     if (looksForLanguages) {

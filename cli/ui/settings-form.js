@@ -29,6 +29,15 @@ function agentThinkingField(agent, label) {
 // The agent gets the rules with every request, so long rules leave less room for code.
 const MAXIMUM_RULES_LENGTH = 20_000;
 
+const LANGUAGE_CHOICES = [
+    { value: "cpp", label: "C en C++" },
+    { value: "elixir", label: "Elixir" },
+    { value: "go", label: "Go" },
+    { value: "java", label: "Java" },
+    { value: "ruby", label: "Ruby" },
+    { value: "rust", label: "Rust" },
+];
+
 // The page translates the texts here when it shows them.
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server.
@@ -36,12 +45,18 @@ export const SECTIONS = [
     {
         title: "Projectenmap",
         explanation: "De enige map die de agent mag lezen en veranderen.",
-        fields: [{ name: "projectsDir", kind: "path", label: "Volledig pad van de map", help: "Zet hierin elk project in een eigen map." }],
+        fields: [{ name: "projectsDir", kind: "path", chooses: "folder", label: "Volledig pad van de map", help: "Zet hierin elk project in een eigen map." }],
     },
     {
         title: "Model",
         explanation: "Het AI-model dat de agent gebruikt, en het programma waarin dat model draait: de modelserver.",
         fields: [
+            {
+                name: "profile",
+                kind: "profile",
+                label: "Profiel",
+                help: "Met een profiel wissel je in één keer naar een ander model met eigen instellingen. Wat in het profiel staat, gaat voor op de instellingen op deze pagina. Een profiel maak je in de terminal, bijvoorbeeld: local-llm config set profiles.groot '{\"model\": {\"ollamaBase\": \"qwen3.8:27b\"}}'",
+            },
             {
                 name: "model.serverKind",
                 kind: "choice",
@@ -75,8 +90,9 @@ export const SECTIONS = [
                 kind: "projects",
                 label: "Testcommando’s",
                 valueLabel: "Testcommando",
+                valueExample: "Zoals npm test",
                 missingValue: "Vul een testcommando in voor {project}, zoals npm test, of verwijder het project.",
-                help: "Bijvoorbeeld projectmap mijn-app met testcommando npm test. De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest.",
+                help: "De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest.",
             },
         ],
     },
@@ -89,7 +105,7 @@ export const SECTIONS = [
                 kind: "long-text",
                 label: "Regels voor al je projecten",
                 example: "Bijvoorbeeld:\n- Gebruik duidelijke namen voor variabelen en functies.\n- Schrijf een test bij elke nieuwe functie.\n- Gebruik geen nieuwe pakketten zonder het te vragen.",
-                help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {rulesFile}.",
+                help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {rulesFile}. Kopieer je ze uit een bestand, dan blijft dat bestand zelf zoals het is.",
             },
             {
                 name: "rulesFile",
@@ -97,14 +113,15 @@ export const SECTIONS = [
                 label: "Volledig pad van het bestand",
                 optional: true,
                 onlyUnreadableRules: true,
+                chooses: "file",
                 help: "Vul het pad van een ander bestand in. Maak je dit veld leeg, dan kun je na het opslaan nieuwe regels typen.",
             },
             {
                 name: "projectRules",
                 kind: "projects",
                 label: "Regels voor één project",
-                showsLabel: true,
                 valueLabel: "Bestand met regels",
+                valueExample: "Zoals /home/ann/regels.md",
                 valueIsPath: true,
                 missingValue: "Vul het bestand met de regels van {project} in, of verwijder het project.",
                 help: "Deze regels gelden alleen in dat project, en komen bij de regels voor al je projecten. Vul het volledige pad van een tekstbestand in. Het bestand moet buiten je projectenmap staan.",
@@ -122,26 +139,31 @@ export const MORE_SECTIONS = [
                 name: "protectedFiles",
                 kind: "lines",
                 label: "Bestanden die de agent niet mag veranderen",
-                help: "Zet elk bestand op een nieuwe regel, zoals LICENSE, *.sql of config/geheim. Dit geldt in elk project.",
+                example: "Bijvoorbeeld:\nLICENSE\n*.sql\nconfig/geheim",
+                help: "Zet elk bestand op een nieuwe regel. Een * staat voor elke naam. Dit geldt in elk project.",
             },
             { name: "harness.foundCode", kind: "switch", label: "Zoek passende code bij je eerste vraag", help: "Local-LLM zoekt dan eerst zelf in je project welke code bij je vraag past, en geeft die mee aan de agent. Dit werkt alleen als de context groot genoeg is: standaard vanaf ongeveer 22.000 tokens." },
             { name: "timeZone", kind: "time-zone", label: "Tijdzone", help: "Voor de datum en tijd in de container van de agent, zoals Europe/Amsterdam." },
         ],
     },
     {
-        title: "Extra talen",
-        explanation: "Node, PHP en Python zitten er altijd in. Go, Java, Ruby en Rust komen er vanzelf bij als een project ze gebruikt. Kies hier alleen een taal die er altijd in moet zitten.",
+        title: "Programmeertalen",
+        explanation: "Dit gaat vanzelf. Node, PHP en Python zitten er altijd in. C, C++, Elixir, Go, Java, Ruby en Rust komen erbij zodra een project ze gebruikt.",
+        showsFoundLanguages: true,
         fields: [
             {
                 name: "languages",
                 kind: "choices",
-                label: "Extra talen",
-                choices: [
-                    { value: "go", label: "Go" },
-                    { value: "java", label: "Java" },
-                    { value: "ruby", label: "Ruby" },
-                    { value: "rust", label: "Rust" },
-                ],
+                label: "Altijd installeren",
+                choices: LANGUAGE_CHOICES,
+                help: "Alleen nodig voor een taal die Local-LLM niet zelf vindt, zoals Java in een project met Gradle.",
+            },
+            {
+                name: "packages",
+                kind: "lines",
+                label: "Andere talen en programma’s",
+                example: "Bijvoorbeeld:\nghc\nlua5.4",
+                help: "Zet elk pakket van Debian op een nieuwe regel, zoals ghc voor Haskell, lua5.4 voor Lua of r-base-core voor R. Op packages.debian.org zoek je de naam op. Wat daar niet staat, zoals C# of Dart, kan er niet in.",
             },
         ],
     },
@@ -192,6 +214,18 @@ export const MORE_SECTIONS = [
 ];
 
 const SAMPLING_PREFIX = "model.sampling.";
+
+/** @param {{ language: string, file: string }[]} foundLanguages */
+export function describeFoundLanguages(foundLanguages) {
+    if (foundLanguages.length === 0) {
+        return translate("Nu gevonden in je projecten: geen andere talen.");
+    }
+    const names = foundLanguages.map(({ language, file }) => {
+        const choice = LANGUAGE_CHOICES.find((candidate) => candidate.value === language);
+        return `${translate(choice.label)} (${file})`;
+    });
+    return translate("Nu gevonden in je projecten: {languages}.", { languages: names.join(", ") });
+}
 
 const ALL_FIELDS = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields);
 
@@ -246,6 +280,21 @@ export function makeDraft(config, rulesText) {
     draft.builtModel = config.model.ollamaBase === null ? "agent" : config.model.name;
     draft.hasUnreadableRules = rulesText === null;
     return structuredClone(draft);
+}
+
+// The draft when the user picks this model on the page Modellen. A profile with a model of its own would
+// win from it, so that one is turned off.
+export function draftWithModel(config, modelName) {
+    const draft = { ...makeDraft(config), model: modelName };
+    if (config.profile !== null && config.profiles[config.profile].model !== undefined) {
+        draft.profile = NO_CHOICE;
+    }
+    return draft;
+}
+
+export function profileChoices(profiles) {
+    const names = Object.keys(profiles).sort();
+    return [{ value: NO_CHOICE, label: "Geen profiel" }, ...names.map((name) => ({ value: name, label: name }))];
 }
 
 export function isShown(field, draft) {

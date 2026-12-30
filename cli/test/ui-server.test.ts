@@ -39,6 +39,7 @@ beforeEach(() => {
         models: new ModelManager(linuxHost, () => ({ status: 1, stdout: "", stderr: "" })),
         readSystem: async () => SYSTEM,
         readHelp: () => readHelp(linuxHost),
+        listFolder: (path) => ({ path: path ?? "/home/ann", parent: "/home", folders: [], files: [] }),
         readSettings: async () => {
             throw new HarnessError("the config is broken", "repair it");
         },
@@ -89,7 +90,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/cookies.js", "/info.js", "/path-chooser.js", "/theme.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -111,6 +112,8 @@ test("the status needs the token", async () => {
 
     expect((await send("GET", "/api/system", { Host: host })).status).toBe(401);
     expect(JSON.parse((await send("GET", "/api/system", rightHeaders())).body)).toEqual(SYSTEM);
+    expect((await send("GET", "/api/folders?path=/srv", { Host: host })).status).toBe(401);
+    expect(JSON.parse((await send("GET", "/api/folders?path=/srv", rightHeaders())).body).path).toBe("/srv");
 });
 
 test("a request with the name of another site is refused, also with the token", async () => {

@@ -349,10 +349,18 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 `{ "/path/to/local-llm", "acp" }`.
 
 - **Only projects under the projects folder.** The editor passes the path of
-  the project, and the container has no other folders. On Windows the
+  the project, and the container has no other folders. For another project the
+  editor shows an error that names the projects folder. On Windows the
   projects folder is mounted at `/projects` in the container, and
   `opencode/acp-path-bridge.ts` rewrites the paths in the ACP messages in
   both directions.
+- **An editor on Windows, with Local-LLM in WSL.** The page Hulp of
+  `local-llm ui` shows the settings for Zed and for JetBrains Air (2026.3 or
+  later), which start the agent in WSL. The project may be open by its Windows
+  path on any drive, such as `C:\Users\ann\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
+  the bridge rewrites it, and answers with Windows paths once the editor has
+  sent one. The older name `\\wsl$\` works too. `verify` opens a project
+  this way, from Windows. This has not been tested with a real editor yet.
 - **Run `setup` first.** The first start builds the images, which takes
   minutes, and the editor shows no progress meanwhile.
 - **A project's own OpenCode config is ignored**: its `opencode.json(c)`, its
@@ -547,7 +555,8 @@ port, run `setup` in the terminal. The page leaves out git's setting
 
 The page is in Dutch or English: the first of the languages of your browser that
 it knows, which are usually those of your system, or else English. At the top
-you can choose one yourself. An error of a command is always shown in English,
+you can choose one yourself, and choose between light and dark, which else also
+follows your system. An error of a command is always shown in English,
 as the command prints it. To add a language, write a file such as
 `cli/ui/texts-en.js` and add it to `LANGUAGES` in `cli/ui/language.js`.
 
@@ -565,7 +574,9 @@ You also type [your coding rules](#your-coding-rules) there. The page keeps them
 in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
 A file that you choose there is copied into the text box, because a browser does not
 tell the page its path. To keep using a file of your own, name it in `rulesFile`.
-The rules of one project are in the same part of the page.
+The rules of one project are in the same part of the page. The buttons Bladeren
+(Browse) show the names of folders and text files on your computer, so you can
+choose a path instead of typing it.
 
 Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
@@ -653,7 +664,7 @@ names every wrong field in one run and says how to fix it:
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
        fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
 WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
-       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, projectRules, protectedFiles, harness
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, packages, profile, profiles, testCommands, projectRules, protectedFiles, harness
 
 1 error, 1 warning
 ```
@@ -701,7 +712,10 @@ checkout, see [Run from source](#run-from-source).
 | `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
 | `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
-| `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
+| `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `cpp`, `elixir`, `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
+| `packages` | Debian packages that are always in the container, for another language or program, such as `["ghc", "lua5.4"]`. Optional; empty by default. See below |
+| `profile` | The profile that is used, or `null` for none. Optional. See [Profiles](#profiles) |
+| `profiles` | Sets of other values for `model` and `harness`, each with a name. Optional; empty by default. See [Profiles](#profiles) |
 | `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
@@ -714,8 +728,8 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens` or
-`testCommands`, run `up`.
+After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens`,
+`testCommands`, `languages`, `packages` or `profile`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
 the syntax checks. Another language is added when one of your projects uses it,
@@ -723,6 +737,8 @@ so the agent can also build, run and test that code:
 
 | Language | Added for a project with | Debian packages | Syntax check after each edit |
 |---|---|---|---|
+| `cpp` | `CMakeLists.txt` | `g++`, `make`, `cmake` | none |
+| `elixir` | `mix.exs` | `elixir` | none |
 | `go` | `go.mod` | `golang-go` | `go-lint` (`gofmt -e`) |
 | `java` | `pom.xml` | `default-jdk-headless`, `maven` | none |
 | `ruby` | `Gemfile` | `ruby` | `rb-lint` (`ruby -c`) |
@@ -739,6 +755,23 @@ internet: a build that downloads dependencies, such as `go mod download`,
 `cargo fetch` or Maven, fails there. Fetch them on your computer first, into
 the project, such as with `go mod vendor` or `cargo vendor`. Without its
 language, `go-lint` and `rb-lint` say "Not checked".
+
+For a language that is not in this table, name its Debian packages in
+`packages`:
+
+```sh
+local-llm config set packages '["ghc", "lua5.4"]'
+local-llm up
+```
+
+`up` installs them while it builds the image, and stops with the name when
+Debian does not have one. You find the names on
+[packages.debian.org](https://packages.debian.org/trixie/). It takes only names
+from Debian itself: no other package sources and no scripts that download
+something, so a language that Debian does not have, such as C# or Dart, cannot be
+added. The packages do not change what the container may do: it has the same
+limits, and no internet when the agent runs. The agent asks before it runs a
+program that is not on [its list](#the-harness).
 
 The sampling settings decide how the model picks each next word: the
 temperature how much chance plays a part, `top_p`, `top_k` and `min_p` how
@@ -798,6 +831,39 @@ tests after `up`. A command keeps its last
 lines, where a test run shows its result; other tools keep their first. The
 full output stays in a file in the container. `read` is not cut this way: it
 reads a long file in parts.
+
+### Profiles
+
+With a profile you switch to another model, with its own settings, by one name.
+A profile holds only what differs from the rest of the config, and only fields
+of `model` and `harness`:
+
+```sh
+local-llm config set profiles.big '{"model": {"ollamaBase": "qwen3.8:27b", "contextTokens": 65536}}'
+local-llm --profile big opencode     # only this time
+local-llm config set profile big     # from now on
+local-llm up
+local-llm config set profile null    # back to the config without a profile
+```
+
+`--profile` stands before the command or right after it. `LOCAL_LLM_PROFILE`
+does the same for each command of a terminal or an editor. Both win from
+`profile` in the config, and `none` uses no profile.
+
+Ollama keeps a model for each profile, such as `agent-big` next to `agent`, so
+switching builds nothing anew. `up` builds the one of the profile in use, and
+`opencode` and `acp` build it when it is not there yet. Download the model in
+`ollamaBase` first, for example on the page Modellen (Models). Two models loaded
+at once may not fit on your GPU; Ollama then unloads one, and the next answer of
+that one starts slower. A profile with another `port` or `serverKind` needs `up`
+with that profile before `opencode`, because the proxy sends everything to one
+model server.
+
+What a profile holds goes before the same field in the rest of the config, so
+before what you change on the page. The page can choose a profile but not make
+one. When you choose a model there, it turns off a profile that has its own model.
+A profile cannot change the projects folder, the protected files or anything
+else that is not in `model` or `harness`.
 
 ## The harness
 
@@ -1422,7 +1488,7 @@ question about it, and reads what OpenCode sends the model. No model is needed.
 **`repeat guard refuses the third identical tool call in a row` fails in `verify`**
 This check has the build agent run `ls` three times in a row. The third time
 must end with the refusal of `opencode/config/plugins/repeat-guard.ts`.
-- *The third ls ended with status completed*: OpenCode no longer runs the
+- *3 of the 3 ls calls were not refused*: OpenCode no longer runs the
   plugin the way it was written, usually after a change of
   `OPENCODE_VERSION`. The agents still work, without the guard. Go back to the
   previous version until the plugin is fixed.

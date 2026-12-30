@@ -23,6 +23,9 @@ commands:
   update       for a run from source: git pull, then up with the new version
   version      print the version
 
+option for each command:
+  --profile <name>  use the settings of this profile in the config, or "none"
+
 options and examples of a command: ${TOOL_NAME} <command> --help
 `;
 
@@ -136,6 +139,8 @@ examples:
   ${TOOL_NAME} config check
   ${TOOL_NAME} config set model.contextTokens 65536
   ${TOOL_NAME} config set testCommands.my-app "npm test"
+  ${TOOL_NAME} config set profiles.big '{"model": {"ollamaBase": "qwen3.8:27b"}}'
+  ${TOOL_NAME} config set profile big
 `;
 
 const SETUP_HELP = `usage: ${TOOL_NAME} setup [--yes] [--projects-dir <folder>] [--model <name>]

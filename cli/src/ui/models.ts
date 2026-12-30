@@ -1,4 +1,4 @@
-import { isRecord, loadConfig, type HarnessConfig } from "../config.ts";
+import { isRecord, loadConfig, loadOwnConfig, modelsOfProfiles, type HarnessConfig } from "../config.ts";
 import { nvidiaMemoryGigabytes } from "../gpu-memory.ts";
 import type { HostInfo } from "../host.ts";
 import { MODEL_CATALOG } from "../model-catalog.ts";
@@ -53,9 +53,9 @@ function withTag(name: string): string {
     return name.includes(":") ? name : `${name}:latest`;
 }
 
-// body is the answer of Ollama's /api/tags. Leaves out the model that up builds: it is a copy with the
-// settings of the agent, and takes no space of its own.
-export function parseInstalledModels(body: unknown, config: HarnessConfig): InstalledModel[] | null {
+// body is the answer of Ollama's /api/tags. Leaves out the models that up builds, whose names are in
+// builtNames: they are copies with the settings of the agent, and take no space of their own.
+export function parseInstalledModels(body: unknown, config: HarnessConfig, builtNames: string[]): InstalledModel[] | null {
     if (!isRecord(body) || !Array.isArray(body.models)) {
         return null;
     }
@@ -65,18 +65,23 @@ export function parseInstalledModels(body: unknown, config: HarnessConfig): Inst
         if (!isRecord(entry) || typeof entry.name !== "string" || typeof entry.size !== "number") {
             continue;
         }
-        const isBuilt = config.model.ollamaBase !== null && entry.name === withTag(config.model.name);
-        if (!isBuilt) {
+        if (!builtNames.includes(entry.name)) {
             installed.push({ name: entry.name, gigabytes: entry.size / BYTES_PER_GIGABYTE, isChosen: entry.name === withTag(chosenName) });
         }
     }
     return installed.sort((first, second) => first.name.localeCompare(second.name));
 }
 
-async function readInstalledModels(config: HarnessConfig): Promise<InstalledModel[] | null> {
+function builtModelNames(host: HostInfo): string[] {
+    return modelsOfProfiles(loadOwnConfig(host), host)
+        .filter((model) => model.ollamaBase !== null)
+        .map((model) => withTag(model.name));
+}
+
+async function readInstalledModels(config: HarnessConfig, builtNames: string[]): Promise<InstalledModel[] | null> {
     try {
         const response = await fetch(`${modelServerUrl(config)}/api/tags`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-        return parseInstalledModels(await response.json(), config);
+        return parseInstalledModels(await response.json(), config, builtNames);
     } catch {
         return null;
     }
@@ -120,7 +125,7 @@ export class ModelManager {
         }
         return {
             usesOllama,
-            installed: usesOllama ? await readInstalledModels(config) : null,
+            installed: usesOllama ? await readInstalledModels(config, builtModelNames(this.host)) : null,
             suggested: suggestedModels(),
             gpuGigabytes: config.tunnel === null ? this.gpuGigabytes : null,
             download: this.download,
@@ -172,7 +177,10 @@ export class ModelManager {
 
     async remove(name: string): Promise<void> {
         const config = requireOllama(this.host);
-        const neededNames = [config.model.name, config.model.ollamaBase].filter((needed) => needed !== null).map(withTag);
+        const neededNames = modelsOfProfiles(loadOwnConfig(this.host), this.host)
+            .flatMap((model) => [model.name, model.ollamaBase])
+            .filter((needed) => needed !== null)
+            .map(withTag);
         if (neededNames.includes(withTag(name))) {
             throw new HarnessError(`the agent uses ${name}`, "choose another model first");
         }
