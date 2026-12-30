@@ -17,7 +17,7 @@ const NOT_TRANSLATED = [
     "Local-LLM", "local-llm opencode", "OpenCode", "Ollama", "Docker", "Status", "Model", "GPU", "Containers", "Agent",
     "Elixir", "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
     "macOS", "sudo apt install openssh-server",
-    "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim",
+    "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim", "VS Code",
     "OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE", "OLLAMA_MAX_LOADED_MODELS", "OLLAMA_NUM_PARALLEL",
 ];
 

@@ -3,8 +3,8 @@
 A safe harness for a coding agent that runs on your own model. It runs
 [OpenCode](https://opencode.ai) in a Docker container that sees one projects
 folder, has no route to the internet, asks before a command that changes
-something and checks the syntax after each edit. You start it from Zed, a
-JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
+something and checks the syntax after each edit. You start it from Zed, VS Code,
+a JetBrains IDE, Neovim or the terminal, on Windows, macOS or Linux.
 
 The model is your own. `setup` can download one for Ollama, but this tool does
 not install or tune a model server: you run Ollama, LM Studio or another server
@@ -323,6 +323,7 @@ there is no such button, because an IDE on Windows reads another file.
 | Zed | `agent_servers` in Zed's `settings.json`, which is in `~/.config/zed/`, on Windows in `%APPDATA%\Zed\` |
 | JetBrains 2025.3 or later | `agent_servers` in `~/.jetbrains/acp.json` |
 | Neovim | The adapter config of the CodeCompanion plugin, usually in `~/.config/nvim/`, on Windows `%LOCALAPPDATA%\nvim\` |
+| VS Code | `acp.agents` of the extension [ACP Client](https://marketplace.visualstudio.com/items?itemName=formulahendry.acp-client), in the user `settings.json`: `~/.config/Code/User/`, on macOS `~/Library/Application Support/Code/User/`, on Windows `%APPDATA%\Code\User\` |
 | Terminal | Nothing. Run `local-llm opencode` |
 
 Zed:
@@ -345,6 +346,26 @@ JetBrains:
 }
 ```
 
+VS Code has no support for ACP of its own, so this needs an extension by someone
+else, ACP Client:
+
+```json
+{
+    "telemetry.telemetryLevel": "off",
+    "acp.agents": {
+        "Local-LLM": { "command": "/path/to/local-llm", "args": ["acp"] }
+    }
+}
+```
+
+- **Choose `Local-LLM` in its list.** The extension also lists agents of its
+  own, such as `OpenCode`. Those run on your computer, outside the container.
+- **Keep the telemetry off.** Otherwise version 0.2.0 sends its maker the title
+  of each permission request, which for a command is the command itself. The
+  setting counts for all of VS Code, and only in the user settings.
+- **Keep `acp.autoApprovePermissions` at `ask`.** With `allowAll` the extension
+  says yes to every command without asking you.
+
 For Neovim, `setup` prints a CodeCompanion adapter that runs
 `{ "/path/to/local-llm", "acp" }`.
 
@@ -355,7 +376,7 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
   `opencode/acp-path-bridge.ts` rewrites the paths in the ACP messages in
   both directions.
 - **An editor on Windows, with Local-LLM in WSL.** The page Hulp of
-  `local-llm ui` shows the settings for Zed and for JetBrains Air (2026.3 or
+  `local-llm ui` shows the settings for Zed, VS Code and for JetBrains Air (2026.3 or
   later), which start the agent in WSL. The project may be open by its Windows
   path on any drive, such as `C:\Users\ann\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
   the bridge rewrites it, and answers with Windows paths once the editor has

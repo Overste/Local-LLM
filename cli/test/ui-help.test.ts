@@ -6,7 +6,7 @@ import { linuxHost, windowsHost } from "./hosts.ts";
 
 test("each editor starts Local-LLM itself, also from source, where Bun runs it", () => {
     const help = readHelp(linuxHost);
-    expect(help.editors.map((entry) => entry.editor)).toEqual(["Zed", "JetBrains", "Neovim"]);
+    expect(help.editors.map((entry) => entry.editor)).toEqual(["Zed", "JetBrains", "Neovim", "VS Code"]);
 
     const jetbrains = JSON.parse(help.editors[1].snippet);
     const [agent] = Object.values(jetbrains.agent_servers) as { command: string; args: string[] }[];
