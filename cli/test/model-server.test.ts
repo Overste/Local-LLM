@@ -4,7 +4,7 @@ import { ollamaCreateRequest, unreachableEndpointError } from "../src/model-serv
 
 const localOllamaConfig: HarnessConfig = {
     projectsDir: "/home/ann/Projects",
-    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b", sampling: {}, keepAliveMinutes: null },
+    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 65536, ollamaBase: "qwen3.6:27b", sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
     tunnel: null,
     rulesFile: null,
     timeZone: "Europe/Amsterdam",
@@ -19,7 +19,7 @@ const tunnelConfig: HarnessConfig = {
 };
 
 test("the create request sets the context size", () => {
-    expect(ollamaCreateRequest("agent", "qwen3.6:27b", 65536, {})).toEqual({
+    expect(ollamaCreateRequest("agent", "qwen3.6:27b", 65536, {}, null)).toEqual({
         model: "agent",
         from: "qwen3.6:27b",
         parameters: { num_ctx: 65536 },
@@ -28,7 +28,7 @@ test("the create request sets the context size", () => {
 });
 
 test("the create request sets the sampling values that the config holds", () => {
-    const request = ollamaCreateRequest("agent", "qwen3.6:27b", 65536, { temperature: 0.6, top_k: 20 });
+    const request = ollamaCreateRequest("agent", "qwen3.6:27b", 65536, { temperature: 0.6, top_k: 20 }, null);
     expect(request.parameters).toEqual({ num_ctx: 65536, temperature: 0.6, top_k: 20 });
 });
 
@@ -54,4 +54,9 @@ test("an unreachable tunnel names the SSH host", () => {
         "check that ~/.ssh/authorized_keys on ann@gpu holds the line setup showed for /home/ann/.ssh/tunnel, " +
             "with port 11434, and that the model server runs on ann@gpu",
     );
+});
+
+test("draftTokens becomes a parameter of the model, also when it is 0", () => {
+    const request = ollamaCreateRequest("agent", "qwen4:35b-a3b", 65536, {}, 0);
+    expect(request.parameters).toEqual({ num_ctx: 65536, draft_num_predict: 0 });
 });

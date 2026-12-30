@@ -250,6 +250,8 @@ async function askModel(
         ollamaBase: null,
         sampling: {},
         keepAliveMinutes: null,
+        reasoningEffort: null,
+        draftTokens: null,
     };
 
     // With a tunnel the port is only open after "up", so the models cannot be listed yet.

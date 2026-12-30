@@ -16,11 +16,16 @@ function escapeForJsonString(value: string): string {
 
 // OpenCode sends these fields along with each request to the model.
 function modelRequestOptions(config: HarnessConfig): Record<string, string> {
-    const minutes = config.model.keepAliveMinutes;
-    if (config.model.serverKind !== "ollama" || minutes === null) {
-        return {};
+    const options: Record<string, string> = {};
+    const { keepAliveMinutes, reasoningEffort, serverKind } = config.model;
+    if (serverKind === "ollama" && keepAliveMinutes !== null) {
+        options.keep_alive = `${keepAliveMinutes}m`;
     }
-    return { keep_alive: `${minutes}m` };
+    if (reasoningEffort !== null) {
+        // OpenCode's name for it. The request holds reasoning_effort.
+        options.reasoningEffort = reasoningEffort;
+    }
+    return options;
 }
 
 export function renderOpencodeConfig(template: string, config: HarnessConfig): string {

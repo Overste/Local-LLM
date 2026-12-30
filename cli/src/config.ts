@@ -27,6 +27,12 @@ export interface ModelSettings {
     // Ollama only: how long the model stays in memory after a request. null leaves it to Ollama: 5
     // minutes, or the server's OLLAMA_KEEP_ALIVE.
     keepAliveMinutes: number | null;
+    // How long the model thinks before it answers, such as "none" or "low". null leaves it to the
+    // model server. A model knows only some of the values, and Ollama then takes its default.
+    reasoningEffort: string | null;
+    // Ollama only: how many tokens the model guesses ahead, which is faster but takes memory. null
+    // keeps the value of the base model.
+    draftTokens: number | null;
 }
 
 export interface TunnelSettings {
@@ -89,6 +95,7 @@ const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "out
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 const MAXIMUM_KEEP_ALIVE_MINUTES = 1440;
+const MAXIMUM_DRAFT_TOKENS = 16;
 export const SSH_HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
 
 export function configFilePath(host: HostInfo): string {
@@ -244,6 +251,27 @@ function parseKeepAliveMinutes(value: unknown, source: string): number | null {
     return requireInteger(value, source, "model.keepAliveMinutes", 1, MAXIMUM_KEEP_ALIVE_MINUTES);
 }
 
+const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function parseReasoningEffort(value: unknown, source: string): string | null {
+    // A config from before this field has none.
+    if (value === undefined || value === null) {
+        return null;
+    }
+    if (typeof value !== "string" || !REASONING_EFFORTS.includes(value)) {
+        throw configError(source, "model.reasoningEffort", `must be null or one of ${REASONING_EFFORTS.join(", ")}, not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+function parseDraftTokens(value: unknown, source: string): number | null {
+    // A config from before this field has none.
+    if (value === undefined || value === null) {
+        return null;
+    }
+    return requireInteger(value, source, "model.draftTokens", 0, MAXIMUM_DRAFT_TOKENS);
+}
+
 function parseModel(value: unknown, source: string): ModelSettings {
     const model = requireRecord(value, source, "model");
 
@@ -264,6 +292,8 @@ function parseModel(value: unknown, source: string): ModelSettings {
         ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
         sampling: parseSampling(model.sampling, source),
         keepAliveMinutes: parseKeepAliveMinutes(model.keepAliveMinutes, source),
+        reasoningEffort: parseReasoningEffort(model.reasoningEffort, source),
+        draftTokens: parseDraftTokens(model.draftTokens, source),
     };
 }
 

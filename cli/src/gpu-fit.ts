@@ -120,7 +120,7 @@ export async function loadAndReadGpuUse(serverUrl: string, modelName: string): P
 }
 
 async function measureGpuUse(serverUrl: string, base: string, contextTokens: number, sampling: SamplingSettings): Promise<GpuUse> {
-    const createRequest = ollamaCreateRequest(GPU_CHECK_MODEL_NAME, base, contextTokens, sampling);
+    const createRequest = ollamaCreateRequest(GPU_CHECK_MODEL_NAME, base, contextTokens, sampling, null);
     await postJson(`${serverUrl}/api/create`, createRequest, REQUEST_TIMEOUT_MS);
     try {
         return await loadAndReadGpuUse(serverUrl, GPU_CHECK_MODEL_NAME);

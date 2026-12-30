@@ -8,7 +8,7 @@ function configWithName(name: string): HarnessConfig {
     return parseConfig(
         {
             projectsDir: "/home/ann/Projects",
-            model: { serverKind: "ollama", port: 11434, name, contextTokens: 65536, ollamaBase: "qwen3:8b" },
+            model: { serverKind: "ollama", port: 11434, name, contextTokens: 65536, ollamaBase: "qwen3:8b", sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
             tunnel: null,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",
@@ -52,6 +52,14 @@ test("each request asks Ollama to keep the model loaded for the time in the conf
     config.model.keepAliveMinutes = 30;
     const rendered = JSON.parse(renderOpencodeConfig(template, config));
     expect(rendered.provider.ollama.models.agent.options).toEqual({ keep_alive: "30m" });
+});
+
+test("each request names how long the model thinks, also for another server than Ollama", () => {
+    const config = configWithName("agent");
+    config.model.reasoningEffort = "none";
+    config.model.serverKind = "openai-compatible";
+    const rendered = JSON.parse(renderOpencodeConfig(template, config));
+    expect(rendered.provider.ollama.models.agent.options).toEqual({ reasoningEffort: "none" });
 });
 
 test("without keepAliveMinutes, or for another server than Ollama, the requests name no time", () => {

@@ -23,7 +23,7 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
     return parseConfig(
         {
             projectsDir,
-            model: { serverKind: "ollama", port: 11434, name: "qwen", contextTokens: 32768, ollamaBase: null },
+            model: { serverKind: "ollama", port: 11434, name: "qwen", contextTokens: 32768, ollamaBase: null, sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
             tunnel,
             rulesFile: null,
             timeZone: "Europe/Amsterdam",

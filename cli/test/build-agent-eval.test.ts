@@ -146,8 +146,9 @@ test("filesGivenByPlugin is empty when the agent got no code", () => {
 });
 
 test("measuredModelName names the base model, because every agent model of Ollama has the same name", () => {
-    expect(measuredModelName({ name: "agent", ollamaBase: "gemma4:e4b" })).toBe("gemma4:e4b");
-    expect(measuredModelName({ name: "gpt-oss-120b", ollamaBase: null })).toBe("gpt-oss-120b");
+    expect(measuredModelName({ name: "agent", ollamaBase: "gemma4:e4b", reasoningEffort: null })).toBe("gemma4:e4b");
+    expect(measuredModelName({ name: "agent", ollamaBase: "gemma4:e4b", reasoningEffort: "none" })).toBe("gemma4:e4b (thinking: none)");
+    expect(measuredModelName({ name: "gpt-oss-120b", ollamaBase: null, reasoningEffort: null })).toBe("gpt-oss-120b");
 });
 
 test("modelRows compares the models on the runs with the plugin, best first", () => {

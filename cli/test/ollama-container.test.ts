@@ -9,7 +9,7 @@ const OLLAMA_LINE = `/ollama-model-server\tollama/ollama:0.40.18\t${LOOPBACK_POR
 
 const config: HarnessConfig = {
     projectsDir: "/home/ann/Projects",
-    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 32768, ollamaBase: "gemma4:e4b", sampling: {}, keepAliveMinutes: null },
+    model: { serverKind: "ollama", port: 11434, name: "agent", contextTokens: 32768, ollamaBase: "gemma4:e4b", sampling: {}, keepAliveMinutes: null, reasoningEffort: null, draftTokens: null },
     tunnel: null,
     rulesFile: null,
     timeZone: "UTC",
