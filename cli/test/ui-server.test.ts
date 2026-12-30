@@ -17,6 +17,7 @@ const STATUS = { toolVersion: "1.2.3" } as UiStatus;
 
 const INSTALL = { projectsDir: "/home/ann/Projects" } as UiInstall;
 
+let jetBrainsWrites = 0;
 let savedChanges: unknown[] = [];
 
 let server: UiServer;
@@ -27,6 +28,7 @@ beforeEach(() => {
     startedCommands = [];
     dockerCalls = [];
     savedChanges = [];
+    jetBrainsWrites = 0;
     const jobs = new JobRunner((args) => {
         startedCommands.push(args);
         return new Promise(() => {});
@@ -53,6 +55,10 @@ beforeEach(() => {
             throw new HarnessError("the config is broken", "repair it");
         },
         saveRules: () => {},
+        addToJetBrains: () => {
+            jetBrainsWrites += 1;
+            return { backupPath: "/home/ann/.jetbrains/acp.json.backup-1" };
+        },
         readInstall: async () => INSTALL,
         checkInstall: (answers) => (answers.projectsDir === "/etc" ? [{ field: "projectsDir", what: "refused", fix: null }] : []),
         saveSettings: (changes) => {
@@ -232,4 +238,16 @@ test("the page restarts a container and removes builds, but not while a job runs
     expect((await send("POST", "/api/docker/restart", headers, '{"id": "aaa"}')).status).toBe(409);
     expect((await send("POST", "/api/docker/remove-builds", headers, '{"ids": ["b"]}')).status).toBe(409);
     expect(dockerCalls.length).toBe(2);
+});
+
+test("the file of JetBrains changes only after a request with the token", async () => {
+    const headers = rightHeaders();
+    expect((await send("POST", "/api/help/jetbrains", { ...headers, Authorization: "" }, "{}")).status).toBe(401);
+    expect((await send("POST", "/api/help/jetbrains", { ...headers, "Content-Type": "text/plain" }, "{}")).status).toBe(415);
+    expect((await send("GET", "/api/help/jetbrains", headers)).status).toBe(404);
+    expect(jetBrainsWrites).toBe(0);
+
+    const answer = await send("POST", "/api/help/jetbrains", headers, "{}");
+    expect(JSON.parse(answer.body)).toEqual({ backupPath: "/home/ann/.jetbrains/acp.json.backup-1" });
+    expect(jetBrainsWrites).toBe(1);
 });

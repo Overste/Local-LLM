@@ -6,6 +6,7 @@ import { formatError, HarnessError } from "../output.ts";
 import type { UiBuilds } from "./builds.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
+import type { JetBrainsChange } from "./jetbrains.ts";
 import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
 import type { ModelManager } from "./models.ts";
 import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
@@ -27,6 +28,7 @@ export interface UiServerOptions {
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
     readHelp: () => UiHelp;
+    addToJetBrains: () => JetBrainsChange;
     models: ModelManager;
     docker: DockerActions;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
@@ -101,12 +103,16 @@ function fileResponse(files: EmbeddedFile[], urlPath: string): Response {
     return new Response(file.content, { headers: { ...SECURITY_HEADERS, "Content-Type": CONTENT_TYPES[extension] } });
 }
 
-// The value of one name in the JSON object that the page sends.
-async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
-    // A form on another site cannot send this content type without asking first.
+// A form on another site cannot send this content type without asking first.
+function requireJson(request: Request): void {
     if (request.headers.get("Content-Type") !== "application/json") {
         throw new RequestError(415, "send application/json");
     }
+}
+
+// The value of one name in the JSON object that the page sends.
+async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
+    requireJson(request);
     let body: unknown;
     try {
         body = await request.json();
@@ -261,6 +267,10 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/help" && request.method === "GET") {
         return jsonResponse(200, options.readHelp());
+    }
+    if (urlPath === "/api/help/jetbrains" && request.method === "POST") {
+        requireJson(request);
+        return jsonResponse(200, options.addToJetBrains());
     }
     if (urlPath === "/api/job" && request.method === "GET") {
         return jsonResponse(200, { job: options.jobs.currentJob, lastCheck: options.jobs.lastCheck });
