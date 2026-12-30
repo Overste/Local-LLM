@@ -2,6 +2,9 @@ import type { HostInfo } from "./host.ts";
 import { TOOL_NAME } from "./constants.ts";
 import type { CommandRunner } from "./process-runner.ts";
 
+// The full path, because Windows folders may be missing from PATH.
+export const WINDOWS_WSL_PROGRAM = "/mnt/c/Windows/System32/wsl.exe";
+
 // The name of the WSL distro that Local-LLM runs in, or null outside WSL.
 export function wslDistro(host: HostInfo): string | null {
     if (host.os !== "linux") {

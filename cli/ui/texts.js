@@ -49,6 +49,8 @@ export const CHECK_GROUPS = [
             "model endpoint answers": "De modelserver is bereikbaar",
             "Ollama gives the model the context of the config": "Ollama gebruikt de context uit je instellingen",
             "llama-server has the context of the config": "De modelserver heeft de context uit je instellingen",
+            "an editor can open a project": "Je editor kan een project openen met de agent",
+            "an editor on Windows can open a project": "Een editor op Windows kan een project openen met de agent",
             "opencode loads its config": "De agent leest zijn instellingen",
             "the opencode container has OpenCode's config, rules, agents and plugins": "De agent heeft zijn regels en plugins",
             "the model returns a tool call": "Het model kan tools gebruiken",

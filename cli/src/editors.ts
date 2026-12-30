@@ -71,15 +71,21 @@ function neovimSnippet(executablePath: string): string {
     ].join("\n");
 }
 
+// Starts the agent in WSL from Windows. verify runs the same command.
+export function acpCommandOnWindows(executablePath: string, wslDistroName: string): string[] {
+    return ["wsl.exe", "-d", wslDistroName, "--exec", executablePath, "acp"];
+}
+
 // For an editor on Windows, with Local-LLM in WSL. The editor may open a project by its Windows
 // path: acp-path-bridge.ts translates it. Neovim is left out: nobody has asked for it.
 export function windowsEditorSnippets(executablePath: string, wslDistroName: string): EditorSnippet[] {
+    const [zedCommand, ...zedArgs] = acpCommandOnWindows(executablePath, wslDistroName);
     const zedConfig = {
         agent_servers: {
             [agentDisplayName()]: {
                 type: "custom",
-                command: "wsl.exe",
-                args: ["-d", wslDistroName, "--exec", executablePath, "acp"],
+                command: zedCommand,
+                args: zedArgs,
             },
         },
     };

@@ -19,7 +19,7 @@ export interface UiHelp {
 
 // The program that an editor starts. From source, process.execPath is Bun, so then it is the script
 // that starts Local-LLM with Bun.
-function programPath(): string {
+export function programPath(): string {
     if (runsFromSource()) {
         return path.resolve(import.meta.dir, "..", "..", "..", "bin", "local-llm");
     }
