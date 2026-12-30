@@ -509,6 +509,11 @@ Under Instellingen you change the [configuration](#configuration), except the
 tunnel, which `setup` arranges. The page saves only what you changed, with the
 same checks as `config set`, and says when you have to start again to use it.
 
+Under Systeem you see the memory of your GPU, whether the loaded model fits in
+it, the memory and disk of your computer, the containers and the versions. The
+GPU is shown only for an NVIDIA card, and the loaded model only for Ollama.
+Under WSL, the memory is what WSL may use, not all of the computer.
+
 The command runs until you press Ctrl-C, or until nobody used the page for 30
 minutes. The containers keep running. With `--no-browser` it only prints the
 address.

@@ -5,8 +5,10 @@ import { HarnessError } from "../src/output.ts";
 import { JobRunner } from "../src/ui/job.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
+import type { UiSystem } from "../src/ui/system.ts";
 
 const TOKEN = "the-right-token";
+const SYSTEM = { modelIsElsewhere: false } as UiSystem;
 const STATUS = { toolVersion: "1.2.3" } as UiStatus;
 
 let savedChanges: unknown[] = [];
@@ -26,6 +28,7 @@ beforeEach(() => {
         token: TOKEN,
         jobs,
         readStatus: async () => STATUS,
+        readSystem: async () => SYSTEM,
         readSettings: async () => {
             throw new HarnessError("the config is broken", "repair it");
         },
@@ -69,7 +72,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/elements.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/elements.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -88,6 +91,9 @@ test("the status needs the token", async () => {
     const answer = await send("GET", "/api/status", rightHeaders());
     expect(answer.status).toBe(200);
     expect(JSON.parse(answer.body)).toEqual(STATUS);
+
+    expect((await send("GET", "/api/system", { Host: host })).status).toBe(401);
+    expect(JSON.parse((await send("GET", "/api/system", rightHeaders())).body)).toEqual(SYSTEM);
 });
 
 test("a request with the name of another site is refused, also with the token", async () => {

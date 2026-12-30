@@ -5,12 +5,14 @@ import { formatError, HarnessError } from "../output.ts";
 import { isJobName, type JobRunner } from "./job.ts";
 import { isSettingChanges, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
+import type { UiSystem } from "./system.ts";
 
 export interface UiServerOptions {
     files: EmbeddedFile[];
     token: string;
     jobs: JobRunner;
     readStatus: () => Promise<UiStatus>;
+    readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
 }
@@ -131,6 +133,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/status" && request.method === "GET") {
         return jsonResponse(200, await options.readStatus());
+    }
+    if (urlPath === "/api/system" && request.method === "GET") {
+        return jsonResponse(200, await options.readSystem());
     }
     if (urlPath === "/api/job" && request.method === "GET") {
         return jsonResponse(200, { job: options.jobs.currentJob, lastCheck: options.jobs.lastCheck });

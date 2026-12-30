@@ -8,6 +8,7 @@ import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
 import { startUiServer } from "../ui/server.ts";
 import { readSettings, saveSettings } from "../ui/settings.ts";
 import { readStatus } from "../ui/status.ts";
+import { readSystem } from "../ui/system.ts";
 
 const IDLE_MINUTES = 30;
 const IDLE_CHECK_MS = 60_000;
@@ -28,6 +29,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         token,
         jobs,
         readStatus: () => readStatus(host),
+        readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
     });
