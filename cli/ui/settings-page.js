@@ -1,7 +1,7 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
-import { choosePath } from "./path-chooser.js";
+import { makeBrowseButton } from "./path-chooser.js";
 import { callServer } from "./server.js";
 import {
     describeFoundLanguages,
@@ -65,20 +65,6 @@ function makeInput(field) {
     input.value = draft[field.name];
     input.addEventListener("input", () => changeDraft(field.name, input.value));
     return input;
-}
-
-// The button that fills in the path of a chosen folder or file.
-function makeBrowseButton(kind, input, subject) {
-    const button = makeButton("button", translate("Bladeren"), () => {
-        choosePath(kind, input.value, (path) => {
-            input.value = path;
-            // The same as when the user types it.
-            input.dispatchEvent(new Event("input"));
-            button.focus();
-        });
-    });
-    button.setAttribute("aria-label", translate("Bladeren voor {subject}", { subject }));
-    return button;
 }
 
 function makeSelect(field, choices) {
