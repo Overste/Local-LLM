@@ -1,6 +1,7 @@
 // Opens a session as an editor does, so that verify can test the connection without an editor.
 
 import { spawn } from "node:child_process";
+import os from "node:os";
 
 const INITIALIZE_ID = 1;
 const NEW_SESSION_ID = 2;
@@ -22,7 +23,8 @@ function newSessionRequest(projectFolder: string): Record<string, unknown> {
 export function sessionProblem(command: string[], projectFolder: string, timeoutMs: number): Promise<string | null> {
     return new Promise((resolve) => {
         const [program, ...args] = command;
-        const child = spawn(program, args, { stdio: ["pipe", "pipe", "pipe"] });
+        // Not from the folder of the terminal, because an editor does not start there either.
+        const child = spawn(program, args, { stdio: ["pipe", "pipe", "pipe"], cwd: os.homedir() });
         let problem: string | null = "the agent stopped before the session opened";
         let log = "";
         let unfinishedLine = "";

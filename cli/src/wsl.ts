@@ -20,7 +20,8 @@ export function windowsProjectsDir(projectsDir: string, host: HostInfo, runComma
     if (wslDistro(host) === null) {
         return projectsDir;
     }
-    const result = runCommand("wslpath", ["-w", projectsDir]);
+    // From /, because wslpath also fails when Linux no longer finds the folder that it starts in.
+    const result = runCommand("wslpath", ["-w", projectsDir], { cwd: "/" });
     const windowsPath = result.stdout.trim();
     if (result.status !== 0 || windowsPath === "") {
         process.stderr.write(
