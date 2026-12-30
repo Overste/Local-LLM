@@ -327,8 +327,11 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 - **Paths in replies and tool titles** show the container path on Windows,
   such as `/projects/app/src/Foo.php`.
 
-The terminal: `local-llm opencode` starts OpenCode in your projects folder,
-so the agent may write in every project there.
+The terminal: go to the folder of a project and run `local-llm opencode`. The
+agent then works in that project only, and in a git repository `/undo` can
+[restore the files](https://opencode.ai/docs/snapshots/) it changed. Outside a
+project, OpenCode starts in the projects folder itself, so the agent may write
+in every project there.
 Arguments go to OpenCode, for example `local-llm opencode run "..."` for a
 one-off prompt.
 
@@ -472,7 +475,7 @@ and examples of one command, and does not run it.
 | `setup` | Asks the questions (`--yes`: takes the answers it finds), saves the config, checks Docker and the model, builds the images, runs `up` and `verify`, shows the editor config |
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
-| `opencode [args]` | Starts OpenCode in this terminal, in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
+| `opencode [args]` | Starts OpenCode in this terminal, in the project you are in, or else in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
 | `exec [--workdir <folder>] <command>` | Runs a command in the OpenCode container, for the eval and tests |
@@ -805,9 +808,9 @@ when it reaches a protected file, or when it cannot follow a link.
 folder, so a prompt injection in one project could change the code of
 another. The plugin refuses an edit, write or patch that lands outside the
 folder OpenCode works in, also through `..`, an absolute path or a symbolic
-link. Through the editors that is the project you opened. `local-llm opencode`
-in the terminal starts in the projects folder itself, so there the whole
-folder counts as the project. Reading is not limited: `cat ../other/file`
+link. Through the editors that is the project you opened, and in the terminal
+the project whose folder you are in. When you start `local-llm opencode`
+outside a project, the whole projects folder counts as the project. Reading is not limited: `cat ../other/file`
 still works. A shell command that writes elsewhere still asks first.
 
 **No hidden characters.** Some characters show nothing on screen, or show
@@ -861,6 +864,11 @@ steps run out. The plugin `repeat-guard.ts` refuses the third identical call
 in a row in a session, before it runs, and tells the agent to change its
 approach. A call with other input in between starts the count again. `verify`
 checks it as well.
+
+**A session gets its name without the model.** OpenCode asks the model for a
+name when a session starts. A local model works on one request at a time, so
+your first message can wait for it, longer still when the model thinks. The
+plugin `session-title.ts` uses the first line of your first message instead.
 
 **No whole-file overwrites.** A local model often rewrites a whole file with
 the write tool to change a few lines, and then leaves out or shortens parts it
@@ -1522,7 +1530,7 @@ and run `ollama create autocomplete -f Modelfile`.
 | `compose.ssh-config.yaml` | Adds `~/.ssh/config` to `tunnel`, when it exists |
 | `opencode/` | OpenCode image, config template, the syntax checks (`php-lint`, `ts-lint`, `py-lint`, `json-lint`, `yaml-lint`, `sh-lint`), the ACP path bridge and the test runner |
 | `opencode/config/agents/` | OpenCode agents: `build`, `plan`, `review`, `explore` |
-| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, the found code before the first message, and the tests after a change |
+| `opencode/config/plugins/` | OpenCode plugins: a syntax check after each edit, the protected files in any letter case, no hidden characters, no endless repeats, no whole-file overwrites, the found code before the first message, the name of a session, and the tests after a change |
 | `opencode/config/search/` | The search for the code that a question is about, used by the plugin `found-code.ts` |
 | `relay/` | The relay image |
 | `tunnel/` | The SSH tunnel image |

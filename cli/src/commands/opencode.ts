@@ -237,12 +237,36 @@ export function checkProxyRuns(context: ComposeContext, sshConfigExists: boolean
     }
 }
 
+// The project that the terminal is in: the nearest folder with a .git, or the folder itself when the
+// project has none. Null when the terminal is not in a folder of the projects folder.
+export function projectFolderOfTerminal(terminalFolder: string, projectsDir: string, host: HostInfo): string | null {
+    if (!isInside(terminalFolder, projectsDir, host) || isInside(projectsDir, terminalFolder, host)) {
+        return null;
+    }
+    const hostPath = pathFor(host);
+    let folder = terminalFolder;
+    while (!isInside(projectsDir, folder, host)) {
+        if (existsSync(hostPath.join(folder, ".git"))) {
+            return folder;
+        }
+        folder = hostPath.dirname(folder);
+    }
+    return terminalFolder;
+}
+
+// Picks the folder on this computer that the command runs in. Null means the projects folder.
+export type WorkdirChooser = (context: ComposeContext) => string | null;
+
+function useProjectsDir(): null {
+    return null;
+}
+
 // Returns the exit code of the command.
 export async function runInContainer(
     host: HostInfo,
     command: string[],
     interactive: boolean,
-    workdirOnHost: string | null,
+    chooseWorkdir: WorkdirChooser,
     needsModel: boolean,
     composeRunner: (context: ComposeContext, args: string[]) => Promise<number>,
 ): Promise<number> {
@@ -250,6 +274,7 @@ export async function runInContainer(
     const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
 
     let workdir = containerProjectsDir(context.projectsDir, host);
+    const workdirOnHost = chooseWorkdir(context);
     if (workdirOnHost !== null) {
         workdir = hostToContainerPath(workdirOnHost, context);
     }
@@ -267,15 +292,26 @@ export async function runInContainer(
     return composeRunner(context, [...fileArgs, ...runArgs]);
 }
 
+// In a project, OpenCode may change only that project, and its /undo can restore the files. In the
+// projects folder itself, all projects count as one.
 export function runOpencode(host: HostInfo, args: string[]): Promise<number> {
-    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, null, true, runComposeInteractive);
+    const chooseProject = (context: ComposeContext): string | null => {
+        const project = projectFolderOfTerminal(process.cwd(), context.projectsDir, host);
+        if (project === null) {
+            info("OpenCode starts in the projects folder and may change every project in it. To open one project, run this in its folder");
+        } else {
+            info(`OpenCode starts in ${project}`);
+        }
+        return project;
+    };
+    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, chooseProject, true, runComposeInteractive);
 }
 
 // Editors talk ACP over stdin and stdout, so nothing else may write to stdout. Both pass
 // through the filter in acp-filter.ts, on the host: any process in the container can write
 // to the container's stdout, past the bridge.
 export function runAcp(host: HostInfo): Promise<number> {
-    return runInContainer(host, acpCommand(), false, null, true, runComposeFiltered);
+    return runInContainer(host, acpCommand(), false, useProjectsDir, true, runComposeFiltered);
 }
 
 // For the eval and the tests: runs any command in the opencode container.
@@ -292,5 +328,5 @@ export function runExec(host: HostInfo, args: string[]): Promise<number> {
     if (command.length === 0) {
         throw new HarnessError("exec needs a command to run", `usage: ${EXEC_USAGE}`);
     }
-    return runInContainer(host, command, process.stdin.isTTY === true, workdirOnHost, false, runComposeInteractive);
+    return runInContainer(host, command, process.stdin.isTTY === true, () => workdirOnHost, false, runComposeInteractive);
 }
