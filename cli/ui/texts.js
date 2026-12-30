@@ -83,6 +83,11 @@ const CHECK_PATTERNS = [
     [/^build agent asks before a git option before git status$/, "Model en agent", () => "De agent vraagt eerst bij een extra optie van git status"],
 ];
 
+// Whether step is one of up or down.
+export function isKnownStep(step) {
+    return STEP_TEXTS.some(([firstWords]) => step.startsWith(firstWords));
+}
+
 export function stepText(step) {
     if (languageCode() !== "nl") {
         return step;

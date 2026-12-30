@@ -4,6 +4,7 @@ import { UI_FILES } from "../src/generated/assets.ts";
 import { HarnessError } from "../src/output.ts";
 import { JobRunner } from "../src/ui/job.ts";
 import { readHelp } from "../src/ui/help.ts";
+import type { UiInstall } from "../src/ui/install.ts";
 import { ModelManager } from "../src/ui/models.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
@@ -13,6 +14,8 @@ import { linuxHost } from "./hosts.ts";
 const TOKEN = "the-right-token";
 const SYSTEM = { modelIsElsewhere: false } as UiSystem;
 const STATUS = { toolVersion: "1.2.3" } as UiStatus;
+
+const INSTALL = { projectsDir: "/home/ann/Projects" } as UiInstall;
 
 let savedChanges: unknown[] = [];
 
@@ -38,6 +41,8 @@ beforeEach(() => {
             throw new HarnessError("the config is broken", "repair it");
         },
         saveRules: () => {},
+        readInstall: async () => INSTALL,
+        checkInstall: (answers) => (answers.projectsDir === "/etc" ? [{ field: "projectsDir", what: "refused", fix: null }] : []),
         saveSettings: (changes) => {
             savedChanges.push(...changes);
             return { saved: true, warnings: [], needsUp: false };
@@ -78,7 +83,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/elements.js", "/help-page.js", "/language.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/elements.js", "/help-page.js", "/install-form.js", "/install-text.js", "/language.js", "/language-page.js", "/texts-en.js", "/models-page.js", "/models-text.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/system-page.js", "/system-text.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -174,4 +179,25 @@ test("a wrong name of a model is refused before Ollama sees it", async () => {
     }
     expect((await send("GET", "/api/models/remove", headers)).status).toBe(404);
     expect((await send("GET", "/api/models", { Host: headers.Host })).status).toBe(401);
+});
+
+test("an installation starts with right answers only", async () => {
+    const headers = rightHeaders();
+    expect(JSON.parse((await send("GET", "/api/install", headers)).body)).toEqual(INSTALL);
+    expect((await send("GET", "/api/install", { Host: headers.Host })).status).toBe(401);
+
+    const answers = { projectsDir: "/srv/work", modelName: "gemma4:e4b" };
+    const wrongAnswers = [undefined, {}, { projectsDir: "/srv/work" }, { ...answers, modelName: "--yes" }, { ...answers, projectsDir: 5 }];
+    for (const wrong of wrongAnswers) {
+        expect((await send("POST", "/api/install", headers, JSON.stringify({ answers: wrong }))).status).toBe(400);
+    }
+
+    const refused = await send("POST", "/api/install", headers, JSON.stringify({ answers: { ...answers, projectsDir: "/etc" } }));
+    expect(JSON.parse(refused.body)).toEqual({ started: false, errors: [{ field: "projectsDir", what: "refused", fix: null }] });
+    expect(startedCommands).toEqual([]);
+
+    const started = await send("POST", "/api/install", headers, JSON.stringify({ answers }));
+    expect(JSON.parse(started.body)).toEqual({ started: true });
+    expect(startedCommands).toEqual([["setup", "--yes", "--projects-dir=/srv/work", "--model=gemma4:e4b"]]);
+    expect((await send("POST", "/api/install", headers, JSON.stringify({ answers }))).status).toBe(409);
 });

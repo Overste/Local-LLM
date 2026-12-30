@@ -52,7 +52,7 @@ export const SECTIONS = [
                 ],
             },
             { name: "model.port", kind: "number", label: "Poort", minimum: 1, maximum: 65535, help: "Het nummer waarop de modelserver luistert. Ollama gebruikt meestal 11434 en LM Studio 1234." },
-            { name: "model", kind: "model", label: "Model" },
+            { name: "model", kind: "model", label: "Model", help: "Dit is dezelfde keuze als op de pagina Modellen. Daar kun je ook een ander model downloaden." },
             { name: "model.contextTokens", kind: "number", label: "Context, in tokens", minimum: 2048, maximum: null, help: "Hoeveel tekst het model tegelijk kan zien: je vraag, de code en het gesprek. 1000 tokens is ongeveer 750 woorden. Een hoger getal kost meer geheugen op je GPU." },
             {
                 name: "model.keepAliveMinutes",
@@ -82,14 +82,32 @@ export const SECTIONS = [
     },
     {
         title: "Je codeerregels",
-        explanation: "Regels waar de agent zich in al je projecten aan houdt. Heb je geen eigen regels, laat dit dan leeg.",
+        explanation: "Regels waar de agent zich aan houdt. Heb je geen eigen regels, laat dit dan leeg.",
         fields: [
             {
                 name: "rulesText",
                 kind: "long-text",
-                label: "Regels",
+                label: "Regels voor al je projecten",
                 example: "Bijvoorbeeld:\n- Gebruik duidelijke namen voor variabelen en functies.\n- Schrijf een test bij elke nieuwe functie.\n- Gebruik geen nieuwe pakketten zonder het te vragen.",
                 help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {rulesFile}.",
+            },
+            {
+                name: "rulesFile",
+                kind: "path",
+                label: "Volledig pad van het bestand",
+                optional: true,
+                onlyUnreadableRules: true,
+                help: "Vul het pad van een ander bestand in. Maak je dit veld leeg, dan kun je na het opslaan nieuwe regels typen.",
+            },
+            {
+                name: "projectRules",
+                kind: "projects",
+                label: "Regels voor één project",
+                showsLabel: true,
+                valueLabel: "Bestand met regels",
+                valueIsPath: true,
+                missingValue: "Vul het bestand met de regels van {project} in, of verwijder het project.",
+                help: "Deze regels gelden alleen in dat project, en komen bij de regels voor al je projecten. Vul het volledige pad van een tekstbestand in. Het bestand moet buiten je projectenmap staan.",
             },
         ],
     },
@@ -98,19 +116,8 @@ export const SECTIONS = [
 export const MORE_SECTIONS = [
     {
         title: "Agent",
-        explanation: "Hoe de agent aan je vraag begint.",
+        explanation: "Wat de agent niet mag veranderen, en waarmee hij aan je vraag begint.",
         fields: [
-            { name: "rulesFile", kind: "path", label: "Bestand met je codeerregels", optional: true, help: "Alleen nodig als je al een tekstbestand met regels hebt. Vul dan het volledige pad in. Het bestand moet buiten je projectenmap staan. Anders typ je de regels hierboven bij Je codeerregels." },
-            {
-                name: "projectRules",
-                kind: "projects",
-                label: "Codeerregels per project",
-                showsLabel: true,
-                valueLabel: "Bestand met regels",
-                valueIsPath: true,
-                missingValue: "Vul het bestand met de regels van {project} in, of verwijder het project.",
-                help: "Deze regels gelden alleen in dat project, en komen bij je algemene regels. Vul het volledige pad van een tekstbestand in. Het bestand moet buiten je projectenmap staan.",
-            },
             {
                 name: "protectedFiles",
                 kind: "lines",
@@ -214,16 +221,16 @@ function textToNumber(text) {
 }
 
 // What the fields hold when the page opens: text for most of them, true or false for a switch, and a
-// list for the languages and the projects.
+// list for the languages and the projects. rulesText is null when the file with the rules cannot be read.
 /** @returns {Record<string, any>} */
-export function makeDraft(config, rulesText = "") {
+export function makeDraft(config, rulesText) {
     /** @type {Record<string, any>} */
     const draft = {};
     for (const field of ALL_FIELDS) {
         if (field.kind === "model") {
             draft[field.name] = config.model.ollamaBase ?? config.model.name;
         } else if (field.kind === "long-text") {
-            draft[field.name] = rulesText;
+            draft[field.name] = rulesText ?? "";
         } else if (field.kind === "projects") {
             draft[field.name] = Object.entries(readConfigValue(config, field.name)).map(([project, value]) => ({ project, value }));
         } else if (field.kind === "lines") {
@@ -237,10 +244,14 @@ export function makeDraft(config, rulesText = "") {
     // The model that up builds for Ollama. Without a base model there is none yet, and model.name is a
     // model that the user downloaded, which up may not replace.
     draft.builtModel = config.model.ollamaBase === null ? "agent" : config.model.name;
+    draft.hasUnreadableRules = rulesText === null;
     return structuredClone(draft);
 }
 
 export function isShown(field, draft) {
+    if (field.onlyUnreadableRules) {
+        return draft.hasUnreadableRules;
+    }
     return !field.onlyOllama || draft["model.serverKind"] === "ollama";
 }
 
@@ -363,9 +374,6 @@ export function findErrors(saved, draft, os) {
         if (error !== null) {
             errors[field.name] = error;
         }
-    }
-    if (saved.rulesText !== draft.rulesText && saved.rulesFile !== draft.rulesFile) {
-        errors.rulesFile = translate("Je hebt ook de regels zelf gewijzigd. Sla die eerst op en kies daarna een ander bestand.");
     }
     return errors;
 }

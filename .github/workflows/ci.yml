@@ -277,6 +277,38 @@ jobs:
             echo "rb-lint passed a broken Ruby file"
             exit 1
           fi
+      # The first installation from the page. Without Ollama, setup finds the fake model, which passes
+      # the checks of the agent too.
+      - name: Install through the page's server
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/empty-config
+        run: |
+          sudo systemctl stop ollama
+          nohup bun cli/test/fake-model.ts > "$RUNNER_TEMP/fake-model.log" 2>&1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:1234/v1/models > /dev/null
+          nohup dist/local-llm-linux-x64 ui --no-browser > "$RUNNER_TEMP/ui-install.log" 2>&1 &
+          ui_pid=$!
+          sleep 2
+          address="$(grep -o 'http://[^ ]*' "$RUNNER_TEMP/ui-install.log")"
+          server="${address%%/#token=*}"
+          token="${address##*#token=}"
+          api() {
+            curl -fsS -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"
+          }
+          test "$(api "$server/api/status" | jq -r .config.state)" = missing
+          model="$(api "$server/api/install" | jq -r .preferredModel)"
+          api "$server/api/install" -d "{\"answers\": {\"projectsDir\": \"$HOME/projects-installed\", \"modelName\": \"$model\"}}"
+          for _ in $(seq 150); do
+            if [ "$(api "$server/api/job" | jq '.job.finishedAt')" != null ]; then
+              break
+            fi
+            sleep 2
+          done
+          api "$server/api/job" | jq .job
+          test "$(api "$server/api/job" | jq .job.succeeded)" = true
+          test "$(api "$server/api/status" | jq -r .config.state)" = right
+          test -d "$HOME/projects-installed"
+          kill "$ui_pid"
       - name: Show diagnostics
         if: failure()
         run: |

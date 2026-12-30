@@ -7,7 +7,7 @@ import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { readRules, saveRules } from "../src/ui/rules.ts";
 import { readSettings, saveSettings } from "../src/ui/settings.ts";
-import { fieldOfServerError, findChanges, findErrors, hasChanges, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
+import { fieldOfServerError, findChanges, findErrors, findField, hasChanges, isShown, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
 import { linuxHost } from "./hosts.ts";
 
 // findmnt answers nothing, so no folder counts as a network drive.
@@ -201,13 +201,25 @@ test("each field but a choice explains itself", () => {
     }
 });
 
-test("changed rules are no change of the config, and do not go with another file", () => {
+test("everything about the coding rules is in one section", () => {
+    const sections = [...SECTIONS, ...MORE_SECTIONS].filter((section) => section.fields.some((field) => /rules/i.test(field.name)));
+    expect(sections.map((section) => section.fields.map((field) => field.name))).toEqual([["rulesText", "rulesFile", "projectRules"]]);
+});
+
+test("the page asks for the path of the rules only when it cannot read them", () => {
+    const rulesFileField = findField("rulesFile");
+    expect(isShown(rulesFileField, makeDraft(config, "- one"))).toBe(false);
+    const saved = makeDraft({ ...config, rulesFile: "/no/such/file.md" }, null);
+    expect(isShown(rulesFileField, saved)).toBe(true);
+    expect(findChanges(saved, { ...saved, rulesFile: "" })).toEqual([{ field: "rulesFile", value: null }]);
+});
+
+test("changed rules are no change of the config", () => {
     const saved = makeDraft(config, "- old");
     const draft = { ...saved, rulesText: "- new" };
     expect(hasChanges(saved, draft)).toBe(true);
     expect(findChanges(saved, draft)).toEqual([]);
     expect(findErrors(saved, draft, "linux")).toEqual({});
-    expect(findErrors(saved, { ...draft, rulesFile: "/home/ann/rules.md" }, "linux").rulesFile).toContain("Sla die eerst op");
     expect(findErrors(saved, { ...saved, rulesText: "x".repeat(20_001) }, "linux").rulesText).toContain("te lang");
 });
 
