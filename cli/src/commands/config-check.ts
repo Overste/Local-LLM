@@ -23,29 +23,39 @@ export function findWarnings(source: ConfigSource, host: HostInfo): HarnessError
     return warnings;
 }
 
-function collectError(errors: HarnessError[], check: () => void): void {
+// A file or folder in the config that cannot be used, with the field that names it.
+export class PathFieldError extends HarnessError {
+    readonly field: string;
+
+    constructor(field: string, error: HarnessError) {
+        super(error.what, error.fix ?? undefined);
+        this.field = field;
+    }
+}
+
+function collectError(errors: HarnessError[], field: string, check: () => void): void {
     try {
         check();
     } catch (error) {
         if (!(error instanceof HarnessError)) {
             throw error;
         }
-        errors.push(error);
+        errors.push(new PathFieldError(field, error));
     }
 }
 
 // The same checks that up does before it starts a container.
 export function findPathErrors(config: HarnessConfig, host: HostInfo, runCommand: CommandRunner): HarnessError[] {
     const errors: HarnessError[] = [];
-    collectError(errors, () => {
+    collectError(errors, "projectsDir", () => {
         validateProjectsDir(config.projectsDir, { host, toolPaths: toolPaths(host, config) }, runCommand);
     });
-    collectError(errors, () => {
+    collectError(errors, "rulesFile", () => {
         readRulesFile(host, config);
     });
     const tunnel = config.tunnel;
     if (tunnel !== null) {
-        collectError(errors, () => {
+        collectError(errors, "tunnel", () => {
             checkTunnelFiles(host, tunnel);
         });
     }

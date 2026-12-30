@@ -1,7 +1,9 @@
+import { element, makeButton, makeElement, setText } from "./elements.js";
+import { callServer, hasToken, ServerError } from "./server.js";
+import { openSettings } from "./settings-page.js";
 import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
 import { groupChecks, stepText } from "./texts.js";
 
-const TOKEN_KEY = "local-llm-token";
 const JOB_POLL_MS = 1000;
 const STATUS_POLL_MS = 5000;
 // The server stops when nobody uses the page. So the page stops asking when nobody looks at it.
@@ -22,30 +24,6 @@ let lastStatusAt = 0;
 let lastUsedAt = Date.now();
 let hasEnded = false;
 
-// The address holds the token behind the #. It moves to the storage of this tab, so it does not stay
-// in the address bar, and reloading the page still works.
-function readToken() {
-    const match = /^#token=(.+)$/.exec(location.hash);
-    if (match !== null) {
-        sessionStorage.setItem(TOKEN_KEY, match[1]);
-        history.replaceState(null, "", location.pathname);
-    }
-    return sessionStorage.getItem(TOKEN_KEY);
-}
-
-const token = readToken();
-
-function element(id) {
-    return document.getElementById(id);
-}
-
-function setText(id, text) {
-    // Writing the same text again would make a screen reader repeat it.
-    if (element(id).textContent !== text) {
-        element(id).textContent = text;
-    }
-}
-
 // A long path then breaks onto the next line behind a slash, not in the middle of a name.
 function showPath(id, path) {
     if (element(id).textContent === path) {
@@ -55,31 +33,6 @@ function showPath(id, path) {
     for (const part of path.split(/(?<=[\\/])/)) {
         element(id).append(part, document.createElement("wbr"));
     }
-}
-
-function makeElement(tagName, className, text) {
-    const newElement = document.createElement(tagName);
-    newElement.className = className;
-    newElement.textContent = text;
-    return newElement;
-}
-
-async function callServer(path, body) {
-    const request = { headers: { Authorization: `Bearer ${token}` } };
-    if (body !== undefined) {
-        request.method = "POST";
-        request.headers["Content-Type"] = "application/json";
-        request.body = JSON.stringify(body);
-    }
-    const response = await fetch(path, request);
-    if (response.status === 401) {
-        throw new Error("wrong token");
-    }
-    // 409: another tab started a job just before. The next look shows it.
-    if (!response.ok && response.status !== 409) {
-        throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
-    }
-    return response.json();
 }
 
 function jobRuns() {
@@ -96,10 +49,7 @@ function showActions(actions) {
     container.dataset.labels = labels;
     container.replaceChildren();
     for (const action of actions) {
-        const button = makeElement("button", action.main ? "button main" : "button", action.label);
-        button.type = "button";
-        button.addEventListener("click", () => runAction(action.name));
-        container.append(button);
+        container.append(makeButton(action.main ? "button main" : "button", action.label, () => runAction(action.name)));
     }
 }
 
@@ -220,6 +170,19 @@ function show() {
     showProgress();
     showRoute();
     showCheck();
+    element("restart").hidden = !status.changedSinceLastUp || !status.docker.anyServiceRunning || jobRuns();
+}
+
+// The part behind the # says which page is open, so the back button works.
+function showPage() {
+    const showsSettings = location.hash === "#instellingen" && !hasEnded;
+    element("status-page").hidden = showsSettings;
+    element("settings-page").hidden = !showsSettings;
+    element("status-tab").ariaCurrent = showsSettings ? "false" : "page";
+    element("settings-tab").ariaCurrent = showsSettings ? "page" : "false";
+    if (showsSettings) {
+        void openSettings();
+    }
 }
 
 function showEnd(headline, explanation) {
@@ -230,6 +193,7 @@ function showEnd(headline, explanation) {
     for (const id of ["confirm-stop", "problem", "progress", "route", "check"]) {
         element(id).hidden = true;
     }
+    showPage();
 }
 
 async function refresh() {
@@ -250,7 +214,7 @@ async function refresh() {
         show();
     } catch (error) {
         console.error(error);
-        if (error.message === "wrong token") {
+        if (error instanceof ServerError && error.status === 401) {
             showEnd("Deze link werkt niet meer", "Typ local-llm ui in de terminal en open de link die je dan krijgt.");
         } else if (error instanceof TypeError) {
             // fetch throws a TypeError when nothing answers.
@@ -269,6 +233,7 @@ async function startJob(name) {
     try {
         await callServer("/api/job", { name });
     } catch (error) {
+        // 409: another tab started a job just before. The next look shows it.
         console.error(error);
     }
     await refresh();
@@ -317,6 +282,11 @@ element("cancel-stop").addEventListener("click", () => {
     asksToStop = false;
     show();
 });
+element("restart").addEventListener("click", () => {
+    location.hash = "";
+    void startJob("start");
+});
+window.addEventListener("hashchange", showPage);
 element("quick-check").addEventListener("click", () => startJob("quick-check"));
 element("full-check").addEventListener("click", () => startJob("full-check"));
 for (const eventName of ["pointermove", "keydown", "scroll", "focus"]) {
@@ -328,7 +298,8 @@ document.addEventListener("visibilitychange", () => {
     }
 });
 
-if (token === null) {
+showPage();
+if (!hasToken()) {
     showEnd("Open deze pagina met de link uit de terminal", "Typ local-llm ui in de terminal. De link die je dan krijgt, geeft toegang.");
 } else {
     void keepLooking();

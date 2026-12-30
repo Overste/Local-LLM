@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import { UI_FILES } from "../generated/assets.ts";
 import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
+import { runCommand } from "../process-runner.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
 import { startUiServer } from "../ui/server.ts";
+import { readSettings, saveSettings } from "../ui/settings.ts";
 import { readStatus } from "../ui/status.ts";
 
 const IDLE_MINUTES = 30;
@@ -21,7 +23,14 @@ export function pageAddress(host: HostInfo, port: number, token: string): string
 export async function runUi(host: HostInfo, options: { opensBrowser: boolean }): Promise<void> {
     const token = randomBytes(32).toString("base64url");
     const jobs = new JobRunner(startOwnCommand);
-    const server = startUiServer({ files: UI_FILES, token, jobs, readStatus: () => readStatus(host) });
+    const server = startUiServer({
+        files: UI_FILES,
+        token,
+        jobs,
+        readStatus: () => readStatus(host),
+        readSettings: () => readSettings(host),
+        saveSettings: (changes) => saveSettings(host, changes, runCommand),
+    });
 
     const address = pageAddress(host, server.port, token);
     info(`the page is at ${address}`);

@@ -5,7 +5,7 @@ import { dataDir, pathFor, type HostInfo } from "./host.ts";
 
 // The settings that only up puts to use. The others apply from the next start of OpenCode.
 function settingsForUp(config: HarnessConfig): unknown {
-    const { keepAliveMinutes: _keepAliveMinutes, ...model } = config.model;
+    const { keepAliveMinutes: _keepAliveMinutes, reasoningEffort: _reasoningEffort, ...model } = config.model;
     if (!hasTestCommands(config)) {
         return { model, tunnel: config.tunnel };
     }

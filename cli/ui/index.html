@@ -13,10 +13,14 @@
         <header class="top">
             <strong class="product">Local-LLM</strong>
             <span class="quiet" id="version"></span>
+            <nav aria-label="Onderdelen">
+                <a href="#" id="status-tab">Status</a>
+                <a href="#instellingen" id="settings-tab">Instellingen</a>
+            </nav>
             <span class="quiet top-note">Alleen te openen op deze pc</span>
         </header>
 
-        <main>
+        <main id="status-page">
             <section class="summary">
                 <div class="summary-text" aria-live="polite">
                     <h1 id="headline">Even kijken</h1>
@@ -86,6 +90,32 @@
                     <div class="check-groups" id="check-groups"></div>
                 </details>
             </section>
+        </main>
+
+        <main id="settings-page" hidden>
+            <h1>Instellingen</h1>
+            <section class="problem" id="settings-problem" hidden>
+                <h2>De instellingen zijn niet te lezen</h2>
+                <p>Kijk bij Status wat je kunt doen.</p>
+                <p class="mono" id="settings-problem-detail"></p>
+            </section>
+            <div class="settings-form" id="settings-form" hidden>
+                <div class="card form-card" id="settings-main"></div>
+                <details class="card form-card" id="settings-more-box">
+                    <summary>Meer instellingen</summary>
+                    <p class="field-help">Alles hier heeft al een goede standaardwaarde. Je hoeft er niets te veranderen.</p>
+                    <div id="settings-more"></div>
+                </details>
+                <div class="save-bar">
+                    <p id="save-message" aria-live="polite"></p>
+                    <div class="buttons">
+                        <button type="button" class="button outline" id="discard" hidden>Ongedaan maken</button>
+                        <button type="button" class="button" id="restart" hidden>Opnieuw starten</button>
+                        <button type="button" class="button" id="save" disabled>Opslaan</button>
+                    </div>
+                </div>
+                <p class="quiet">Een model op een andere pc stel je in met <span class="mono">local-llm setup</span>, omdat daar een SSH-sleutel bij hoort. Alles wordt bewaard in <span class="mono" id="settings-file"></span>.</p>
+            </div>
         </main>
     </div>
 </body>

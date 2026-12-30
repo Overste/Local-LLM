@@ -12,7 +12,7 @@ commands:
   up           start the relay and the proxy, and build the Ollama model
                (starts a stopped Ollama container first)
   down         stop the containers that up started
-  ui           open a page in your browser to see the status, start, stop and check
+  ui           open a page in your browser with the status and the settings
   opencode     start OpenCode in this terminal
   acp          start OpenCode for an editor, over ACP
   exec         run a command in the OpenCode container
@@ -53,8 +53,8 @@ example:
 const UI_HELP = `usage: ${TOOL_NAME} ui [--no-browser]
 
 Opens a page in your browser that shows whether everything runs, with buttons to start,
-stop and check. Only this computer can open the page, with the address that the command
-prints. It runs until you press Ctrl-C, or until nobody used the page for 30 minutes.
+stop and check, and with the settings. Only this computer can open the page, with the
+address that the command prints. It runs until you press Ctrl-C, or until nobody used the page for 30 minutes.
 The containers keep running after that.
 
 options:

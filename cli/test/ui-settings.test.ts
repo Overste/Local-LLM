@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { configFilePath, parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
+import type { HostInfo } from "../src/host.ts";
+import type { CommandRunner } from "../src/process-runner.ts";
+import { readSettings, saveSettings } from "../src/ui/settings.ts";
+import { fieldOfServerError, findChanges, findErrors, hasChanges, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
+import { linuxHost } from "./hosts.ts";
+
+// findmnt answers nothing, so no folder counts as a network drive.
+const noCommands: CommandRunner = () => ({ status: 1, stdout: "", stderr: "" });
+
+let tempDir = "";
+let host: HostInfo;
+let config: HarnessConfig;
+
+beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-settings-test-"));
+    host = { os: "linux", homeDir: linuxHost.homeDir, env: { XDG_CONFIG_HOME: tempDir, XDG_DATA_HOME: tempDir } };
+    const value = {
+        projectsDir: "/srv/projects",
+        // Port 1 answers nothing.
+        model: { serverKind: "ollama", port: 1, name: "my-agent", contextTokens: 32768, ollamaBase: "gemma4:e4b", sampling: { top_k: 40 } },
+        tunnel: null,
+        rulesFile: null,
+        timeZone: "UTC",
+    };
+    config = parseConfig(value, "config.json", host);
+    saveConfig(host, config);
+});
+
+afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+// Changes these fields on the page and saves them, as the button does. Gives the config afterwards.
+function saveOnPage(values: Record<string, unknown>): HarnessConfig {
+    const saved = makeDraft(config);
+    const draft = { ...makeDraft(config), ...values };
+    expect(findErrors(saved, draft, "linux")).toEqual({});
+    const answer = saveSettings(host, findChanges(saved, draft), noCommands);
+    expect(answer).toMatchObject({ saved: true });
+    return parseConfig(JSON.parse(fs.readFileSync(configFilePath(host), "utf8")), "config.json", host);
+}
+
+function errorOf(name: string, value: unknown, hostOs = "linux"): string | undefined {
+    const draft = { ...makeDraft(config), [name]: value };
+    return (findErrors(makeDraft(config), draft, hostOs) as Record<string, string>)[name];
+}
+
+test("the page has a field for each setting, except the tunnel and the name of the built model", () => {
+    const names = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
+    const { tunnel: _tunnel, model, harness, ...others } = config;
+    const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
+    const { steps, ...harnessFields } = harness;
+    const expected = [
+        ...Object.keys(others),
+        "model",
+        ...Object.keys(modelFields).map((name) => `model.${name}`),
+        ...["temperature", "top_p", "top_k", "min_p"].map((name) => `model.sampling.${name}`),
+        ...Object.keys(harnessFields).map((name) => `harness.${name}`),
+        ...Object.keys(steps).map((name) => `harness.steps.${name}`),
+    ];
+    expect(names.toSorted()).toEqual(expected.toSorted());
+});
+
+test("nothing changes when the user changed nothing", () => {
+    expect(hasChanges(makeDraft(config), makeDraft(config))).toBe(false);
+    expect(findChanges(makeDraft(config), makeDraft(config))).toEqual([]);
+});
+
+test("the numbers of the page become the numbers of the config", () => {
+    const after = saveOnPage({
+        "model.port": " 11435 ",
+        "model.keepAliveMinutes": "45",
+        "harness.toolOutputBytes": "32",
+        "harness.contextShare": "55",
+        "model.sampling.temperature": "0,6",
+    });
+    expect(after.model.port).toBe(11435);
+    expect(after.model.keepAliveMinutes).toBe(45);
+    expect(after.harness.toolOutputBytes).toBe(32768);
+    expect(after.harness.contextShare).toBe(0.55);
+    expect(after.model.sampling).toEqual({ temperature: 0.6, top_k: 40 });
+    expect(makeDraft(after)["harness.contextShare"]).toBe("55");
+    expect(makeDraft(after)["model.sampling.temperature"]).toBe("0,6");
+});
+
+test("an optional field that is made empty leaves the config", () => {
+    config = saveOnPage({ rulesFile: "", "model.sampling.top_k": "", "model.reasoningEffort": "low" });
+    expect(config.model.sampling).toEqual({});
+    expect(config.model.reasoningEffort).toBe("low");
+    expect(saveOnPage({ "model.reasoningEffort": "" }).model.reasoningEffort).toBeNull();
+});
+
+test("another base model keeps the name of the model that up builds", () => {
+    expect(saveOnPage({ model: "qwen3.8:27b" }).model).toMatchObject({ name: "my-agent", ollamaBase: "qwen3.8:27b" });
+});
+
+test("a model that Ollama uses as it is, is not replaced by the build of another one", () => {
+    config = { ...config, model: { ...config.model, name: "gpt-oss:20b", ollamaBase: null } };
+    saveConfig(host, config);
+    expect(makeDraft(config).model).toBe("gpt-oss:20b");
+    expect(saveOnPage({ model: "qwen3.8:27b" }).model).toMatchObject({ name: "agent", ollamaBase: "qwen3.8:27b" });
+});
+
+test("another server uses the model itself, and back again", () => {
+    config = saveOnPage({ "model.serverKind": "openai-compatible", "model.port": "1234", model: "local-model" });
+    expect(config.model).toMatchObject({ serverKind: "openai-compatible", port: 1234, name: "local-model", ollamaBase: null });
+    const after = saveOnPage({ "model.serverKind": "ollama", "model.port": "11434", model: "gemma4:e4b" });
+    expect(after.model).toMatchObject({ serverKind: "ollama", name: "agent", ollamaBase: "gemma4:e4b" });
+});
+
+test("the tests of the projects are saved together", () => {
+    const rows = [{ project: "my.app ", command: " npm test" }, { project: "group/api", command: "go test ./..." }];
+    config = saveOnPage({ testCommands: rows, languages: ["go"] });
+    expect(config.testCommands).toEqual({ "my.app": "npm test", "group/api": "go test ./..." });
+    expect(config.languages).toEqual(["go"]);
+    expect(saveOnPage({ testCommands: [] }).testCommands).toEqual({});
+});
+
+test("a wrong value gets a Dutch error before it is sent", () => {
+    expect(errorOf("model.port", "70000")).toBe("Vul een heel getal in van 1 tot en met 65535.");
+    expect(errorOf("model.contextTokens", "")).toBe("Vul een heel getal in van minstens 2048.");
+    expect(errorOf("model.keepAliveMinutes", "1.5")).toContain("of laat het leeg");
+    expect(errorOf("model.sampling.top_p", "1,5")).toContain("van 0 tot en met 1");
+    expect(errorOf("projectsDir", "E:\\projecten")).toContain("/mnt/e/projecten");
+    expect(errorOf("projectsDir", "E:\\projecten", "win32")).toBeUndefined();
+    expect(errorOf("projectsDir", "projecten")).toContain("volledige pad");
+    expect(errorOf("timeZone", "Europe/Amsterdm")).toContain("bestaat niet");
+    expect(errorOf("model", " ")).toContain("naam van het model");
+    expect(errorOf("testCommands", [{ project: "../etc", command: "x" }])).toContain("../etc");
+    expect(errorOf("testCommands", [{ project: "a", command: "" }])).toContain("testcommando in voor a");
+    expect(errorOf("testCommands", [{ project: "a", command: "x" }, { project: "a", command: "y" }])).toContain("twee keer");
+});
+
+test("a value of before is not checked again, so it cannot block another change", () => {
+    const saved = makeDraft({ ...config, timeZone: "Mars/Olympus" });
+    expect(findErrors(saved, { ...saved, "model.port": "11435" }, "linux")).toEqual({});
+});
+
+test("the server refuses what the page cannot know, saves nothing, and names the field", () => {
+    const before = fs.readFileSync(configFilePath(host), "utf8");
+    const wrongChanges: [string, unknown][] = [["projectsDir", linuxHost.homeDir], ["rulesFile", "/no/such/file.md"], ["harness.outputTokens", 30000]];
+    for (const [field, value] of wrongChanges) {
+        const answer = saveSettings(host, [{ field, value }], noCommands);
+        if (answer.saved) {
+            throw new Error(`${field} was saved`);
+        }
+        expect(answer.errors.map((error) => fieldOfServerError(error.field))).toEqual([field]);
+    }
+    expect(fs.readFileSync(configFilePath(host), "utf8")).toBe(before);
+    expect(fieldOfServerError("model.ollamaBase")).toBe("model");
+    expect(fieldOfServerError("tunnel")).toBeNull();
+    expect(fieldOfServerError(null)).toBeNull();
+});
+
+test("the models to choose leave out the one that up builds", async () => {
+    const modelServer = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => Response.json({ models: [{ name: "my-agent:latest" }, { name: "qwen3.5:9b" }, { name: "gemma4:e4b" }] }),
+    });
+    saveConfig(host, { ...config, model: { ...config.model, port: Number(modelServer.port) } });
+    expect((await readSettings(host)).models).toEqual(["gemma4:e4b", "qwen3.5:9b"]);
+    await modelServer.stop(true);
+    expect((await readSettings(host)).models).toEqual([]);
+});
