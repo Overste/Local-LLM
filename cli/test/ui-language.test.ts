@@ -15,7 +15,7 @@ const FILES_WITH_OTHER_TEXTS = ["texts.js", "language.js", "texts-en.js"];
 // Texts that are the same in each language, and words that the page never shows.
 const NOT_TRANSLATED = [
     "Local-LLM", "local-llm opencode", "OpenCode", "Ollama", "Docker", "Status", "Model", "GPU", "Containers", "Agent",
-    "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
+    "Elixir", "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
     "macOS", "sudo apt install openssh-server",
     "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim",
 ];

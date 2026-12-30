@@ -8,7 +8,7 @@ import {
     configFilePath,
     DEFAULT_HARNESS_SETTINGS,
     isRecord,
-    loadConfig,
+    loadOwnConfig,
     modelServerPort,
     saveConfig,
     SSH_HOST_PATTERN,
@@ -106,7 +106,7 @@ export class OtherComputer {
         if (!existsSync(configFilePath(this.host))) {
             return { current: null, projectsDir: defaultProjectsDir(this.host) };
         }
-        const config = loadConfig(this.host);
+        const config = loadOwnConfig(this.host);
         if (config.tunnel === null) {
             return { current: null, projectsDir: null };
         }
@@ -167,7 +167,7 @@ export class OtherComputer {
 
     // Back to a model server on this computer.
     leave(): void {
-        const { serverKind } = loadConfig(this.host).model;
+        const { serverKind } = loadOwnConfig(this.host).model;
         const port = serverKind === "ollama" ? DEFAULT_OLLAMA_PORT : DEFAULT_OPENAI_COMPATIBLE_PORT;
         const changes = [
             { field: "tunnel", value: null },
@@ -180,11 +180,13 @@ export class OtherComputer {
     }
 
     private async changeExistingConfig(tunnel: TunnelSettings, serverKind: ModelServerKind, modelName: string): Promise<UseAnswer> {
-        const config = loadConfig(this.host);
+        const config = loadOwnConfig(this.host);
         // The tunnel that runs now holds its own port, and may keep it.
         const port = config.tunnel === null ? await freeModelPort(tunnel) : config.model.port;
         const changes: ConfigChange[] = [
             { field: "tunnel", value: tunnel },
+            // A profile could name another model than the one that the user chose here.
+            { field: "profile", value: null },
             { field: "model.serverKind", value: serverKind },
             { field: "model.port", value: port },
         ];
@@ -237,7 +239,10 @@ export class OtherComputer {
             testCommands: {},
             projectRules: {},
             protectedFiles: [],
+            packages: [],
             harness: DEFAULT_HARNESS_SETTINGS,
+            profile: null,
+            profiles: {},
         };
         saveConfig(this.host, config);
         return { saved: true, isFirstInstall: true };

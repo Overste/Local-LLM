@@ -1,7 +1,7 @@
 import net from "node:net";
 import type { ChatModel } from "../../opencode/config/search/explore-words.ts";
 import { modelServerPort, type HarnessConfig, type SamplingSettings } from "./config.ts";
-import { HarnessError } from "./output.ts";
+import { HarnessError, info } from "./output.ts";
 
 // The sampling values become part of the model. OpenCode sends none of them, and Ollama's
 // OpenAI-compatible endpoint then uses the model's own.
@@ -218,4 +218,32 @@ export function portInUse(port: number): Promise<boolean> {
             resolve(false);
         });
     });
+}
+
+// Whether the server has the model that the agent uses.
+export async function modelIsPresent(config: HarnessConfig): Promise<boolean> {
+    // Another server, such as llama-server, answers with its own model whatever the name.
+    if (config.model.serverKind !== "ollama") {
+        return true;
+    }
+    try {
+        const names = await listModels(config);
+        // Ollama adds :latest to a name without a tag.
+        return names.includes(config.model.name) || names.includes(`${config.model.name}:latest`);
+    } catch {
+        // The server stopped just now. The next look at the status says so.
+        return true;
+    }
+}
+
+// "up" builds the model of the chosen profile only. This builds that of another one at its first use.
+export async function buildMissingModel(config: HarnessConfig): Promise<void> {
+    if (config.model.serverKind !== "ollama" || config.model.ollamaBase === null) {
+        return;
+    }
+    if (!(await endpointAnswers(config)) || (await modelIsPresent(config))) {
+        return;
+    }
+    info(`building the model ${config.model.name} from ${config.model.ollamaBase}`);
+    await createOllamaModel(config);
 }

@@ -1,7 +1,8 @@
 import { PathFieldError } from "../commands/config-check.ts";
 import { changeConfig, type ConfigChange } from "../commands/config-set.ts";
-import { ConfigFieldError, isRecord, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
-import type { HostInfo, OperatingSystem } from "../host.ts";
+import { ConfigFieldError, isRecord, modelsOfProfiles, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
+import { findLanguages } from "../found-languages.ts";
+import { pathFor, type HostInfo, type OperatingSystem } from "../host.ts";
 import { listModels } from "../model-server.ts";
 import type { HarnessError } from "../output.ts";
 import type { CommandRunner } from "../process-runner.ts";
@@ -15,6 +16,13 @@ export interface UiSettings {
     // The models on the server, without the one that up builds. Empty when the server does not answer.
     models: string[];
     rules: UiRules;
+    foundLanguages: FoundLanguage[];
+}
+
+export interface FoundLanguage {
+    language: string;
+    // The file in the projects folder that shows it, such as "shop/backend/go.mod".
+    file: string;
 }
 
 export interface FieldProblem extends Problem {
@@ -40,15 +48,26 @@ export function isSettingChanges(value: unknown): value is ConfigChange[] {
     });
 }
 
-async function modelsToChoose(config: HarnessConfig): Promise<string[]> {
+async function modelsToChoose(config: HarnessConfig, host: HostInfo): Promise<string[]> {
     let names: string[];
     try {
         names = await listModels(config);
     } catch {
         return [];
     }
-    const builtName = config.model.ollamaBase === null ? null : config.model.name;
-    return names.filter((name) => name !== builtName && name !== `${builtName}:latest`).sort();
+    const builtNames = modelsOfProfiles(config, host)
+        .filter((model) => model.ollamaBase !== null)
+        .map((model) => model.name);
+    return names.filter((name) => !builtNames.includes(name.replace(/:latest$/, ""))).sort();
+}
+
+export function foundLanguages(projectsDir: string, host: HostInfo): FoundLanguage[] {
+    const found: FoundLanguage[] = [];
+    for (const [language, filePath] of findLanguages(projectsDir, host)) {
+        const file = pathFor(host).relative(projectsDir, filePath).replaceAll("\\", "/");
+        found.push({ language, file });
+    }
+    return found.sort((first, second) => first.language.localeCompare(second.language));
 }
 
 // Reads the config file itself, without the file that LOCAL_LLM_CONFIG_OVERRIDE names: the page
@@ -60,8 +79,9 @@ export async function readSettings(host: HostInfo): Promise<UiSettings> {
         filePath: configFile.filePath,
         os: host.os,
         config,
-        models: await modelsToChoose(config),
+        models: await modelsToChoose(config, host),
         rules: readRules(host, config.rulesFile),
+        foundLanguages: foundLanguages(config.projectsDir, host),
     };
 }
 

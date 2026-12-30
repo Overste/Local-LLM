@@ -3,7 +3,7 @@ import { configFilePath, loadConfig, type HarnessConfig } from "../config.ts";
 import { TOOL_NAME, TOOL_VERSION } from "../constants.ts";
 import { hasTestCommands } from "../docker.ts";
 import type { HostInfo } from "../host.ts";
-import { endpointAnswers, listModels, modelServerUrl } from "../model-server.ts";
+import { endpointAnswers, modelIsPresent, modelServerUrl } from "../model-server.ts";
 import { HarnessError } from "../output.ts";
 import { runCommandInBackground, type CommandResult } from "../process-runner.ts";
 import { changedSinceLastUp } from "../up-settings.ts";
@@ -92,21 +92,6 @@ function listContainers(): Promise<CommandResult> {
         '{{.Label "com.docker.compose.service"}}',
     ];
     return runCommandInBackground("docker", args, DOCKER_TIMEOUT_MS);
-}
-
-async function modelIsPresent(config: HarnessConfig): Promise<boolean> {
-    // Another server, such as llama-server, answers with its own model whatever the name.
-    if (config.model.serverKind !== "ollama") {
-        return true;
-    }
-    try {
-        const names = await listModels(config);
-        // Ollama adds :latest to a name without a tag.
-        return names.includes(config.model.name) || names.includes(`${config.model.name}:latest`);
-    } catch {
-        // The server stopped just now. The next look at the status says so.
-        return true;
-    }
 }
 
 async function modelStatus(config: HarnessConfig): Promise<ModelStatus> {

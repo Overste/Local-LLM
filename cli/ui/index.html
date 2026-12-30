@@ -68,7 +68,9 @@
                 <form class="card install" id="install-form" hidden>
                     <div>
                         <label class="field-label" for="install-folder">Projectenmap</label>
-                        <input class="field mono" id="install-folder" autocomplete="off" spellcheck="false" aria-describedby="install-folder-error install-folder-help">
+                        <div class="path-row" id="install-folder-row">
+                            <input class="field mono" id="install-folder" autocomplete="off" spellcheck="false" aria-describedby="install-folder-error install-folder-help">
+                        </div>
                         <p class="field-error" id="install-folder-error" aria-live="polite"></p>
                         <p class="field-help" id="install-folder-help">De agent ziet alleen deze map en kan alleen hier bestanden wijzigen. Zet je projecten er dus in. Bestaat de map nog niet, dan wordt hij gemaakt.</p>
                     </div>
@@ -263,7 +265,7 @@
                     <h2>3. Kies een model</h2>
                     <div id="other-folder-box" hidden>
                         <label class="field-label" for="other-folder">Projectenmap op deze pc</label>
-                        <div class="search" id="other-folder-row">
+                        <div class="path-row" id="other-folder-row">
                             <input class="field mono" id="other-folder" autocomplete="off" spellcheck="false" aria-describedby="other-folder-error other-folder-help">
                         </div>
                         <p class="field-error" id="other-folder-error" aria-live="polite"></p>

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { configFilePath, loadConfig, modelServerPort } from "../src/config.ts";
+import { configFilePath, loadConfig, loadOwnConfig, modelServerPort, saveConfig } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { addToKnownHosts, loginProblem } from "../src/ssh-connection.ts";
@@ -56,9 +56,12 @@ testWithHome("an existing config keeps its other settings, and can go back to th
     fs.writeFileSync(tunnelKeyPath(host), "");
     fs.writeFileSync(path.join(homeDir, ".ssh", "known_hosts"), "");
     const projectsDir = loadConfig(host).projectsDir;
+    // A profile with another model must not win from the choice on the page.
+    saveConfig(host, { ...loadOwnConfig(host), profile: "big", profiles: { big: { model: { ollamaBase: "qwen3.6:27b" } } } });
     const other = { ...PLACE, serverKind: "openai-compatible" as const, port: 1234 };
     expect(await otherComputer.use({ place: other, modelName: "some-model", projectsDir: null })).toEqual({ saved: true, isFirstInstall: false });
     const config = loadConfig(host);
+    expect(config.profile).toBeNull();
     expect(config.projectsDir).toBe(projectsDir);
     expect(config.model).toMatchObject({ serverKind: "openai-compatible", name: "some-model", ollamaBase: null });
 });

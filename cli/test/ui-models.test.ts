@@ -82,6 +82,18 @@ test("the list has the models of Ollama without the one that up builds", async (
     expect(models.suggested.length).toBeGreaterThan(0);
 });
 
+test("the models of the profiles are in use too, and the chosen profile decides which one is chosen", async () => {
+    saveConfig(host, { ...config, profile: "small", profiles: { small: { model: { ollamaBase: "qwen3.5:9b" } } } });
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    expect((await manager.read()).installed).toEqual([
+        { name: "gemma4:e4b", gigabytes: 9, isChosen: false },
+        { name: "qwen3.5:9b", gigabytes: 6.6, isChosen: true },
+    ]);
+    for (const name of ["gemma4:e4b", "qwen3.5:9b", "agent-small"]) {
+        expect(manager.remove(name)).rejects.toThrow("the agent uses");
+    }
+});
+
 test("the card of this computer says nothing about a model on another one", async () => {
     saveConfig(host, { ...config, tunnel: { sshHost: "server", sshKey: "/key", useAgent: false, remotePort: null } });
     expect((await new ModelManager(host, cardOf8Gigabytes).read()).gpuGigabytes).toBeNull();

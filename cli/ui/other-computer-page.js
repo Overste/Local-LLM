@@ -3,8 +3,8 @@ import { makeCopyBox } from "./help-page.js";
 import { makeModelChoice } from "./install-form.js";
 import { translate } from "./language.js";
 import { accessCommand, describeProblem, otherModelChoices, parseConnectionLine, portError } from "./other-computer-text.js";
+import { makeBrowseButton } from "./path-chooser.js";
 import { callServer } from "./server.js";
-import { makeBrowseButton } from "./settings-page.js";
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 

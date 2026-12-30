@@ -1,9 +1,10 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
-import { choosePath } from "./path-chooser.js";
+import { makeBrowseButton } from "./path-chooser.js";
 import { callServer } from "./server.js";
 import {
+    describeFoundLanguages,
     fieldOfServerError,
     findChanges,
     findErrors,
@@ -11,6 +12,7 @@ import {
     isShown,
     makeDraft,
     MORE_SECTIONS,
+    profileChoices,
     SECTIONS,
 } from "./settings-form.js";
 
@@ -64,20 +66,6 @@ function makeInput(field) {
     input.value = draft[field.name];
     input.addEventListener("input", () => changeDraft(field.name, input.value));
     return input;
-}
-
-// The button that fills in the path of a chosen folder or file.
-export function makeBrowseButton(kind, input, subject) {
-    const button = makeButton("button", translate("Bladeren"), () => {
-        choosePath(kind, input.value, (path) => {
-            input.value = path;
-            // The same as when the user types it.
-            input.dispatchEvent(new Event("input"));
-            button.focus();
-        });
-    });
-    button.setAttribute("aria-label", translate("Bladeren voor {subject}", { subject }));
-    return button;
 }
 
 function makeSelect(field, choices) {
@@ -265,6 +253,9 @@ function makeFieldInput(field) {
     if (field.kind === "choice") {
         return makeSelect(field, field.choices);
     }
+    if (field.kind === "profile") {
+        return makeSelect(field, profileChoices(settings.config.profiles));
+    }
     if (field.kind === "model") {
         return makeModelInput(field);
     }
@@ -308,7 +299,9 @@ function makeField(field) {
         projects.setAttribute("aria-describedby", helpId(field));
         fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), projects);
     } else if (field.kind === "choices") {
-        fieldElement.append(makeChoices(field));
+        const choices = makeChoices(field);
+        choices.setAttribute("aria-describedby", helpId(field));
+        fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), choices);
     } else if (field.kind === "switch") {
         const label = makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked));
         label.querySelector("input").setAttribute("aria-describedby", helpId(field));
@@ -332,6 +325,9 @@ function makeSection(section) {
     const sectionElement = makeElement("section", "form-section", "");
     const intro = makeElement("div", "form-intro", "");
     intro.append(makeElement("h2", "", translate(section.title)), makeElement("p", "field-help", translate(section.explanation)));
+    if (section.showsFoundLanguages) {
+        intro.append(makeElement("p", "field-help", describeFoundLanguages(settings.foundLanguages)));
+    }
     const fields = makeElement("div", "form-fields", "");
     for (const field of section.fields) {
         if (isShown(field, draft)) {
