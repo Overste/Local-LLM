@@ -32,6 +32,8 @@ function buildConfig(host: HostInfo, projectsDir: string, tunnel: unknown): Harn
             projectRules: {},
             protectedFiles: [],
             packages: [],
+            profile: null,
+            profiles: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         "test config",

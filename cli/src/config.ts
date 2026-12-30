@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { CONFIG_OVERRIDE_VARIABLE, DEFAULT_CONTEXT_TOKENS, DEFAULT_OLLAMA_PORT, TOOL_NAME } from "./constants.ts";
+import { CONFIG_OVERRIDE_VARIABLE, DEFAULT_CONTEXT_TOKENS, DEFAULT_OLLAMA_PORT, PROFILE_VARIABLE, TOOL_NAME } from "./constants.ts";
 import { configDir, pathFor, type HostInfo } from "./host.ts";
 import { isPackageName, LANGUAGE_NAMES } from "./language-packs.ts";
 import { HarnessError } from "./output.ts";
@@ -41,6 +41,12 @@ export interface TunnelSettings {
     useAgent: boolean;
 }
 
+// The fields as the user wrote them. parseConfig checks them together with the rest of the config.
+export interface ProfileSettings {
+    model?: Record<string, unknown>;
+    harness?: Record<string, unknown>;
+}
+
 export interface HarnessConfig {
     projectsDir: string;
     model: ModelSettings;
@@ -58,6 +64,10 @@ export interface HarnessConfig {
     languages: string[];
     // Debian packages that the opencode image holds too, such as "ghc" for Haskell.
     packages: string[];
+    // The name of the profile to use when --profile and LOCAL_LLM_PROFILE name none.
+    profile: string | null;
+    // Each profile holds only the fields of model and harness that differ.
+    profiles: Record<string, ProfileSettings>;
     // The command that tests each project, by its folder below projectsDir, such as "my-app". A
     // project without one is not tested: see opencode/test-runner.ts.
     testCommands: Record<string, string>;
@@ -183,6 +193,8 @@ const FIELD_FIXES: Record<string, string> = {
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
     languages: "correct the list, or remove languages: the container then gets only the languages that your projects use",
     packages: 'correct the list: it holds names such as "ghc" or "lua5.4", which you find on https://packages.debian.org/trixie/',
+    profile: "set profile to the name of one of the profiles, or to null for none",
+    profiles: 'write each profile with only what differs, such as { "big": { "model": { "ollamaBase": "qwen3.8:27b" } } }, or remove profiles',
     testCommands: 'write each project folder with its command, such as { "my-app": "vendor/bin/phpunit" }, or remove testCommands',
     "harness.outputTokens": "lower harness.outputTokens or raise model.contextTokens, or remove harness.outputTokens for its default",
 };
@@ -574,6 +586,94 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     return result;
 }
 
+// The value of --profile and LOCAL_LLM_PROFILE that uses no profile.
+const NO_PROFILE = "none";
+
+// The name becomes part of the name of a model in Ollama.
+const PROFILE_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
+
+function parseProfile(name: string, value: unknown, base: HarnessConfig, source: string, host: HostInfo): ProfileSettings {
+    if (!PROFILE_NAME_PATTERN.test(name) || name === NO_PROFILE) {
+        throw configError(source, "profiles", `may have names of letters, digits, ".", "_" and "-", and not "${NO_PROFILE}", not ${describeValue(name)}`);
+    }
+    const profile = requireRecord(value, source, "profiles");
+    for (const field of Object.keys(profile)) {
+        if (field !== "model" && field !== "harness") {
+            throw configError(source, "profiles", `may change only model and harness, not ${field} as ${name} does`);
+        }
+    }
+    try {
+        applyOverride(base, profile, `profile ${name}`, host);
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            throw configError(source, "profiles", `has an error in ${error.what}`, error.fix ?? undefined);
+        }
+        throw error;
+    }
+    return profile;
+}
+
+// base is the config without its profiles. Checks each profile on top of it, also one that is not used.
+function parseProfiles(value: unknown, base: HarnessConfig, source: string, host: HostInfo): Record<string, ProfileSettings> {
+    // A config from before this field has none.
+    if (value === undefined) {
+        return {};
+    }
+    const profiles: Record<string, ProfileSettings> = {};
+    for (const [name, profile] of Object.entries(requireRecord(value, source, "profiles"))) {
+        profiles[name] = parseProfile(name, profile, base, source, host);
+    }
+    return profiles;
+}
+
+function parseChosenProfile(value: unknown, profiles: Record<string, ProfileSettings>, source: string): string | null {
+    if (value === undefined || value === null) {
+        return null;
+    }
+    if (typeof value !== "string" || !Object.hasOwn(profiles, value)) {
+        const names = Object.keys(profiles).join(", ") || "none yet";
+        throw configError(source, "profile", `must be null or the name of a profile (${names}), not ${describeValue(value)}`);
+    }
+    return value;
+}
+
+// The settings that count when this profile is used. A profile with a model of its own gets its own
+// name in Ollama. So the model of each profile stays there, and none is used with the settings of another.
+export function useProfile(config: HarnessConfig, name: string | null, host: HostInfo): HarnessConfig {
+    if (name === null) {
+        return config;
+    }
+    if (!Object.hasOwn(config.profiles, name)) {
+        const names = Object.keys(config.profiles);
+        const fix =
+            names.length === 0
+                ? `make it with: ${TOOL_NAME} config set profiles.${name} '{"model": {"ollamaBase": "<model>"}}'`
+                : `use one of: ${names.join(", ")}, or ${NO_PROFILE}`;
+        throw new HarnessError(`there is no profile ${name}`, fix);
+    }
+    const profile = config.profiles[name];
+    const result = applyOverride(config, profile, `profile ${name}`, host);
+    const buildsOwnModel = profile.model !== undefined && profile.model.name === undefined && result.model.ollamaBase !== null;
+    if (buildsOwnModel) {
+        result.model.name = `${config.model.name}-${name}`;
+    }
+    return result;
+}
+
+// The model of the config itself and those of its profiles.
+export function modelsOfProfiles(ownConfig: HarnessConfig, host: HostInfo): ModelSettings[] {
+    const profileNames = [null, ...Object.keys(ownConfig.profiles)];
+    return profileNames.map((name) => useProfile(ownConfig, name, host).model);
+}
+
+function chosenProfile(config: HarnessConfig, host: HostInfo): string | null {
+    const name = host.env[PROFILE_VARIABLE];
+    if (name === undefined || name === "") {
+        return config.profile;
+    }
+    return name === NO_PROFILE ? null : name;
+}
+
 export function parseConfig(value: unknown, source: string, host: HostInfo): HarnessConfig {
     const config = requireRecord(value, source, "config");
 
@@ -590,7 +690,7 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         refuseControlCharacters(rulesFile, source, "rulesFile");
     }
 
-    return {
+    const parsed: HarnessConfig = {
         projectsDir,
         model,
         tunnel: parseTunnel(config.tunnel, source, host),
@@ -601,8 +701,13 @@ export function parseConfig(value: unknown, source: string, host: HostInfo): Har
         languages: parseLanguages(config.languages, source),
         packages: parsePackages(config.packages, source),
         testCommands: parseTestCommands(config.testCommands, source),
+        profile: null,
+        profiles: {},
         harness: parseHarness(config.harness, source, model.contextTokens),
     };
+    parsed.profiles = parseProfiles(config.profiles, parsed, source, host);
+    parsed.profile = parseChosenProfile(config.profile, parsed.profiles, source);
+    return parsed;
 }
 
 export function applyOverride(base: HarnessConfig, override: unknown, source: string, host: HostInfo): HarnessConfig {
@@ -707,9 +812,16 @@ export function readOverrideFile(host: HostInfo): ConfigSource | null {
     return { filePath, value: readJsonFile(filePath) };
 }
 
-export function loadConfig(host: HostInfo): HarnessConfig {
+// The config as the file holds it, without a profile or an override. A command that changes the
+// config and saves it starts from this one.
+export function loadOwnConfig(host: HostInfo): HarnessConfig {
     const configFile = readConfigFile(host);
-    const config = parseConfig(configFile.value, configFile.filePath, host);
+    return parseConfig(configFile.value, configFile.filePath, host);
+}
+
+export function loadConfig(host: HostInfo): HarnessConfig {
+    const ownConfig = loadOwnConfig(host);
+    const config = useProfile(ownConfig, chosenProfile(ownConfig, host), host);
 
     const overrideFile = readOverrideFile(host);
     if (overrideFile === null) {

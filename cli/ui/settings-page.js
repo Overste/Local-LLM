@@ -12,6 +12,7 @@ import {
     isShown,
     makeDraft,
     MORE_SECTIONS,
+    profileChoices,
     SECTIONS,
 } from "./settings-form.js";
 
@@ -251,6 +252,9 @@ function makeProjects(field) {
 function makeFieldInput(field) {
     if (field.kind === "choice") {
         return makeSelect(field, field.choices);
+    }
+    if (field.kind === "profile") {
+        return makeSelect(field, profileChoices(settings.config.profiles));
     }
     if (field.kind === "model") {
         return makeModelInput(field);

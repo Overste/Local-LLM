@@ -42,6 +42,8 @@ function standInConfig(host: HostInfo): HarnessConfig {
         timeZone: "UTC",
         languages: [],
         packages: [],
+        profile: null,
+        profiles: {},
         testCommands: {},
         projectRules: {},
         protectedFiles: [],
@@ -143,6 +145,17 @@ function unknownNames(value: unknown, knownNames: string[], filePath: string, pa
     return warnings;
 }
 
+function unknownProfileNames(source: ConfigSource): HarnessError[] {
+    const profiles = readField(source.value, ["profiles"]);
+    if (!isRecord(profiles)) {
+        return [];
+    }
+    return Object.keys(profiles).flatMap((name) => {
+        const model = readField(profiles, [name, "model"]);
+        return unknownNames(model, Object.keys(STAND_IN_MODEL), source.filePath, `profiles.${name}.model.`);
+    });
+}
+
 // Unknown names in harness and in model.sampling are errors: parseConfig refuses those.
 export function findUnknownFields(source: ConfigSource, host: HostInfo): HarnessError[] {
     const configNames = Object.keys(standInConfig(host));
@@ -150,6 +163,7 @@ export function findUnknownFields(source: ConfigSource, host: HostInfo): Harness
         ...unknownNames(source.value, configNames, source.filePath, ""),
         ...unknownNames(readField(source.value, ["model"]), Object.keys(STAND_IN_MODEL), source.filePath, "model."),
         ...unknownNames(readField(source.value, ["tunnel"]), Object.keys(STAND_IN_TUNNEL), source.filePath, "tunnel."),
+        ...unknownProfileNames(source),
     ];
 }
 
