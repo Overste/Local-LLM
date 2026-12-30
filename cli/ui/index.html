@@ -217,13 +217,43 @@
                     <div id="system-computer"></div>
                 </section>
                 <section class="card">
+                    <h2>Versies</h2>
+                    <ul class="rows" id="system-versions"></ul>
+                </section>
+                <section class="card">
                     <h2>Containers</h2>
                     <p class="field-help">De afgeschermde onderdelen van Local-LLM, die in Docker draaien.</p>
                     <ul class="rows" id="system-containers"></ul>
+                    <p class="bad pre-line" id="containers-problem" aria-live="polite"></p>
+                    <section class="container-log" id="container-log" aria-labelledby="container-log-title" hidden>
+                        <div class="list-top">
+                            <h3 id="container-log-title"></h3>
+                            <button type="button" class="button" id="container-log-close">Sluiten</button>
+                        </div>
+                        <pre class="mono" id="container-log-text" tabindex="0"></pre>
+                    </section>
+                    <p class="field-help">Herstart een onderdeel als het vastloopt. Een agent die bezig is, krijgt dan even geen antwoord van het model.</p>
                 </section>
                 <section class="card">
-                    <h2>Versies</h2>
-                    <ul class="rows" id="system-versions"></ul>
+                    <h2>Builds</h2>
+                    <p class="field-help">Local-LLM bouwt zelf de images waaruit de containers starten. Na een nieuwe build kan de oude blijven staan. Die is nergens meer voor nodig.</p>
+                    <ul class="rows" id="builds-list"></ul>
+                    <p class="small pre-line" id="builds-message" aria-live="polite"></p>
+                    <p class="bad pre-line" id="builds-problem" aria-live="polite"></p>
+                    <section class="builds-confirm" id="builds-confirm" aria-label="Verwijderen bevestigen" hidden>
+                        <p id="builds-confirm-text"></p>
+                        <ul id="builds-confirm-list"></ul>
+                        <div class="buttons">
+                            <button type="button" class="button main" id="builds-remove-now">Nu verwijderen</button>
+                            <button type="button" class="button" id="builds-keep">Bewaren</button>
+                        </div>
+                    </section>
+                    <div class="buttons builds-actions">
+                        <button type="button" class="button" id="builds-remove-all" hidden>Alle oude builds verwijderen</button>
+                        <button type="button" class="button" id="rebuild" disabled>Opnieuw bouwen</button>
+                    </div>
+                    <p class="field-help">Opnieuw bouwen maakt alle images vanaf het begin en start daarna de containers. Doe dit als een image kapot is. Het duurt enkele minuten en heeft internet nodig.</p>
+                    <p class="field-help" id="builds-cache"></p>
                 </section>
             </div>
         </main>

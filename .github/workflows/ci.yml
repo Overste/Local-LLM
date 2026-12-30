@@ -308,6 +308,33 @@ jobs:
           test "$(api "$server/api/job" | jq .job.succeeded)" = true
           test "$(api "$server/api/status" | jq -r .config.state)" = right
           test -d "$HOME/projects-installed"
+          # The buttons for Docker. This image looks like one of another project, and must stay.
+          printf 'FROM scratch\nLABEL com.docker.compose.project=webshop\nLABEL com.docker.compose.service=relay\n' | docker build --quiet - > "$RUNNER_TEMP/foreign-image"
+          api "$server/api/job" -d '{"name": "rebuild"}'
+          for _ in $(seq 240); do
+            if [ "$(api "$server/api/job" | jq '.job.finishedAt')" != null ]; then
+              break
+            fi
+            sleep 2
+          done
+          api "$server/api/job" | jq .job
+          test "$(api "$server/api/job" | jq .job.succeeded)" = true
+          relay="$(api "$server/api/system" | jq -r '.containers[] | select(.service == "relay") | .id')"
+          started="$(docker inspect --format '{{.State.StartedAt}}' "$relay")"
+          api "$server/api/docker/restart" -d "{\"id\": \"$relay\"}"
+          test "$(docker inspect --format '{{.State.StartedAt}}' "$relay")" != "$started"
+          api "$server/api/docker/log?id=$relay" > /dev/null
+          docker system df
+          api "$server/api/docker/builds" | jq .
+          old_builds="$(api "$server/api/docker/builds" | jq -c '[.oldBuilds[] | select(.isInUse | not) | .id]')"
+          # With Docker's containerd image store there are none: a replaced image goes away by itself.
+          if [ "$old_builds" != "[]" ]; then
+            api "$server/api/docker/remove-builds" -d "{\"ids\": $old_builds}"
+          fi
+          docker system df
+          test "$(api "$server/api/docker/builds" | jq '[.oldBuilds[] | select(.isInUse | not)] | length')" = 0
+          docker image inspect "$(cat "$RUNNER_TEMP/foreign-image")" > /dev/null
+          test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
           kill "$ui_pid"
       - name: Show diagnostics
         if: failure()

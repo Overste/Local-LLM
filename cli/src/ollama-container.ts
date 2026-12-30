@@ -31,6 +31,14 @@ function isOllamaImage(image: string): boolean {
     return image === OLLAMA_IMAGE || image.startsWith(`${OLLAMA_IMAGE}:`) || image.startsWith(`${OLLAMA_IMAGE}@`);
 }
 
+// Whether this is a container that up would start for this config.
+export function isOllamaContainer(image: string, portBindingsJson: string, config: HarnessConfig): boolean {
+    if (config.model.serverKind !== "ollama" || config.tunnel !== null) {
+        return false;
+    }
+    return isOllamaImage(image) && publishesOnlyOnLoopback(portBindingsJson, config.model.port);
+}
+
 // The names of the stopped containers of Ollama's own image that publish the port on this computer
 // only. One that also publishes it to the network is left out: containers could reach it past the
 // proxy. The filter publish= of docker ps does not find a stopped container, so this reads the

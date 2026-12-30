@@ -1,7 +1,8 @@
+import { showContainers } from "./docker-page.js";
 import { element, makeElement, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
-import { describeContainer, describeLoadedModel, describeUse } from "./system-text.js";
+import { describeLoadedModel, describeUse } from "./system-text.js";
 
 function makeUse(title, use, extraText = "") {
     const box = makeElement("div", "use", "");
@@ -48,19 +49,6 @@ function loadedModelElements(system) {
     });
 }
 
-function containerRows(system) {
-    if (system.containers === null) {
-        return [makeRow(translate("Docker geeft geen antwoord"), "", "")];
-    }
-    if (system.containers.length === 0) {
-        return [makeRow(translate("Er zijn geen containers"), "", "")];
-    }
-    return system.containers.map((container) => {
-        const description = describeContainer(container);
-        return makeRow(description.name, description.state, description.isGood ? "good" : "skipped");
-    });
-}
-
 function show(system) {
     element("system-elsewhere").hidden = !system.modelIsElsewhere;
     element("system-graphics").replaceChildren(...graphicsElements(system));
@@ -72,7 +60,7 @@ function show(system) {
     }
     element("system-computer").replaceChildren(...computerElements);
 
-    element("system-containers").replaceChildren(...containerRows(system));
+    showContainers(system.containers);
     element("system-versions").replaceChildren(
         makeRow("Local-LLM", system.versions.tool, ""),
         makeRow("OpenCode", system.versions.opencode, ""),

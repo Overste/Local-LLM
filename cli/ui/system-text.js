@@ -1,8 +1,10 @@
 // The Dutch texts of the system page. It touches no element of the page, so the tests can call it.
 
-import { formatNumber, translate } from "./language.js";
+import { formatDateAndTime, formatNumber, translate } from "./language.js";
 
 const BYTES_PER_GIGABYTE = 1024 ** 3;
+
+const BYTES_PER_MEGABYTE = 1024 ** 2;
 
 const SERVICE_NAMES = {
     relay: "Doorgeefluik naar het model",
@@ -10,6 +12,7 @@ const SERVICE_NAMES = {
     "test-runner": "Testomgeving",
     tunnel: "Verbinding met de andere pc",
     opencode: "Agent",
+    ollama: "Modelserver Ollama",
 };
 
 const STATE_NAMES = {
@@ -27,6 +30,14 @@ export function formatGigabytes(bytes) {
     // Below 10 GB a tenth matters, such as for the memory of a GPU.
     const digits = gigabytes < 10 ? 1 : 0;
     return `${formatNumber(gigabytes, digits)} GB`;
+}
+
+// For what can be small, such as a build of a relay.
+export function formatSize(bytes) {
+    if (bytes >= BYTES_PER_GIGABYTE) {
+        return formatGigabytes(bytes);
+    }
+    return `${formatNumber(bytes / BYTES_PER_MEGABYTE, 0)} MB`;
 }
 
 export function describeUse(use) {
@@ -62,4 +73,33 @@ export function describeContainer(container) {
         state: translate(STATE_NAMES[container.state] ?? container.state),
         isGood: container.state === "running",
     };
+}
+
+export function describeBuild(build) {
+    const name = translate(SERVICE_NAMES[build.service] ?? build.service);
+    const time = formatDateAndTime(new Date(build.createdAt));
+    if (build.isInUse) {
+        return { name, detail: translate("Van {time}. Een container gebruikt deze build nog.", { time }) };
+    }
+    if (build.uniqueBytes === null) {
+        return { name, detail: translate("Van {time}. De grootte is niet bekend.", { time }) };
+    }
+    return { name, detail: translate("Van {time}, {size}", { time, size: formatSize(build.uniqueBytes) }) };
+}
+
+// Two old builds can share a part that no other image has. Docker counts it for neither of them, so
+// more can come free than the sum.
+export function describeRemoval(builds) {
+    const knownBytes = builds.map((build) => build.uniqueBytes ?? 0).reduce((sum, bytes) => sum + bytes, 0);
+    return translate("Dit gaat weg en maakt minstens {size} vrij. Je projecten, gesprekken en modellen blijven staan.", { size: formatSize(knownBytes) });
+}
+
+export function describeCache(bytes) {
+    if (bytes < BYTES_PER_MEGABYTE) {
+        return "";
+    }
+    return translate(
+        "Docker bewaart daarnaast nog {size} aan losse bouwstappen, van al je projecten samen. Local-LLM blijft daarvan af, omdat het niet kan zien welke van een ander project zijn. Zelf alles opruimen kan in de terminal, met docker builder prune.",
+        { size: formatSize(bytes) },
+    );
 }

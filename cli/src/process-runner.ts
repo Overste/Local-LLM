@@ -40,8 +40,10 @@ export function runInteractive(command: string, args: string[], env?: Record<str
     });
 }
 
+export type BackgroundCommandRunner = (command: string, args: string[], timeoutMs: number) => Promise<CommandResult>;
+
 // Like runCommand, but other work goes on while the command runs.
-export function runCommandInBackground(command: string, args: string[], timeoutMs: number): Promise<CommandResult> {
+export const runCommandInBackground: BackgroundCommandRunner = (command, args, timeoutMs) => {
     return new Promise((resolve) => {
         const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs, windowsHide: true });
         let stdout = "";
@@ -61,4 +63,4 @@ export function runCommandInBackground(command: string, args: string[], timeoutM
             resolve({ status: exitCode ?? 1, stdout, stderr });
         });
     });
-}
+};

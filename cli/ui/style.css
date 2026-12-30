@@ -821,6 +821,59 @@ progress::-moz-progress-bar {
     border-top: 0;
 }
 
+.rows li:has(.row-text) {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.row-text {
+    display: flex;
+    flex: 1 1 200px;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rows .buttons {
+    flex-shrink: 0;
+}
+
+.pre-line {
+    white-space: pre-line;
+}
+
+.pre-line:empty {
+    display: none;
+}
+
+.container-log,
+.builds-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 12px 0;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--ground);
+}
+
+.container-log .list-top {
+    margin-top: 0;
+}
+
+.container-log pre {
+    max-height: 320px;
+    margin: 0;
+    overflow: auto;
+}
+
+.builds-actions {
+    margin: 16px 0 12px;
+}
+
+.builds-confirm ul {
+    padding-left: 22px;
+}
+
 @media (max-width: 860px) {
     .project-row {
         grid-template-columns: minmax(0, 1fr);

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
-import { parseContainers, parseGraphicsCards, parseLoadedModels, readSystem } from "../src/ui/system.ts";
+import { parseGraphicsCards, parseLoadedModels, readSystem } from "../src/ui/system.ts";
 import { describeContainer, describeLoadedModel, describeUse } from "../ui/system-text.js";
 import { linuxHost } from "./hosts.ts";
 
@@ -53,13 +53,6 @@ test("a loaded model tells how much of it does not fit on the GPU", () => {
         { name: "qwen3.5:9b", baseName: null, sizeBytes: 8 * GIGABYTE, cpuPercent: 25 },
     ]);
     expect(parseLoadedModels(null, config)).toBeNull();
-});
-
-test("the containers are those that docker ps lists, sorted by name", () => {
-    const listing = { status: 0, stdout: "relay running\nollama-proxy exited\n", stderr: "" };
-    expect(parseContainers(listing)).toEqual([{ service: "ollama-proxy", state: "exited" }, { service: "relay", state: "running" }]);
-    expect(parseContainers({ status: 0, stdout: "\n", stderr: "" })).toEqual([]);
-    expect(parseContainers({ status: 1, stdout: "", stderr: "off" })).toBeNull();
 });
 
 test("the system is shown without a config, and with one whose model server and folder are gone", async () => {

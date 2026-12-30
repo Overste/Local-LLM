@@ -3,6 +3,7 @@ import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
+import type { UiBuilds } from "./builds.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
 import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
@@ -10,6 +11,13 @@ import type { ModelManager } from "./models.ts";
 import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
 import type { UiSystem } from "./system.ts";
+
+export interface DockerActions {
+    restartContainer: (id: string) => Promise<void>;
+    readContainerLog: (id: string) => Promise<string>;
+    readBuilds: () => Promise<UiBuilds>;
+    removeBuilds: (ids: string[]) => Promise<void>;
+}
 
 export interface UiServerOptions {
     files: EmbeddedFile[];
@@ -20,6 +28,7 @@ export interface UiServerOptions {
     readSettings: () => Promise<UiSettings>;
     readHelp: () => UiHelp;
     models: ModelManager;
+    docker: DockerActions;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
     readInstall: () => Promise<UiInstall>;
     // The problems of the answers, or an empty list.
@@ -192,6 +201,43 @@ async function answerAboutModels(request: Request, models: ModelManager): Promis
     return jsonResponse(404, { error: "not found" });
 }
 
+// Such as a restart of a container that up makes anew at the same moment.
+function refuseDuringJob(jobs: JobRunner): void {
+    if (jobs.isBusy()) {
+        throw new RequestError(409, "another job still runs");
+    }
+}
+
+async function answerAboutDocker(request: Request, options: UiServerOptions): Promise<Response> {
+    const url = new URL(request.url);
+    const action = `${request.method} ${url.pathname}`;
+    if (action === "GET /api/docker/builds") {
+        return jsonResponse(200, await options.docker.readBuilds());
+    }
+    if (action === "GET /api/docker/log") {
+        return jsonResponse(200, { text: await options.docker.readContainerLog(url.searchParams.get("id") ?? "") });
+    }
+    if (action === "POST /api/docker/restart") {
+        const id = await readBodyField(request, "id");
+        if (typeof id !== "string") {
+            throw new RequestError(400, "id must be that of a container");
+        }
+        refuseDuringJob(options.jobs);
+        await options.docker.restartContainer(id);
+        return jsonResponse(200, {});
+    }
+    if (action === "POST /api/docker/remove-builds") {
+        const ids = await readBodyField(request, "ids");
+        if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+            throw new RequestError(400, "ids must be a list of images");
+        }
+        refuseDuringJob(options.jobs);
+        await options.docker.removeBuilds(ids);
+        return jsonResponse(200, {});
+    }
+    return jsonResponse(404, { error: "not found" });
+}
+
 async function answer(request: Request, port: number, options: UiServerOptions): Promise<Response> {
     if (!comesFromThisPage(request, port)) {
         return jsonResponse(403, { error: "wrong Host or Origin" });
@@ -240,6 +286,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     if (urlPath === "/api/models" || urlPath.startsWith("/api/models/")) {
         return answerAboutModels(request, options.models);
     }
+    if (urlPath.startsWith("/api/docker/")) {
+        return answerAboutDocker(request, options);
+    }
     return jsonResponse(404, { error: "not found" });
 }
 
@@ -257,8 +306,8 @@ export function startUiServer(options: UiServerOptions): UiServer {
         hostname: "127.0.0.1",
         port: 0,
         maxRequestBodySize: MAXIMUM_REQUEST_BYTES,
-        // docker ps and the model server may each take some seconds to answer.
-        idleTimeout: 60,
+        // Removing old builds can take minutes. This is the highest value of Bun, in seconds.
+        idleTimeout: 255,
         async fetch(request, bunServer) {
             const response = await answer(request, Number(bunServer.port), options);
             if (hasToken(request, options.token)) {
