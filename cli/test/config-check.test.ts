@@ -7,7 +7,7 @@ import { configFilePath } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { HarnessError } from "../src/output.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
-import { catchHarnessError } from "./hosts.ts";
+import { catchHarnessError, linuxHost } from "./hosts.ts";
 
 // findmnt and its counterparts answer nothing, so no folder counts as a network drive.
 const noCommands: CommandRunner = () => ({ status: 1, stdout: "", stderr: "" });
@@ -17,7 +17,7 @@ let host: HostInfo;
 
 beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "config-check-test-"));
-    host = { os: "linux", homeDir: path.join(tempDir, "home"), env: { XDG_CONFIG_HOME: path.join(tempDir, "config") } };
+    host = { os: "linux", homeDir: linuxHost.homeDir, env: { XDG_CONFIG_HOME: path.join(tempDir, "config") } };
 });
 
 afterEach(() => {
