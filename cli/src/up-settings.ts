@@ -6,12 +6,17 @@ import { dataDir, pathFor, type HostInfo } from "./host.ts";
 // The settings that only up puts to use. The others apply from the next start of OpenCode.
 function settingsForUp(config: HarnessConfig): unknown {
     const { keepAliveMinutes: _keepAliveMinutes, reasoningEffort: _reasoningEffort, ...model } = config.model;
+    // Ollama's model for the review is built by up. undefined leaves the field out, as in the file of
+    // an up from before this setting.
+    const reviewBase = config.model.serverKind === "ollama" ? config.harness.review.model : null;
+    const reviewModel = reviewBase ?? undefined;
     if (!hasTestCommands(config)) {
-        return { model, tunnel: config.tunnel };
+        return { model, reviewModel, tunnel: config.tunnel };
     }
     // The test runner sees the projects folder, and its image holds the extra languages.
     return {
         model,
+        reviewModel,
         tunnel: config.tunnel,
         testCommands: config.testCommands,
         projectsDir: config.projectsDir,

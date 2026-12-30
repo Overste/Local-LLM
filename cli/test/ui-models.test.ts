@@ -212,3 +212,8 @@ test("suggestions are models, or the versions of a model after its name", () => 
     expect(suggestionAddress("gpt-oss:120b-cloud")).toBeNull();
     expect(suggestionAddress("hf.co/someone/model:Q4")).toBeNull();
 });
+
+test("the model of the review cannot be removed", async () => {
+    saveConfig(host, { ...config, harness: { ...config.harness, review: { ...config.harness.review, model: "qwen3.5:9b" } } });
+    expect(new ModelManager(host, cardOf8Gigabytes).remove("qwen3.5:9b")).rejects.toThrow("the agent uses");
+});

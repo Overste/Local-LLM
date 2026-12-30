@@ -1,10 +1,11 @@
 import { PathFieldError } from "../commands/config-check.ts";
 import { changeConfig, type ConfigChange } from "../commands/config-set.ts";
-import { ConfigFieldError, isRecord, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
+import { builtModelNames, ConfigFieldError, isRecord, parseConfig, readConfigFile, type HarnessConfig } from "../config.ts";
 import type { HostInfo, OperatingSystem } from "../host.ts";
 import { listModels } from "../model-server.ts";
 import type { HarnessError } from "../output.ts";
 import type { CommandRunner } from "../process-runner.ts";
+import { sameModelName } from "../setup-detect.ts";
 import { readRules, type UiRules } from "./rules.ts";
 import type { Problem } from "./status.ts";
 
@@ -47,8 +48,8 @@ async function modelsToChoose(config: HarnessConfig): Promise<string[]> {
     } catch {
         return [];
     }
-    const builtName = config.model.ollamaBase === null ? null : config.model.name;
-    return names.filter((name) => name !== builtName && name !== `${builtName}:latest`).sort();
+    const builtNames = builtModelNames(config);
+    return names.filter((name) => !builtNames.some((builtName) => sameModelName(name, builtName))).sort();
 }
 
 // Reads the config file itself, without the file that LOCAL_LLM_CONFIG_OVERRIDE names: the page

@@ -687,8 +687,8 @@ the time of that request; the CLI sends nothing else. It is off when `CI` is
 set, and `LOCAL_LLM_NO_UPDATE_CHECK=1` turns it off. The time of the last
 check is the file `last-update-check` in the data folder.
 
-After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens` or
-`testCommands`, run `up`.
+After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTokens`,
+`testCommands` or `harness.review.model`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
 the syntax checks. Another language is added when one of your projects uses it,
@@ -754,6 +754,7 @@ that is left out keeps its default:
 | `review.minimumLines` | 1 | 1 to 10000 | With `always`: a change of fewer lines waits for the next review |
 | `review.rounds` | 2 | 1 to 5 | With `always`: the most reviews for one message of yours. With 1, `build` tells you the problems and repairs none |
 | `review.instructions` | `null` | up to 4000 characters | With `always`: what the review must look at, next to your coding rules and bugs |
+| `review.model` | `null` | a model on your server | Another model for the `review` agent. `null` uses the same one |
 | `memoryGigabytes` | 8 | 2 to 256 | The most memory of the container, and of the one that runs the tests. Stay below the memory of your computer, or the limit protects nothing |
 | `testMinutes` | 5 | 1 to 120 | A run of a command in `testCommands` stops after this time |
 
@@ -903,8 +904,13 @@ When it finds problems, `build` checks and repairs them, and the review runs
 again. After the last of the `rounds`, `build` tells you what is still wrong.
 
 - It takes longer, because the model reads the change once more in each round.
-- It uses the same model, so it can miss what `build` missed. How many mistakes it
-  finds is not measured yet. Keep checking the changes yourself.
+- It uses the same model, so it can miss what `build` missed. `review.model` names
+  another one on the same server, such as `qwen3.5:9b`; this also applies when
+  `build` calls the review itself. For Ollama, `up` builds `agent-review` from it,
+  with the context of `model.contextTokens`. When both models do not fit in the
+  GPU's memory together, Ollama loads them in turn, which takes time.
+- How many mistakes a review finds is not measured yet. Keep checking the changes
+  yourself.
 - When you stop `build` during a review, the review stops too.
 - With `never`, `build` is told not to call `review`, unless you ask for it.
 - `steps.review` and `reasoningEffort.review` set how long it works and thinks.

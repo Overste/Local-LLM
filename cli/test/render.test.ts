@@ -111,3 +111,19 @@ test("the build agent hears whether the review starts by itself", () => {
     expect(renderWith("always")).toContain("it starts by itself when you are done\n   with a change, and you get its result.\n6. Report.");
     expect(renderWith("never")).toContain("unless the user asks for a review.\n6. Report.");
 });
+
+test("a model of its own for the review stands in the OpenCode config and in review.md", () => {
+    const config = configWithName("agent");
+    config.model.reasoningEffort = "high";
+    const reviewFile = "---\nsteps: 20\npermissions: []\n---\nYou review.\n";
+    expect(renderAgentFile("review.md", reviewFile, config)).toBe(reviewFile);
+
+    config.harness = { ...config.harness, review: { ...config.harness.review, model: "qwen3.5:9b" } };
+    const models = JSON.parse(renderOpencodeConfig(template, config)).provider.ollama.models;
+    expect(Object.keys(models)).toEqual(["agent", "agent-review"]);
+    expect(models["agent-review"]).toEqual({ name: "agent-review (qwen3.5:9b)", options: {}, limit: models.agent.limit });
+    expect(renderAgentFile("review.md", reviewFile, config)).toContain('steps: 20\nmodel: "ollama/agent-review"\n');
+
+    config.model.serverKind = "openai-compatible";
+    expect(renderAgentFile("review.md", reviewFile, config)).toContain('model: "ollama/qwen3.5:9b"');
+});

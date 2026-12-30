@@ -89,11 +89,34 @@ export interface HarnessSettings {
     testMinutes: number;
 }
 
+// The name that OpenCode asks the server for, or null when review uses the model of the other agents.
+// Ollama gives a model a small context unless a build sets another, so up builds it as for the others.
+export function reviewModelName(config: HarnessConfig): string | null {
+    const chosenModel = config.harness.review.model;
+    if (chosenModel === null || config.model.serverKind !== "ollama") {
+        return chosenModel;
+    }
+    return `${config.model.name.replace(/:latest$/, "").replaceAll(":", "-")}-review`;
+}
+
+// The models that up builds in Ollama. They are copies with the settings of the agents.
+export function builtModelNames(config: HarnessConfig): string[] {
+    const names: string[] = [];
+    if (config.model.ollamaBase !== null) {
+        names.push(config.model.name);
+    }
+    const reviewModel = reviewModelName(config);
+    if (config.model.serverKind === "ollama" && reviewModel !== null) {
+        names.push(reviewModel);
+    }
+    return names;
+}
+
 export const REVIEW_MOMENTS = ["agent-decides", "always", "never"] as const;
 
 export interface ReviewSettings {
     // "agent-decides": build starts the review itself, or skips it. "always": it starts by itself
-    // after each change. The other fields apply only then.
+    // after each change. The other fields, except model, apply only then.
     when: (typeof REVIEW_MOMENTS)[number];
     // A change of fewer lines is not reviewed on its own.
     minimumLines: number;
@@ -101,6 +124,9 @@ export interface ReviewSettings {
     rounds: number;
     // What the review agent must look at, next to the coding rules and bugs.
     instructions: string | null;
+    // A model of its own for the review agent, on the same server. null: the model of the others.
+    // For Ollama, up builds the model that the agent uses from this one: see reviewModelName.
+    model: string | null;
 }
 
 export interface AgentReasoningEffort {
@@ -127,7 +153,7 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     contextShare: 0.75,
     foundCode: true,
     reasoningEffort: { build: null, plan: null, explore: null, review: null },
-    review: { when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null },
+    review: { when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null, model: null },
     memoryGigabytes: 8,
     testMinutes: 5,
 };
@@ -546,6 +572,9 @@ function parseReview(value: unknown, source: string): ReviewSettings {
     }
     if (review.rounds !== undefined) {
         result.rounds = requireInteger(review.rounds, source, "harness.review.rounds", 1, 5);
+    }
+    if (review.model !== undefined) {
+        result.model = requireNullableNonEmptyString(review.model, source, "harness.review.model");
     }
     if (review.instructions !== undefined) {
         const field = "harness.review.instructions";

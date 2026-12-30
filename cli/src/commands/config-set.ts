@@ -58,6 +58,7 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "harness.review.minimumLines": "json",
     "harness.review.rounds": "json",
     "harness.review.instructions": "text-or-null",
+    "harness.review.model": "text-or-null",
     "harness.memoryGigabytes": "json",
     "harness.testMinutes": "json",
 };

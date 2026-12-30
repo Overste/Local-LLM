@@ -103,7 +103,7 @@ test("an optional field that is made empty leaves the config", () => {
 test("the settings of the review are saved, and empty instructions become null", () => {
     const instructions = "- Check the units.\n- Check the tests.";
     config = saveOnPage({ "harness.review.when": "always", "harness.review.rounds": "3", "harness.review.instructions": instructions });
-    expect(config.harness.review).toEqual({ when: "always", minimumLines: 1, rounds: 3, instructions });
+    expect(config.harness.review).toEqual({ when: "always", minimumLines: 1, rounds: 3, instructions, model: null });
     expect(saveOnPage({ "harness.review.instructions": " " }).harness.review.instructions).toBeNull();
     expect(errorOf("harness.review.instructions", "x".repeat(4001))).toContain("4000");
 });

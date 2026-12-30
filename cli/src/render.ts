@@ -1,4 +1,4 @@
-import { AGENT_NAMES, opencodeContextTokens, type HarnessConfig } from "./config.ts";
+import { AGENT_NAMES, opencodeContextTokens, reviewModelName, type HarnessConfig } from "./config.ts";
 
 // Replaces ${KEY} for the given keys only. Every other ${...} stays as it is.
 export function renderTemplate(template: string, values: Record<string, string>): string {
@@ -28,6 +28,20 @@ function modelRequestOptions(config: HarnessConfig): Record<string, string> {
     return options;
 }
 
+// Adds the model of the review agent next to the one of the other agents, with the same limits. It
+// gets no model.reasoningEffort: that value is for the other model, and this one may not know it.
+function addReviewModel(renderedConfig: string, config: HarnessConfig, reviewModel: string): string {
+    const opencodeConfig = JSON.parse(renderedConfig);
+    const models = opencodeConfig.provider.ollama.models;
+    const { reasoningEffort: _reasoningEffort, ...options } = modelRequestOptions(config);
+    models[reviewModel] = {
+        name: `${reviewModel} (${config.harness.review.model})`,
+        options,
+        limit: models[config.model.name].limit,
+    };
+    return `${JSON.stringify(opencodeConfig, null, 2)}\n`;
+}
+
 export function renderOpencodeConfig(template: string, config: HarnessConfig): string {
     const name = config.model.name;
     let displayName = name;
@@ -35,7 +49,7 @@ export function renderOpencodeConfig(template: string, config: HarnessConfig): s
         displayName = `${name} (${config.model.ollamaBase})`;
     }
 
-    return renderTemplate(template, {
+    const renderedConfig = renderTemplate(template, {
         MODEL_NAME: escapeForJsonString(name),
         MODEL_DISPLAY_NAME: escapeForJsonString(displayName),
         MODEL_OPTIONS: JSON.stringify(modelRequestOptions(config)),
@@ -44,6 +58,11 @@ export function renderOpencodeConfig(template: string, config: HarnessConfig): s
         TOOL_OUTPUT_BYTES: String(config.harness.toolOutputBytes),
         OUTPUT_TOKENS: String(config.harness.outputTokens),
     });
+    const reviewModel = reviewModelName(config);
+    if (reviewModel === null || reviewModel === name) {
+        return renderedConfig;
+    }
+    return addReviewModel(renderedConfig, config, reviewModel);
 }
 
 // The file name of an agent, such as "build" for build.md, or null for any other file.
@@ -70,8 +89,8 @@ function reviewStep(config: HarnessConfig): string | null {
 }
 
 // Puts the steps from harness.steps in the "steps:" line of an agent file's front matter, and in
-// build.md what harness.review says about the review. Every other line, the permission rules
-// included, stays as it is.
+// build.md what harness.review says about the review. review.md gets a "model:" line when the
+// review has a model of its own. Every other line, the permission rules included, stays as it is.
 export function renderAgentFile(fileName: string, content: string, config: HarnessConfig): string {
     const agentName = agentNameOfFile(fileName);
     if (agentName === null) {
@@ -82,7 +101,12 @@ export function renderAgentFile(fileName: string, content: string, config: Harne
     if (!stepsLine.test(content)) {
         throw new Error(`the agent file ${fileName} has no "steps:" line to set`);
     }
-    const contentWithSteps = content.replace(stepsLine, `steps: ${steps}`);
+    let newLines = `steps: ${steps}`;
+    const reviewModel = reviewModelName(config);
+    if (agentName === "review" && reviewModel !== null) {
+        newLines += `\nmodel: ${JSON.stringify(`ollama/${reviewModel}`)}`;
+    }
+    const contentWithSteps = content.replace(stepsLine, () => newLines);
 
     const newReviewStep = reviewStep(config);
     if (agentName !== "build" || newReviewStep === null) {

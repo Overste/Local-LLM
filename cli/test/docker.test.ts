@@ -164,7 +164,7 @@ test("the limits and the thinking of each agent come from harness", () => {
 test("REVIEW holds the settings of the review only when it must always start", () => {
     const context = linuxContext("/home/ann/Projects");
     expect(composeEnvironment(context).REVIEW).toBe("");
-    const review = { when: "always" as const, minimumLines: 5, rounds: 3, instructions: "Check the units." };
+    const review = { when: "always" as const, minimumLines: 5, rounds: 3, instructions: "Check the units.", model: null };
     const harness = { ...context.config.harness, review };
     const environment = composeEnvironment({ ...context, config: { ...context.config, harness } });
     expect(environment.REVIEW).toBe('{"minimumLines":5,"rounds":3,"instructions":"Check the units."}');

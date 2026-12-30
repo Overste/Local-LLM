@@ -173,6 +173,21 @@ function makeModelInput(field) {
     return makeSelect(field, names.map((name) => ({ value: name, label: name })));
 }
 
+// Like the model of the agent, but it may stay the same one.
+function makeOtherModelInput(field) {
+    const isSavedServer = draft["model.serverKind"] === saved["model.serverKind"];
+    if (!isSavedServer || settings.models.length === 0) {
+        const input = makeInput(field);
+        input.placeholder = translate("Hetzelfde model");
+        return input;
+    }
+    const chosenName = draft[field.name];
+    const isMissing = chosenName !== "" && !settings.models.includes(chosenName);
+    const names = isMissing ? [chosenName, ...settings.models] : settings.models;
+    const choices = names.map((name) => ({ value: name, label: name }));
+    return makeSelect(field, [{ value: "", label: "Hetzelfde model" }, ...choices]);
+}
+
 function makeCheckbox(label, isChecked, onChange) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -277,6 +292,9 @@ function makeFieldInput(field) {
     }
     if (field.kind === "model") {
         return makeModelInput(field);
+    }
+    if (field.kind === "other-model") {
+        return makeOtherModelInput(field);
     }
     if (field.kind === "lines") {
         return makeLines(field);

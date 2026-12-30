@@ -1,4 +1,4 @@
-import { isRecord, loadConfig, type HarnessConfig } from "../config.ts";
+import { builtModelNames, isRecord, loadConfig, type HarnessConfig } from "../config.ts";
 import { nvidiaMemoryGigabytes } from "../gpu-memory.ts";
 import type { HostInfo } from "../host.ts";
 import { MODEL_CATALOG } from "../model-catalog.ts";
@@ -65,7 +65,7 @@ export function parseInstalledModels(body: unknown, config: HarnessConfig): Inst
         if (!isRecord(entry) || typeof entry.name !== "string" || typeof entry.size !== "number") {
             continue;
         }
-        const isBuilt = config.model.ollamaBase !== null && entry.name === withTag(config.model.name);
+        const isBuilt = builtModelNames(config).map(withTag).includes(entry.name);
         if (!isBuilt) {
             installed.push({ name: entry.name, gigabytes: entry.size / BYTES_PER_GIGABYTE, isChosen: entry.name === withTag(chosenName) });
         }
@@ -168,7 +168,7 @@ export class ModelManager {
 
     async remove(name: string): Promise<void> {
         const config = requireOllama(this.host);
-        const neededNames = [config.model.name, config.model.ollamaBase].filter((needed) => needed !== null).map(withTag);
+        const neededNames = [config.model.name, config.model.ollamaBase, config.harness.review.model].filter((needed) => needed !== null).map(withTag);
         if (neededNames.includes(withTag(name))) {
             throw new HarnessError(`the agent uses ${name}`, "choose another model first");
         }
