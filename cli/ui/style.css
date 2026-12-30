@@ -1043,7 +1043,8 @@ progress::-moz-progress-bar {
 
 /* A long line scrolls sideways, so each line of the log stays one line. */
 .container-log pre {
-    max-height: 65vh;
+    /* A fixed height, so the popup does not jump during a search. */
+    height: 60vh;
     margin: 0;
     padding: 14px 16px;
     border-radius: 8px;

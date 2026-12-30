@@ -2,7 +2,7 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
-import { describeBuild, describeBuildGroups, describeCache, describeContainer, describeRemoval } from "./system-text.js";
+import { describeBuild, describeBuildGroups, describeCache, describeContainer, describeRemoval, searchLog } from "./system-text.js";
 
 // The newest old builds, which the page shows before the user asks for all of them.
 const FIRST_BUILD_COUNT = 3;
@@ -56,7 +56,26 @@ function showLog(name, log) {
     const text = makeElement("pre", "mono", log.text === "" ? translate("Hier staat niets in.") : log.text);
     // So the arrow keys can scroll it.
     text.tabIndex = 0;
-    dialog.append(title, text);
+    const summary = makeElement("p", "small", "");
+    summary.setAttribute("aria-live", "polite");
+    const searchField = document.createElement("input");
+    searchField.type = "search";
+    searchField.className = "field";
+    searchField.placeholder = translate("Zoeken in de log");
+    searchField.setAttribute("aria-label", translate("Zoeken in de log"));
+    searchField.addEventListener("input", () => {
+        const found = searchLog(log.text, searchField.value);
+        text.textContent = found.text;
+        summary.textContent = found.summary;
+        text.scrollTop = text.scrollHeight;
+    });
+    const searchBar = makeElement("div", "search", "");
+    searchBar.append(searchField, summary);
+    dialog.append(title);
+    if (log.text !== "") {
+        dialog.append(searchBar);
+    }
+    dialog.append(text);
     if (log.leavesOutStatusRequests) {
         dialog.append(makeElement("p", "field-help", translate("Verzoeken waarmee deze pagina kijkt of Ollama draait, zijn weggelaten. Mislukte verzoeken staan er wel bij.")));
     }

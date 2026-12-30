@@ -14,7 +14,7 @@ const RESTART_TIMEOUT_MS = 60_000;
 // Read many more lines than shown: an open page asks Ollama something every few seconds, and those
 // lines are left out.
 const READ_LOG_LINES = 10_000;
-const SHOWN_LOG_LINES = 100;
+const SHOWN_LOG_LINES = 2000;
 // Such as: [GIN] 2026/12/30 - 17:57:50 | 200 |  2.11ms |  172.17.0.1 | GET      "/api/tags"
 const STATUS_REQUEST_PATTERN = /^\[GIN\] .*\| 200 \|.*\| GET\s+"\/api\/(version|tags|ps)"$/;
 const OLLAMA_SERVICE = "ollama";

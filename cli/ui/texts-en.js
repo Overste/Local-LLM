@@ -232,6 +232,8 @@ export const ENGLISH_TEXTS = {
     "Start opnieuw…": "Restarting…",
     "Log": "Log",
     "Log van {name}": "Log of {name}",
+    "Zoeken in de log": "Search the log",
+    "{found} van {total} regels": "{found} of {total} lines",
     "Hier staat niets in.": "There is nothing in it.",
     "Verzoeken waarmee deze pagina kijkt of Ollama draait, zijn weggelaten. Mislukte verzoeken staan er wel bij.": "Requests with which this page checks whether Ollama runs are left out. Failed requests are shown.",
     "Sluiten": "Close",

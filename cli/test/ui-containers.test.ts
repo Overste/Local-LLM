@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { parseConfig } from "../src/config.ts";
 import type { CommandResult } from "../src/process-runner.ts";
 import { listContainers, parseContainers, parseLog, readContainerLog, restartContainer } from "../src/ui/containers.ts";
+import { searchLog } from "../ui/system-text.js";
 import { linuxHost } from "./hosts.ts";
 
 const LOOPBACK_PORT = '{"11434/tcp":[{"HostIp":"127.0.0.1","HostPort":"11434"}]}';
@@ -93,8 +94,16 @@ test("the log has the lines of both outputs in order, without the requests for t
 });
 
 test("a long log shows its last lines", () => {
-    const lines = Array.from({ length: 150 }, (_value, index) => `2026-12-30T17:57:50.${String(index).padStart(9, "0")}Z line ${index}`);
+    const lines = Array.from({ length: 2050 }, (_value, index) => `2026-12-30T17:57:50.${String(index).padStart(9, "0")}Z line ${index}`);
     const shownLines = parseLog(lines.join("\n")).text.split("\n");
-    expect(shownLines.length).toBe(100);
-    expect(shownLines.at(-1)).toBe("line 149");
+    expect(shownLines.length).toBe(2000);
+    expect(shownLines.at(-1)).toBe("line 2049");
+});
+
+test("a search in the log keeps the lines with that text, in any letter case", () => {
+    const text = "Listening on port\nlevel=WARN low memory\nlevel=INFO [memory] free";
+    expect(searchLog(text, " MEMORY ")).toEqual({ text: "level=WARN low memory\nlevel=INFO [memory] free", summary: "2 van 3 regels" });
+    expect(searchLog(text, "[mem")).toEqual({ text: "level=INFO [memory] free", summary: "1 van 3 regels" });
+    expect(searchLog(text, "gpu")).toEqual({ text: "", summary: "Niets gevonden" });
+    expect(searchLog(text, "  ")).toEqual({ text, summary: "" });
 });
