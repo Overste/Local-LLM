@@ -16,6 +16,7 @@ import {
 } from "../config.ts";
 import {
     DEFAULT_CONTEXT_TOKENS,
+    DEFAULT_KEEP_ALIVE_MINUTES,
     DEFAULT_OLLAMA_PORT,
     DEFAULT_OPENAI_COMPATIBLE_PORT,
     TOOL_NAME,
@@ -248,6 +249,7 @@ async function askModel(
         contextTokens: DEFAULT_CONTEXT_TOKENS,
         ollamaBase: null,
         sampling: {},
+        keepAliveMinutes: null,
     };
 
     // With a tunnel the port is only open after "up", so the models cannot be listed yet.
@@ -286,6 +288,7 @@ async function askModel(
         }
         model.ollamaBase = await askUntilValid("Model to build the agent from", defaultBase, anyName, options);
         model.sampling = recommendedSampling(model.ollamaBase);
+        model.keepAliveMinutes = DEFAULT_KEEP_ALIVE_MINUTES;
         if (Object.keys(model.sampling).length > 0) {
             info(`sampling for ${model.ollamaBase}: ${JSON.stringify(model.sampling)}, as its maker advises for coding`);
         }

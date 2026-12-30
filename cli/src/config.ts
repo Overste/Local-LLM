@@ -24,6 +24,9 @@ export interface ModelSettings {
     contextTokens: number;
     ollamaBase: string | null;
     sampling: SamplingSettings;
+    // Ollama only: how long the model stays in memory after a request. null leaves it to Ollama: 5
+    // minutes, or the server's OLLAMA_KEEP_ALIVE.
+    keepAliveMinutes: number | null;
 }
 
 export interface TunnelSettings {
@@ -85,6 +88,7 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
 const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare", "foundCode"];
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
+const MAXIMUM_KEEP_ALIVE_MINUTES = 1440;
 export const SSH_HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._@-]*$/;
 
 export function configFilePath(host: HostInfo): string {
@@ -126,6 +130,8 @@ const FIELD_FIXES: Record<string, string> = {
     "model.contextTokens": `set model.contextTokens to the context size, such as ${DEFAULT_CONTEXT_TOKENS}; a number has no quotes`,
     "model.ollamaBase": "set model.ollamaBase to a model from `ollama list`, or to null for another server than Ollama",
     "model.sampling": "set model.sampling to {} to keep the values of the base model",
+    "model.keepAliveMinutes":
+        "set model.keepAliveMinutes to a number of minutes, such as 30, or to null for Ollama's own time",
     tunnel: "set tunnel to null for a model server on this computer, or to an object with sshHost, sshKey and useAgent",
     "tunnel.sshHost": 'set tunnel.sshHost to the SSH address of the model server, such as "ann@gpu-pc"',
     "tunnel.sshKey": `set tunnel.sshKey to the full path of the tunnel's key, which ${TOOL_NAME} setup creates`,
@@ -230,6 +236,14 @@ function parseSampling(value: unknown, source: string): SamplingSettings {
     return result;
 }
 
+function parseKeepAliveMinutes(value: unknown, source: string): number | null {
+    // A config from before this field has none.
+    if (value === undefined || value === null) {
+        return null;
+    }
+    return requireInteger(value, source, "model.keepAliveMinutes", 1, MAXIMUM_KEEP_ALIVE_MINUTES);
+}
+
 function parseModel(value: unknown, source: string): ModelSettings {
     const model = requireRecord(value, source, "model");
 
@@ -249,6 +263,7 @@ function parseModel(value: unknown, source: string): ModelSettings {
         contextTokens: requireInteger(model.contextTokens, source, "model.contextTokens", MINIMUM_CONTEXT_TOKENS, null),
         ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
         sampling: parseSampling(model.sampling, source),
+        keepAliveMinutes: parseKeepAliveMinutes(model.keepAliveMinutes, source),
     };
 }
 

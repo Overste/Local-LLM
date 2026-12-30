@@ -524,6 +524,7 @@ checkout, see [Run from source](#run-from-source).
 | `model.contextTokens` | The context size, at least 2048. Default 32768. OpenCode gets three quarters of it |
 | `model.ollamaBase` | Ollama only: the model that `up` builds `agent` from, with this context size. `null` for another server |
 | `model.sampling` | Ollama only: `temperature`, `top_p`, `top_k` and `min_p` that `up` builds into `agent`. `{}` keeps the values of `ollamaBase` |
+| `model.keepAliveMinutes` | Ollama only: how many minutes the model stays in memory after a request, from 1 to 1440. Optional; `setup` fills in 30. `null` leaves it to Ollama. See below |
 | `tunnel` | `null` for a model on this machine, otherwise the three fields below |
 | `tunnel.sshHost` | The SSH address, such as `ann@gpu-pc` |
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
@@ -574,6 +575,15 @@ general use. For another model `setup` leaves `{}`; look up the values on its
 model card. OpenCode sends none of these values, so the model's own apply.
 Another server, such as `llama-server`, takes them as flags:
 `--temp 0.6 --top-p 0.95 --top-k 20 --min-p 0`.
+
+Ollama takes a model out of memory when it gets no request for 5 minutes, and
+the next message then waits until it is loaded again. `model.keepAliveMinutes`
+makes that time longer: OpenCode sends it along with each request. It applies
+from the next start of OpenCode, without `up`. The model holds the GPU's
+memory for that time, so choose a lower number when other programs need it, or
+free the memory at once with `ollama stop agent`. A config without the field
+works as before: 5 minutes, or the `OLLAMA_KEEP_ALIVE` of your Ollama. The
+field needs Ollama 0.35 or later; an older one ignores it.
 
 OpenCode summarizes the older part of a conversation (compaction) when it
 fills 85% of its share of the context: about 20,900 tokens of the default
@@ -1086,6 +1096,17 @@ them easier than real ones.
 **`nothing answers at http://127.0.0.1:<port>`**
 Your model server is not running, or listens on another port. Start it, or set
 `model.port` in the config file.
+
+**`The model server does not answer` in OpenCode or your editor**
+OpenCode runs, but your model server does not, or the tunnel to it is down.
+Start the model server, or run `local-llm up`, which also starts a stopped
+Ollama container and the tunnel. Then send your message again: the session is
+still there.
+
+**`the containers that connect OpenCode to the model server do not run`**
+`local-llm opencode` and `local-llm acp` need the relay and the proxy. Run
+`local-llm up`, and start OpenCode again. In an editor this message is in the
+log of the agent.
 
 **`the tunnel to <host> did not reach the model server`**
 Check each of these:

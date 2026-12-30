@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acpCommand, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds } from "../src/commands/opencode.ts";
+import { acpCommand, checkProxyRuns, containerOwner, containerRunArgs, hostToContainerPath, leftoverContainerIds } from "../src/commands/opencode.ts";
 import type { ContainerOwner } from "../src/commands/opencode.ts";
 import { DEFAULT_HARNESS_SETTINGS, parseConfig } from "../src/config.ts";
 import type { ComposeContext } from "../src/docker.ts";
 import type { HostInfo } from "../src/host.ts";
+import type { CommandRunner } from "../src/process-runner.ts";
 import { catchHarnessError, linuxHost, windowsHost } from "./hosts.ts";
 
 const cliDir = join(import.meta.dir, "..");
@@ -107,4 +108,26 @@ test("acp before setup writes nothing on stdout and says to run setup", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("local-llm setup");
+});
+
+function composeListing(stdout: string): CommandRunner {
+    return () => ({ status: 0, stdout, stderr: "" });
+}
+
+test("OpenCode starts when the relay and the proxy run", () => {
+    expect(() => checkProxyRuns(windowsComposeContext, false, composeListing("ollama-proxy\nrelay\n"))).not.toThrow();
+});
+
+test("without the relay or the proxy, the error says to run up", () => {
+    for (const listing of ["", "relay\n", "ollama-proxy\n"]) {
+        const error = catchHarnessError(() => checkProxyRuns(windowsComposeContext, false, composeListing(listing)));
+        expect(error.what).toBe("the containers that connect OpenCode to the model server do not run");
+        expect(error.fix).toBe("run: local-llm up");
+    }
+});
+
+test("a failing docker compose ps shows what Docker says", () => {
+    const failing: CommandRunner = () => ({ status: 1, stdout: "", stderr: "no such project\n" });
+    const error = catchHarnessError(() => checkProxyRuns(windowsComposeContext, false, failing));
+    expect(error.what).toContain("no such project");
 });

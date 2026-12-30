@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import os from "node:os";
 import { TOOL_NAME } from "../constants.ts";
-import { composeFileArgs, containerProjectsDir, runComposeFiltered, runComposeInteractive } from "../docker.ts";
+import { composeFileArgs, containerProjectsDir, runCompose, runComposeFiltered, runComposeInteractive } from "../docker.ts";
 import type { ComposeContext } from "../docker.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
@@ -10,6 +10,7 @@ import { HarnessError, info } from "../output.ts";
 import { prepareRun } from "../prepare.ts";
 import { isInside } from "../projects-dir.ts";
 import { runCommand } from "../process-runner.ts";
+import type { CommandRunner } from "../process-runner.ts";
 
 const EXEC_USAGE = `${TOOL_NAME} exec [--workdir <folder>] <command> [arguments]`;
 
@@ -213,12 +214,36 @@ export function acpCommand(): string[] {
     return [REQUIRE_HARNESS, "acp-path-bridge.ts", "opencode", "acp"];
 }
 
+// OpenCode reaches the model only through these containers, which "up" starts. Without them it keeps
+// trying to connect, and does not say why. When they run but the model server does not answer, the
+// proxy says so: see ollama-proxy/nginx.conf.
+const MODEL_CONNECTION_SERVICES = ["relay", "ollama-proxy"];
+
+export function checkProxyRuns(context: ComposeContext, sshConfigExists: boolean, runner: CommandRunner): void {
+    const fileArgs = composeFileArgs(context, ["harness"], sshConfigExists);
+    const listArgs = ["ps", "--status", "running", "--format", "{{.Service}}", ...MODEL_CONNECTION_SERVICES];
+    const result = runCompose(context, [...fileArgs, ...listArgs], runner);
+    if (result.status !== 0) {
+        throw new HarnessError(`\`docker compose ps\` failed with status ${result.status}: ${result.stderr.trim()}`);
+    }
+
+    const runningServices = result.stdout.split("\n").map((line) => line.trim());
+    const allRun = MODEL_CONNECTION_SERVICES.every((service) => runningServices.includes(service));
+    if (!allRun) {
+        throw new HarnessError(
+            "the containers that connect OpenCode to the model server do not run",
+            `run: ${TOOL_NAME} up`,
+        );
+    }
+}
+
 // Returns the exit code of the command.
 export async function runInContainer(
     host: HostInfo,
     command: string[],
     interactive: boolean,
     workdirOnHost: string | null,
+    needsModel: boolean,
     composeRunner: (context: ComposeContext, args: string[]) => Promise<number>,
 ): Promise<number> {
     const context = prepareRun(host, runCommand);
@@ -227,6 +252,10 @@ export async function runInContainer(
     let workdir = containerProjectsDir(context.projectsDir, host);
     if (workdirOnHost !== null) {
         workdir = hostToContainerPath(workdirOnHost, context);
+    }
+
+    if (needsModel) {
+        checkProxyRuns(context, sshConfigExists, runCommand);
     }
 
     removeLeftoverContainers(host);
@@ -239,14 +268,14 @@ export async function runInContainer(
 }
 
 export function runOpencode(host: HostInfo, args: string[]): Promise<number> {
-    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, null, runComposeInteractive);
+    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, null, true, runComposeInteractive);
 }
 
 // Editors talk ACP over stdin and stdout, so nothing else may write to stdout. Both pass
 // through the filter in acp-filter.ts, on the host: any process in the container can write
 // to the container's stdout, past the bridge.
 export function runAcp(host: HostInfo): Promise<number> {
-    return runInContainer(host, acpCommand(), false, null, runComposeFiltered);
+    return runInContainer(host, acpCommand(), false, null, true, runComposeFiltered);
 }
 
 // For the eval and the tests: runs any command in the opencode container.
@@ -263,5 +292,5 @@ export function runExec(host: HostInfo, args: string[]): Promise<number> {
     if (command.length === 0) {
         throw new HarnessError("exec needs a command to run", `usage: ${EXEC_USAGE}`);
     }
-    return runInContainer(host, command, process.stdin.isTTY === true, workdirOnHost, runComposeInteractive);
+    return runInContainer(host, command, process.stdin.isTTY === true, workdirOnHost, false, runComposeInteractive);
 }

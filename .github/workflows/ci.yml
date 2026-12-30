@@ -141,6 +141,14 @@ jobs:
               "timeZone": "UTC"
           }
           JSON
+      - name: Refuse to start OpenCode before "up", and say why
+        run: |
+          if output="$(dist/local-llm-linux-x64 opencode --version 2>&1)"; then
+            echo "opencode started without the relay and the proxy: $output"
+            exit 1
+          fi
+          echo "$output"
+          grep -q "run: local-llm up" <<<"$output"
       - name: Start the harness
         run: dist/local-llm-linux-x64 up
       - name: Verify the safety guarantees
@@ -177,6 +185,16 @@ jobs:
           test "$(cat pump.txt)" = 50
           test "$(cat fixed.txt)" = right
           test ! -e written-by-test
+      # A model server that is gone must give a clear error at once. OpenCode would keep retrying a
+      # "502 Bad Gateway" without a word, until the timeout here.
+      - name: Say so when the model server does not answer
+        env:
+          LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/fake-model.json
+        run: |
+          pkill -f cli/test/fake-model.ts
+          output="$(timeout 120 dist/local-llm-linux-x64 opencode run --agent build --title test "Say hi." 2>&1 || true)"
+          echo "$output"
+          grep -q "The model server does not answer" <<<"$output"
       # The default image above has no extra languages. This builds it with Go and Ruby, as the
       # "languages" field of the config asks, and checks that their syntax checks run there.
       - name: Build the image with Go and Ruby and run their syntax checks
