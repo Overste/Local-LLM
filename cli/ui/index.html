@@ -18,6 +18,7 @@
                 <a href="#modellen" id="models-tab">Modellen</a>
                 <a href="#instellingen" id="settings-tab">Instellingen</a>
                 <a href="#systeem" id="system-tab">Systeem</a>
+                <a href="#hulp" id="help-tab">Hulp</a>
             </nav>
             <span class="quiet top-note">Alleen te openen op deze pc</span>
         </header>
@@ -189,6 +190,74 @@
                 <section class="card">
                     <h2>Versies</h2>
                     <ul class="rows" id="system-versions"></ul>
+                </section>
+            </div>
+        </main>
+
+        <main id="help-page" hidden>
+            <h1>Hulp</h1>
+            <div class="help">
+                <section class="card">
+                    <h2>De agent gebruiken</h2>
+                    <ol>
+                        <li>Klik bij <a href="#">Status</a> op Starten. De eerste keer duurt dat enkele minuten.</li>
+                        <li>Zet je project in je projectenmap. Welke map dat is, zie je bij <a href="#instellingen">Instellingen</a>.</li>
+                        <li>
+                            Open een terminal in de map van je project en start de agent:
+                            <p data-copy>local-llm opencode</p>
+                        </li>
+                        <li>Typ in gewone taal wat je wilt, bijvoorbeeld: <q>Voeg aan het contactformulier een veld voor een telefoonnummer toe.</q></li>
+                    </ol>
+                    <ul>
+                        <li>Met Tab wissel je tussen <strong>build</strong>, die code wijzigt, en <strong>plan</strong>, die alleen leest en een plan schrijft.</li>
+                        <li>Met <span class="mono">/undo</span> draai je de laatste wijziging terug. Dat werkt alleen in een project met git.</li>
+                        <li>Begin voor een ander onderwerp een nieuwe sessie met <span class="mono">/new</span>. De agent zoekt dan opnieuw welke code erbij past.</li>
+                    </ul>
+                </section>
+
+                <section class="card">
+                    <h2>Koppelen aan je editor</h2>
+                    <p>Je kunt de agent ook in je editor gebruiken. Kies je editor, kopieer de instelling en start de editor opnieuw.</p>
+                    <p class="help-warning" id="help-wsl" hidden>Local-LLM draait op deze pc in WSL. Deze koppeling werkt alleen met een editor die zelf ook in WSL draait. Met een editor op Windows gebruik je de agent in de terminal.</p>
+                    <p id="help-message" class="bad" aria-live="polite"></p>
+                    <div id="help-editors"></div>
+                </section>
+
+                <section class="card">
+                    <h2>Wat de agent mag</h2>
+                    <h3>Wel</h3>
+                    <ul>
+                        <li>Alle projecten in je projectenmap lezen, en het project wijzigen waarin je hem start.</li>
+                        <li>Een korte lijst van veilige commando’s uitvoeren. Voor elk ander commando vraagt hij eerst toestemming.</li>
+                    </ul>
+                    <h3>Niet</h3>
+                    <ul>
+                        <li>Andere mappen op je pc zien.</li>
+                        <li>Het internet op, of je code naar buiten sturen.</li>
+                        <li>Zijn eigen regels, de map <span class="mono">.git</span> of de instellingen van je editor wijzigen.</li>
+                    </ul>
+                    <p>Deze grenzen kun je op deze pagina niet uitzetten. Met <strong>Alles controleren</strong> bij Status test je of ze werken.</p>
+                </section>
+
+                <section class="card">
+                    <h2>Als iets niet werkt</h2>
+                    <details>
+                        <summary>De agent zegt dat het model niet antwoordt</summary>
+                        <p>Kijk bij <a href="#">Status</a>. Daar staat wat er niet draait en wat je kunt doen. Stuur daarna je bericht opnieuw: je gesprek is er nog.</p>
+                    </details>
+                    <details>
+                        <summary>De agent is erg traag</summary>
+                        <p>Kijk bij <a href="#systeem">Systeem</a> of het geladen model helemaal op je GPU past. Past het niet, kies dan bij <a href="#modellen">Modellen</a> een kleiner model.</p>
+                    </details>
+                    <details>
+                        <summary>De agent ziet mijn project niet</summary>
+                        <p>Het project moet in je projectenmap staan. Verplaats het daarheen, of kies bij <a href="#instellingen">Instellingen</a> een andere map.</p>
+                    </details>
+                    <details>
+                        <summary>Mijn editor laat de agent niet starten</summary>
+                        <p>Klik eerst bij <a href="#">Status</a> op Starten. De editor laat de voortgang van de eerste start niet zien. Werkt het daarna nog niet, kijk dan in het logboek van de agent in je editor.</p>
+                    </details>
+                    <p>Meer oplossingen staan in de <a href="https://github.com/Overste/Local-LLM#troubleshooting" target="_blank" rel="noreferrer">volledige uitleg op GitHub</a>, in het Engels.</p>
                 </section>
             </div>
         </main>

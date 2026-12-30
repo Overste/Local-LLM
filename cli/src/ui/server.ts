@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
 import { formatError, HarnessError } from "../output.ts";
+import type { UiHelp } from "./help.ts";
 import { isJobName, type JobRunner } from "./job.ts";
 import type { ModelManager } from "./models.ts";
 import { isSettingChanges, type SaveAnswer, type UiSettings } from "./settings.ts";
@@ -15,6 +16,7 @@ export interface UiServerOptions {
     readStatus: () => Promise<UiStatus>;
     readSystem: () => Promise<UiSystem>;
     readSettings: () => Promise<UiSettings>;
+    readHelp: () => UiHelp;
     models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
 }
@@ -176,6 +178,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/system" && request.method === "GET") {
         return jsonResponse(200, await options.readSystem());
+    }
+    if (urlPath === "/api/help" && request.method === "GET") {
+        return jsonResponse(200, options.readHelp());
     }
     if (urlPath === "/api/job" && request.method === "GET") {
         return jsonResponse(200, { job: options.jobs.currentJob, lastCheck: options.jobs.lastCheck });

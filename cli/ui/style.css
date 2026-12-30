@@ -662,6 +662,83 @@ details.form-card {
     display: none;
 }
 
+.help {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.help .card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px 28px;
+}
+
+.help p,
+.help li {
+    max-width: 74ch;
+}
+
+.help ol,
+.help ul {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 22px;
+}
+
+.help a {
+    color: var(--blue);
+}
+
+.help details {
+    margin: 0;
+}
+
+.help summary {
+    padding: 10px 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.help details p {
+    margin-bottom: 12px;
+}
+
+.help-warning {
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--fault-ground);
+}
+
+#help-message:empty {
+    display: none;
+}
+
+.copy-box {
+    margin: 10px 0;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--ground);
+}
+
+.copy-box pre {
+    margin: 0;
+}
+
+.copy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.help .copy-actions p {
+    margin: 0;
+}
+
 .use {
     margin-top: 16px;
 }
