@@ -1,6 +1,6 @@
 import net from "node:net";
 import type { ChatModel } from "../../opencode/config/search/explore-words.ts";
-import type { HarnessConfig, SamplingSettings } from "./config.ts";
+import { modelServerPort, type HarnessConfig, type SamplingSettings } from "./config.ts";
 import { HarnessError, info } from "./output.ts";
 
 // The sampling values become part of the model. OpenCode sends none of them, and Ollama's
@@ -195,10 +195,10 @@ export function unreachableEndpointError(config: HarnessConfig, configPath: stri
         );
     }
     return new HarnessError(
-        `the tunnel to ${tunnel.sshHost} did not reach the model server at port ${config.model.port}`,
+        `the tunnel to ${tunnel.sshHost} did not reach the model server at port ${modelServerPort(config)}`,
         // Not "ssh <host> true": that logs in with the user's own key, not the tunnel's.
         `check that ~/.ssh/authorized_keys on ${tunnel.sshHost} holds the line setup showed for ${tunnel.sshKey}, ` +
-            `with port ${config.model.port}, and that the model server runs on ${tunnel.sshHost}`,
+            `with port ${modelServerPort(config)}, and that the model server runs on ${tunnel.sshHost}`,
     );
 }
 

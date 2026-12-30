@@ -900,7 +900,8 @@ textarea.field {
     padding-left: 22px;
 }
 
-.help a {
+.help a,
+.other-link a {
     color: var(--blue);
 }
 
@@ -1091,6 +1092,21 @@ progress::-moz-progress-bar {
 
 .install legend {
     padding: 0;
+}
+
+#other-problem:empty,
+#other-result:empty {
+    display: none;
+}
+
+#install > .other-link {
+    margin: 16px 0;
+}
+
+.other-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
 }
 
 .file-change {

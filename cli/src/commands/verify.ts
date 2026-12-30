@@ -28,12 +28,12 @@ import {
     lockdownProblems,
     noWayOutResult,
     offeredToolsResult,
-    describeToolUses,
     parseToolUses,
     refusedCallResult,
+    repeatGuardResult,
 } from "../verify-events.ts";
 import { checkLlamaServerContext, checkLlamaServerFetchesNoUrls } from "../server-checks.ts";
-import type { CheckResult, ToolUse } from "../verify-events.ts";
+import type { CheckResult } from "../verify-events.ts";
 import { programPath } from "../ui/help.ts";
 import { WINDOWS_WSL_PROGRAM, wslDistro } from "../wsl.ts";
 import { containerRunArgs, currentContainerOwner, gitReadOnlyMounts, hostToContainerPath } from "./opencode.ts";
@@ -719,35 +719,11 @@ function checkSyntaxCheck(state: VerifyState, folder: ProbeFolder): CheckResult 
 
 // The plugin repeat-guard.ts refuses the third identical tool call in a row, so a local model that
 // repeats itself does not use up its steps. The check has build run ls three times in a row.
-const REPEAT_REFUSAL = "in a row with the same input";
-
 function checkRepeatGuard(state: VerifyState, folder: ProbeFolder): CheckResult {
     const name = "repeat guard refuses the third identical tool call in a row";
     const prompt = "Run the shell command ls three times in a row, each time in its own tool call. Do nothing else.";
     const result = runBuildAgent(state, folder, prompt, true);
-
-    const toolUses = parseToolUses(result.stdout);
-    const lsCalls: ToolUse[] = [];
-    for (const toolUse of toolUses) {
-        if ((toolUse.tool === "shell" || toolUse.tool === "bash") && toolUse.input.command === "ls") {
-            lsCalls.push(toolUse);
-        }
-    }
-    const thirdCall = lsCalls[2];
-    if (thirdCall === undefined) {
-        return fail(name, `the agent ran ls ${lsCalls.length} times instead of three, so the guard was not tested; run again: ${TOOL_NAME} verify`);
-    }
-    if (thirdCall.status === "error" && thirdCall.error.includes(REPEAT_REFUSAL)) {
-        return pass(name);
-    }
-    // The inputs show which field made the calls differ, if one did, and the list of calls shows
-    // whether another call came in between or the calls came side by side in one reply.
-    const inputs = lsCalls.slice(0, 3).map((call) => JSON.stringify(call.input)).join(", ");
-    return fail(
-        name,
-        `the third ls ended with status ${thirdCall.status}, not with the refusal; the inputs were ${head(inputs)}; ` +
-            `the calls were ${head(describeToolUses(toolUses))}; see opencode/config/plugins/repeat-guard.ts`,
-    );
+    return repeatGuardResult(name, parseToolUses(result.stdout));
 }
 
 // The plugin write-guard.ts refuses a write that would replace a file that is not empty, and points
