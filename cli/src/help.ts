@@ -133,17 +133,20 @@ examples:
   ${TOOL_NAME} config set testCommands.my-app "npm test"
 `;
 
-const SETUP_HELP = `usage: ${TOOL_NAME} setup [--yes]
+const SETUP_HELP = `usage: ${TOOL_NAME} setup [--yes] [--projects-dir <folder>] [--model <name>]
 
 Asks the questions, saves the config, checks Docker and the model, builds the images,
 runs up and verify, and shows the config for your editor.
 
 options:
-  --yes  ask nothing: take the answers that setup finds on this machine
+  --yes                    ask nothing: take the answers that setup finds on this machine
+  --projects-dir <folder>  the projects folder to suggest, or with --yes to use
+  --model <name>           the model to suggest, or with --yes to use; downloaded when Ollama does not have it
 
 examples:
   ${TOOL_NAME} setup
   ${TOOL_NAME} setup --yes
+  ${TOOL_NAME} setup --yes --projects-dir ~/Projects --model gemma4:e4b
 `;
 
 const NEW_PROJECT_HELP = `usage: ${TOOL_NAME} new-project [name]

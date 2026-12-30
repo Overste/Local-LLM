@@ -10,6 +10,7 @@ const START_AGAIN = { name: "start", label: "Opnieuw starten", main: true };
 const STOP = { name: "stop", label: "Stoppen", main: false };
 
 const BUSY_HEADLINES = {
+    setup: "Bezig met installeren",
     start: "Bezig met starten",
     stop: "Bezig met stoppen",
     "quick-check": "Bezig met controleren",
@@ -17,6 +18,7 @@ const BUSY_HEADLINES = {
 };
 
 const FAILED_HEADLINES = {
+    setup: "Installeren is niet gelukt",
     start: "Starten is niet gelukt",
     stop: "Stoppen is niet gelukt",
     "quick-check": "De controle kon niet afmaken",
@@ -42,13 +44,30 @@ function hasFailed(job) {
     return job !== null && job.finishedAt !== null && !job.succeeded && !job.checks.some((check) => check.result === "fail");
 }
 
-function configSituation(config) {
+// Whether the page shows the form for the first installation.
+export function canInstall(status, job) {
+    return status.config.state === "missing" && status.docker.state === "running" && !isBusy(job);
+}
+
+function configSituation(config, job) {
+    if (config.state === "missing" && hasFailed(job) && job.name === "setup") {
+        return {
+            headline: translate(FAILED_HEADLINES.setup),
+            explanation: translate("Local-LLM stopte met de melding hieronder."),
+            actions: [],
+            steps: [
+                translate("Los op wat er in de melding staat."),
+                translate("Klik daarna onderaan opnieuw op Installeren. Een download gaat verder waar hij was."),
+            ],
+            detail: problemText(job.problem),
+        };
+    }
     if (config.state === "missing") {
         return {
             headline: translate("Local-LLM is nog niet ingesteld"),
-            explanation: translate("Er is nog geen bestand met instellingen."),
-            actions: [LOOK_AGAIN],
-            steps: [translate("Typ local-llm setup in de terminal en beantwoord de vragen."), translate("Klik daarna hier op Opnieuw kijken.")],
+            explanation: translate("Kies hieronder een map en een model. Local-LLM doet daarna de rest."),
+            actions: [],
+            steps: [],
             detail: "",
         };
     }
@@ -102,6 +121,11 @@ function checkSituation(lastCheck) {
     };
 }
 
+// Ollama reads its settings only when it starts, so setup then asks for a restart of Ollama.
+function changedOllamaSettings(job) {
+    return job.steps.some((step) => step.startsWith("set; quit Ollama"));
+}
+
 // steps is empty when there is nothing to solve.
 export function describeSituation(status, job, lastCheck) {
     if (isBusy(job)) {
@@ -117,9 +141,9 @@ export function describeSituation(status, job, lastCheck) {
         return dockerSituation(status.docker);
     }
     if (status.config.state !== "right") {
-        const situation = configSituation(status.config);
+        const situation = configSituation(status.config, job);
         if (status.docker.anyServiceRunning) {
-            situation.actions = [LOOK_AGAIN, STOP];
+            situation.actions.push(STOP);
         }
         return situation;
     }
@@ -176,6 +200,17 @@ export function describeSituation(status, job, lastCheck) {
             headline: translate("Je nieuwe instellingen wachten op een herstart"),
             explanation: translate("Tot die tijd werkt de agent met de vorige instellingen."),
             actions: actionsNow,
+            steps: [],
+            detail: "",
+        };
+    }
+    if (job !== null && job.name === "setup" && changedOllamaSettings(job)) {
+        return {
+            headline: translate("Alles draait"),
+            explanation: translate(
+                "Je model past niet helemaal in je GPU. Local-LLM heeft daarom twee instellingen van Ollama aangezet die geheugen besparen. Sluit Ollama af in het systeemvak van Windows en start het opnieuw. Klik daarna hier op Opnieuw starten.",
+            ),
+            actions: [START_AGAIN, STOP],
             steps: [],
             detail: "",
         };

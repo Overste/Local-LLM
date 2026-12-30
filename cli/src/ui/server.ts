@@ -5,9 +5,10 @@ import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
 import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
-import { isJobName, type JobRunner } from "./job.ts";
+import type { UiInstall } from "./install.ts";
+import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
 import type { ModelManager } from "./models.ts";
-import { isSettingChanges, type SaveAnswer, type UiSettings } from "./settings.ts";
+import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
 import type { UiSystem } from "./system.ts";
 
@@ -22,6 +23,9 @@ export interface UiServerOptions {
     listFolder: (path: string | null) => FolderList;
     models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
+    readInstall: () => Promise<UiInstall>;
+    // The problems of the answers, or an empty list.
+    checkInstall: (answers: SetupAnswers) => FieldProblem[];
     saveRules: (text: string, previousText: string) => void;
 }
 
@@ -136,12 +140,31 @@ async function saveRules(request: Request, options: UiServerOptions): Promise<Re
     return jsonResponse(200, {});
 }
 
-async function readModelName(request: Request): Promise<string> {
-    const name = await readBodyField(request, "name");
+function requireModelName(name: unknown): string {
     if (typeof name !== "string" || !MODEL_NAME_PATTERN.test(name)) {
         throw new RequestError(400, "this is not the name of a model");
     }
     return name;
+}
+
+async function readModelName(request: Request): Promise<string> {
+    return requireModelName(await readBodyField(request, "name"));
+}
+
+async function startInstall(request: Request, options: UiServerOptions): Promise<Response> {
+    const body = await readBodyField(request, "answers");
+    if (!isRecord(body) || typeof body.projectsDir !== "string") {
+        throw new RequestError(400, "answers must have a projectsDir and a modelName");
+    }
+    const answers: SetupAnswers = { projectsDir: body.projectsDir.trim(), modelName: requireModelName(body.modelName) };
+    const errors = options.checkInstall(answers);
+    if (errors.length > 0) {
+        return jsonResponse(200, { started: false, errors });
+    }
+    if (!options.jobs.startSetup(answers)) {
+        throw new RequestError(409, "another job still runs");
+    }
+    return jsonResponse(202, { started: true });
 }
 
 async function answerAboutModels(request: Request, models: ModelManager): Promise<Response> {
@@ -203,6 +226,12 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/job" && request.method === "POST") {
         return startJob(request, options.jobs);
+    }
+    if (urlPath === "/api/install" && request.method === "GET") {
+        return jsonResponse(200, await options.readInstall());
+    }
+    if (urlPath === "/api/install" && request.method === "POST") {
+        return startInstall(request, options);
     }
     if (urlPath === "/api/settings" && request.method === "GET") {
         return jsonResponse(200, await options.readSettings());

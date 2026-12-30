@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import { parseArgs } from "node:util";
 import {
     configFilePath,
     DEFAULT_HARNESS_SETTINGS,
@@ -28,7 +29,7 @@ import { endpointAnswers, listModels, modelServerUrl, unreachableEndpointError }
 import { validateProjectsDir } from "../network-drive.ts";
 import { HarnessError, info } from "../output.ts";
 import { runsFromSource, toolPathsForRulesFile } from "../prepare.ts";
-import { suggestedProjectsDir } from "../projects-dir.ts";
+import { suggestedProjectsDir, type ProjectsDirContext } from "../projects-dir.ts";
 import { runCommand, type CommandRunner } from "../process-runner.ts";
 import { ask, confirm } from "../prompt.ts";
 import { runNewProject } from "./new-project.ts";
@@ -56,9 +57,33 @@ const BYTES_PER_GIGABYTE = 1_000_000_000;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; problem: string };
 
-// With acceptDefaults, setup takes the answer it found or suggests for each question and asks nothing.
 export interface SetupOptions {
+    // True: setup takes the answer it found or suggests for each question and asks nothing.
     acceptDefaults: boolean;
+    // The answers to suggest instead of what setup finds itself. Null when the user named none.
+    projectsDir: string | null;
+    modelName: string | null;
+}
+
+// Null when the user typed the options in a wrong way.
+export function parseSetupOptions(args: string[]): SetupOptions | null {
+    try {
+        const { values } = parseArgs({
+            args,
+            options: {
+                yes: { type: "boolean", default: false },
+                "projects-dir": { type: "string" },
+                model: { type: "string" },
+            },
+        });
+        return {
+            acceptDefaults: values.yes,
+            projectsDir: values["projects-dir"] ?? null,
+            modelName: values.model ?? null,
+        };
+    } catch {
+        return null;
+    }
 }
 
 export function expandHome(input: string, host: HostInfo): string {
@@ -162,25 +187,37 @@ async function askUntilValid<T>(
     }
 }
 
+// The rules file is not known yet; askRulesFile checks it against the projects folder later.
+function contextWithoutRulesFile(host: HostInfo): ProjectsDirContext {
+    return { host, toolPaths: toolPathsForRulesFile(host, null) };
+}
+
+export function defaultProjectsDir(host: HostInfo): string {
+    return suggestedProjectsDir(contextWithoutRulesFile(host), null);
+}
+
+export function checkProjectsDirAnswer(answer: string, host: HostInfo, runner: CommandRunner): Checked<string> {
+    const projectsDir = expandHome(answer, host);
+    if (!pathFor(host).isAbsolute(projectsDir)) {
+        return { ok: false, problem: `${projectsDir} is not an absolute path` };
+    }
+    try {
+        return { ok: true, value: validateProjectsDir(projectsDir, contextWithoutRulesFile(host), runner) };
+    } catch (error) {
+        if (error instanceof HarnessError) {
+            return { ok: false, problem: `${error.what}\n  fix: ${error.fix ?? "choose another folder"}` };
+        }
+        throw error;
+    }
+}
+
 async function askProjectsDir(host: HostInfo, options: SetupOptions): Promise<string> {
-    const hostPath = pathFor(host);
-    // The rules file is not known yet; askRulesFile checks it against the projects folder later.
-    const context = { host, toolPaths: toolPathsForRulesFile(host, null) };
-    const defaultDir = suggestedProjectsDir(context, null);
-    return askUntilValid("Projects folder (the only folder OpenCode can change)", defaultDir, (answer) => {
-        const projectsDir = expandHome(answer, host);
-        if (!hostPath.isAbsolute(projectsDir)) {
-            return { ok: false, problem: `${projectsDir} is not an absolute path` };
-        }
-        try {
-            return { ok: true, value: validateProjectsDir(projectsDir, context, runCommand) };
-        } catch (error) {
-            if (error instanceof HarnessError) {
-                return { ok: false, problem: `${error.what}\n  fix: ${error.fix ?? "choose another folder"}` };
-            }
-            throw error;
-        }
-    }, options);
+    return askUntilValid(
+        "Projects folder (the only folder OpenCode can change)",
+        options.projectsDir ?? defaultProjectsDir(host),
+        (answer) => checkProjectsDirAnswer(answer, host, runCommand),
+        options,
+    );
 }
 
 async function askTunnel(host: HostInfo, options: SetupOptions): Promise<TunnelSettings | null> {
@@ -290,7 +327,9 @@ async function askModel(
     let defaultContextTokens = DEFAULT_CONTEXT_TOKENS;
     if (serverKind === "ollama") {
         let defaultBase: string | undefined;
-        if (tunnel === null) {
+        if (options.modelName !== null) {
+            defaultBase = options.modelName;
+        } else if (tunnel === null) {
             const choice = await detectOllamaBase(port, model.name);
             if (choice !== null) {
                 defaultBase = choice.base;
@@ -322,7 +361,9 @@ async function askModel(
         // Only a server with a single model gives a safe default. The first of several is often
         // a small autocomplete or embedding model, so with several the user types a name.
         let defaultModelName: string | undefined;
-        if (modelNames.length === 1) {
+        if (options.modelName !== null) {
+            defaultModelName = options.modelName;
+        } else if (modelNames.length === 1) {
             defaultModelName = modelNames[0];
         }
         model.name = await askUntilValid("Model name", defaultModelName, anyName, options);
@@ -375,11 +416,12 @@ function progressText(progress: DownloadProgress): string {
     return `${percent}% (${completedGigabytes} of ${totalGigabytes} GB)`;
 }
 
-// In a terminal one line that changes. Elsewhere, such as in a log file, a line for each 10%.
+// In a terminal one line that changes. Elsewhere a line for each percent: the page of the ui command
+// reads those.
 function downloadReporter(): (progress: DownloadProgress) => void {
     const isTerminal = process.stderr.isTTY === true;
     let lastText = "";
-    let lastTenth = -1;
+    let lastPercent = -1;
     return (progress) => {
         const text = progressText(progress);
         if (isTerminal) {
@@ -392,10 +434,10 @@ function downloadReporter(): (progress: DownloadProgress) => void {
         if (progress.totalBytes === 0) {
             return;
         }
-        const tenth = Math.floor((10 * progress.completedBytes) / progress.totalBytes);
-        if (tenth > lastTenth) {
+        const percent = Math.floor((100 * progress.completedBytes) / progress.totalBytes);
+        if (percent > lastPercent) {
             print(`      ${text}`);
-            lastTenth = tenth;
+            lastPercent = percent;
         }
     };
 }
@@ -706,7 +748,11 @@ async function createTunnelKey(host: HostInfo, config: HarnessConfig, tunnel: Tu
     }
 }
 
+// To stdout, because it is what the user asked for. stderr holds the progress.
 function printEditorSnippets(host: HostInfo, executablePath: string): void {
+    const print = (text: string): void => {
+        process.stdout.write(`${text}\n`);
+    };
     if (runsFromSource()) {
         print(
             `Note: the command here is Bun, because ${TOOL_NAME} runs from source. In an editor, put the full path of ` +
@@ -731,6 +777,11 @@ export async function runSetup(host: HostInfo, options: SetupOptions): Promise<n
     const configPath = configFilePath(host);
     if (!fs.existsSync(configPath)) {
         await showMissingPrograms(host);
+    } else if (options.projectsDir !== null || options.modelName !== null) {
+        throw new HarnessError(
+            `${configPath} exists already, and setup keeps its settings`,
+            `change them with: ${TOOL_NAME} config set projectsDir <folder> model.ollamaBase <model>`,
+        );
     }
     const runtime = detectDockerRuntime(host, runCommand);
     if (runtime.kind === "other") {

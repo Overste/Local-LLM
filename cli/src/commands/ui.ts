@@ -5,6 +5,7 @@ import { info } from "../output.ts";
 import { runCommand } from "../process-runner.ts";
 import { listFolder } from "../ui/folders.ts";
 import { readHelp } from "../ui/help.ts";
+import { checkInstallAnswers, readInstall } from "../ui/install.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
@@ -39,6 +40,8 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         readSettings: () => readSettings(host),
         readHelp: () => readHelp(host),
         listFolder: (path) => listFolder(host, path),
+        readInstall: () => readInstall(host, runCommand),
+        checkInstall: (answers) => checkInstallAnswers(host, answers, runCommand),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
         saveRules: (text, previousText) => saveRules(host, text, previousText, runCommand),
     });
