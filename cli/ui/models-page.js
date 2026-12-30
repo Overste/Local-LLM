@@ -1,18 +1,40 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
+import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
-import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "./models-text.js";
+import {
+    ANY_SIZE,
+    describeDownload,
+    describeFoundModel,
+    describeModel,
+    isFullModelName,
+    searchAddress,
+    searchError,
+    sizeChoices,
+    suggestionAddress,
+    versionsAddress,
+    versionsOfSize,
+} from "./models-text.js";
 import { callServer } from "./server.js";
 import { draftWithModel, findChanges, makeDraft } from "./settings-form.js";
 
 // Asking after each letter would send many requests to ollama.com.
 const SUGGESTION_DELAY_MS = 400;
 
+// Some models have more than a hundred versions.
+const FIRST_VERSIONS = 8;
+
 let models = null;
 // What the lower list shows: the suggested models, or what a search found.
-let foundNames = null;
+let foundModels = null;
 let typedName = null;
-// The versions of a found model, by its name, once the user asked for them.
-let foundVersions = {};
+// The versions of a model on ollama.com, by its name. Kept, so the next search does not ask for them again.
+const knownVersions = new Map();
+// The found models whose versions the user opened, and those of which the user wants to see each version.
+let openNames = [];
+let completeNames = [];
+let isReadingVersions = false;
+// Counts the searches, so a slow answer to an older one changes nothing.
+let searchCount = 0;
 let removeName = null;
 let suggestionTimer = null;
 // The suggested names by the address that gave them, so a corrected letter asks nothing again.
@@ -100,38 +122,108 @@ function makeDownloadRow(name, gigabytes) {
     return row;
 }
 
-async function showVersions(name) {
-    const answer = await callServer(`/api/models/versions?name=${encodeURIComponent(name)}`);
-    foundVersions[name] = answer.versions;
-    show();
+async function readVersions(name) {
+    if (!knownVersions.has(name)) {
+        knownVersions.set(name, (await callServer(versionsAddress(name))).versions);
+    }
 }
 
-function makeFoundRows(name) {
-    const versions = foundVersions[name];
-    if (versions === undefined) {
-        const row = makeModelRow(name, "");
-        row.append(makeNamedButton("button", "Versies bekijken", name, () => run(() => showVersions(name))));
+function chosenSize() {
+    return element("models-size").value;
+}
+
+function toggleVersions(name) {
+    if (openNames.includes(name)) {
+        openNames = openNames.filter((openName) => openName !== name);
+        completeNames = completeNames.filter((completeName) => completeName !== name);
+    } else {
+        openNames.push(name);
+    }
+    showAvailable();
+    // The button is a new one now.
+    document.getElementById(versionsButtonId(name))?.focus();
+}
+
+function versionsButtonId(name) {
+    return `versions-of-${name}`;
+}
+
+function makeVersionRows(name, versions) {
+    const isComplete = completeNames.includes(name) || versions.length <= FIRST_VERSIONS;
+    const shownVersions = isComplete ? versions : versions.slice(0, FIRST_VERSIONS);
+    const rows = shownVersions.map((version) => makeDownloadRow(version.name, version.downloadGigabytes));
+    if (!isComplete) {
+        const row = makeElement("li", "model-row", "");
+        row.append(makeButton("button", translate("Alle {count} versies tonen", { count: versions.length }), () => {
+            completeNames.push(name);
+            showAvailable();
+            document.getElementById(versionsButtonId(name))?.focus();
+        }));
+        rows.push(row);
+    }
+    for (const row of rows) {
+        row.classList.add("version-row");
+    }
+    return rows;
+}
+
+// The model with a button for its versions, and below it those versions once the user opened them.
+function makeFoundRows(model) {
+    const { name, abilities } = model;
+    const allVersions = knownVersions.get(name);
+    if (allVersions === undefined) {
+        const row = makeModelRow(name, describeFoundModel(abilities, undefined));
+        if (!isReadingVersions) {
+            row.append(makeNamedButton("button", "Versies bekijken", name, () => run(async () => {
+                await readVersions(name);
+                openNames.push(name);
+            })));
+        }
         return [row];
     }
-    if (versions.length === 0) {
-        return [makeModelRow(name, translate("Geen versie gevonden die op je eigen pc kan draaien."))];
+    const versions = versionsOfSize(allVersions, chosenSize(), models);
+    const row = makeModelRow(name, describeFoundModel(abilities, versions));
+    const isOpen = openNames.includes(name);
+    const button = makeNamedButton("button", isOpen ? "Versies verbergen" : "Versies bekijken", name, () => toggleVersions(name));
+    button.id = versionsButtonId(name);
+    button.setAttribute("aria-expanded", String(isOpen));
+    row.append(button);
+    return isOpen ? [row, ...makeVersionRows(name, versions)] : [row];
+}
+
+// A model without a version for this computer runs only on ollama.com. While the sizes are not known,
+// a model stays only when the user asked for no size.
+function isShownModel(model) {
+    const versions = knownVersions.get(model.name);
+    if (versions === undefined) {
+        return !isReadingVersions || chosenSize() === ANY_SIZE;
     }
-    return versions.map((version) => makeDownloadRow(version.name, version.downloadGigabytes));
+    return versionsOfSize(versions, chosenSize(), models).length > 0;
+}
+
+function showSizeChoices() {
+    const choices = sizeChoices(models.gpuGigabytes);
+    const select = element("models-size");
+    if (select.options.length !== choices.length) {
+        select.replaceChildren(...choices.map((choice) => new Option(choice.label, choice.value)));
+    }
 }
 
 function showAvailable() {
-    element("models-back").hidden = foundNames === null;
-    if (foundNames === null) {
+    element("models-back").hidden = foundModels === null;
+    setText("models-search-progress", isReadingVersions ? translate("De groottes ophalen van ollama.com…") : "");
+    if (foundModels === null) {
         setText("models-list-title", translate("Aanbevolen"));
         const rows = models.suggested.map((model) => makeDownloadRow(model.name, model.downloadGigabytes));
         element("models-available").replaceChildren(...rows);
         return;
     }
-    const rows = foundNames.flatMap(makeFoundRows);
+    const rows = foundModels.filter(isShownModel).flatMap(makeFoundRows);
     if (typedName !== null) {
         rows.unshift(makeDownloadRow(typedName, null));
     }
-    setText("models-list-title", rows.length === 0 ? translate("Niets gevonden") : translate("Gevonden"));
+    const isNothingFound = rows.length === 0 && !isReadingVersions;
+    setText("models-list-title", isNothingFound ? translate("Niets gevonden met deze filters") : translate("Gevonden"));
     element("models-available").replaceChildren(...rows);
 }
 
@@ -170,6 +262,7 @@ function show() {
     element("models-installed").replaceChildren(...models.installed.map(makeInstalledRow));
     element("models-none").hidden = models.installed.length > 0;
     showDownload();
+    showSizeChoices();
     showAvailable();
 }
 
@@ -202,7 +295,7 @@ export function isDownloading() {
 async function readSuggestions(address) {
     if (!knownSuggestions.has(address)) {
         const answer = await callServer(address);
-        knownSuggestions.set(address, answer.names ?? answer.versions.map((version) => version.name));
+        knownSuggestions.set(address, (answer.models ?? answer.versions).map(({ name }) => name));
     }
     return knownSuggestions.get(address);
 }
@@ -229,6 +322,28 @@ async function suggest() {
     }
 }
 
+function chosenAbilities() {
+    const checkboxes = [...document.querySelectorAll("#models-abilities input:enabled")];
+    return checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+}
+
+// The search page of ollama.com shows no sizes, so this reads the page with versions of each found model.
+async function readSizes(searchNumber) {
+    isReadingVersions = true;
+    showAvailable();
+    const readings = await Promise.allSettled(foundModels.map((model) => readVersions(model.name)));
+    for (const reading of readings) {
+        if (reading.status === "rejected") {
+            // The row of that model keeps a button to try it again.
+            console.error(reading.reason);
+        }
+    }
+    if (searchNumber === searchCount) {
+        isReadingVersions = false;
+        showAvailable();
+    }
+}
+
 async function search() {
     clearTimeout(suggestionTimer);
     const text = typedText();
@@ -237,16 +352,20 @@ async function search() {
     if (problem !== "") {
         return;
     }
+    searchCount += 1;
+    const searchNumber = searchCount;
     element("models-search-button").disabled = true;
     try {
-        typedName = isFullModelName(text) ? text : null;
-        if (typedName === null) {
-            foundNames = (await callServer(`/api/models/search?text=${encodeURIComponent(text)}`)).names;
-        } else {
-            foundNames = [];
+        const isFullName = isFullModelName(text);
+        const newModels = isFullName ? [] : (await callServer(searchAddress(text, chosenAbilities()))).models;
+        if (searchNumber !== searchCount) {
+            return;
         }
-        foundVersions = {};
-        show();
+        typedName = isFullName ? text : null;
+        foundModels = newModels;
+        openNames = [];
+        completeNames = [];
+        await readSizes(searchNumber);
     } catch (error) {
         console.error(error);
         setText("models-search-error", translate(
@@ -274,9 +393,30 @@ element("models-search").addEventListener("input", (event) => {
     suggestionTimer = setTimeout(suggest, SUGGESTION_DELAY_MS);
 });
 element("models-back").addEventListener("click", () => {
-    foundNames = null;
+    // An answer that is still on its way must not open the list again.
+    searchCount += 1;
+    isReadingVersions = false;
+    foundModels = null;
     typedName = null;
     show();
 });
+element("models-abilities").addEventListener("change", () => void search());
+element("models-size").addEventListener("change", () => {
+    if (foundModels === null) {
+        void search();
+    } else {
+        showAvailable();
+    }
+});
+element("models-filters-label").after(makeInfo(
+    translate("Filters"),
+    translate("Tools gebruiken staat altijd aan, zoals een bestand lezen, want anders kan de agent niet met het model werken. Nadenken geeft vaak betere antwoorden, maar duurt langer. Of een model goed is in programmeren, vermeldt ollama.com niet. Zoek dan bijvoorbeeld op coder."),
+    "models-filters-help",
+));
+element("models-search-label").after(makeInfo(
+    translate("Zoek een model op ollama.com"),
+    translate("Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Met een leeg zoekveld zie je de populairste modellen. Tijdens het typen komen er suggesties van ollama.com. Die site ziet dus wat je hier typt en je internetadres, maar niets van je code."),
+    "models-search-help",
+));
 element("models-pause").addEventListener("click", () => run(() => callServer("/api/models/pause", {})));
 element("models-resume").addEventListener("click", () => run(() => callServer("/api/models/download", { name: models.download.name })));

@@ -7,7 +7,19 @@ import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { ModelManager } from "../src/ui/models.ts";
 import { listVersions, parseSearchPage, parseVersionsPage, searchModels } from "../src/ui/model-search.ts";
-import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "../ui/models-text.js";
+import {
+    ANY_SIZE,
+    describeDownload,
+    describeFoundModel,
+    describeModel,
+    FITS_GPU,
+    isFullModelName,
+    searchAddress,
+    searchError,
+    sizeChoices,
+    suggestionAddress,
+    versionsOfSize,
+} from "../ui/models-text.js";
 import { linuxHost } from "./hosts.ts";
 
 const GIGABYTE = 1_000_000_000;
@@ -149,9 +161,17 @@ test("a model that the agent uses is not removed", async () => {
     expect(removedNames).toEqual(["qwen3.5:9b"]);
 });
 
-test("a search page gives each model once", () => {
-    const html = '<a href="/library/qwen3.8" class="x">Qwen</a><a href="/library/qwen3.8">again</a><a href="/library/qwen4">4</a><a href="/someone/other">other</a><a href="/library">all</a>';
-    expect(parseSearchPage(html)).toEqual(["qwen3.8", "qwen4"]);
+test("a search page gives each model once, with what it can do", () => {
+    const html = `
+        <label>Vision</label><label>Thinking</label>
+        <a href="/library/qwen3.8" class="x">Qwen</a>
+        <a href="/library/qwen3.8"><p>A model with vision and thinking.</p><span class="tag">tools</span><span> thinking </span><span>9b</span></a>
+        <a href="/library/qwen4">4</a>
+        <a href="/someone/other">other</a><a href="/library">all</a><button>Vision</button>`;
+    expect(parseSearchPage(html)).toEqual([
+        { name: "qwen3.8", abilities: ["tools", "thinking"] },
+        { name: "qwen4", abilities: null },
+    ]);
     expect(parseSearchPage("<p>No models found</p>")).toEqual([]);
 });
 
@@ -180,12 +200,52 @@ test("a search sends the words safely, and names a site that fails", async () =>
         },
     });
     const libraryUrl = `http://127.0.0.1:${library.port}`;
-    await searchModels("a&c=b", libraryUrl);
+    await searchModels("a&c=b", ["vision"], libraryUrl);
     expect(await listVersions("qwen4", libraryUrl)).toEqual([{ name: "qwen4:9b", downloadGigabytes: null }]);
-    expect(requestedUrls).toEqual(["/search?q=a%26c%3Db&c=tools", "/library/qwen4/tags"]);
-    expect(searchModels("broken", libraryUrl)).rejects.toThrow("answered 500");
+    expect(requestedUrls).toEqual(["/search?q=a%26c%3Db&c=tools&c=vision", "/library/qwen4/tags"]);
+    expect(searchModels("broken", [], libraryUrl)).rejects.toThrow("answered 500");
     expect(listVersions("../search", libraryUrl)).rejects.toThrow("not the name");
     await library.stop(true);
+});
+
+test("a search leaves out a model without the asked abilities, but keeps one without known abilities", async () => {
+    const html = `
+        <a href="/library/sees"><i>tools</i><i>vision</i></a>
+        <a href="/library/blind"><i>tools</i></a>
+        <a href="/library/no-tools"><i>vision</i></a>
+        <a href="/library/unknown"></a>`;
+    const library = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(html) });
+    const libraryUrl = `http://127.0.0.1:${library.port}`;
+    expect((await searchModels("", ["vision"], libraryUrl)).map(({ name }) => name)).toEqual(["sees", "unknown"]);
+    expect((await searchModels("", [], libraryUrl)).map(({ name }) => name)).toEqual(["sees", "blind", "unknown"]);
+    expect(searchModels("", ["code"], libraryUrl)).rejects.toThrow("not an ability");
+    await library.stop(true);
+});
+
+test("the filter on size keeps the versions that fit", () => {
+    const suggested = [{ name: "m:9b", downloadGigabytes: 6, gpuGigabytes: 12 }];
+    const models = { suggested, gpuGigabytes: 10 };
+    const versions = [
+        { name: "m:4b", downloadGigabytes: 3 },
+        // Measured: it needs more than its size.
+        { name: "m:9b", downloadGigabytes: 6 },
+        { name: "m:14b", downloadGigabytes: 9 },
+        { name: "m:odd", downloadGigabytes: null },
+    ];
+    const namesOfSize = (size: string) => versionsOfSize(versions, size, models).map(({ name }: { name: string }) => name);
+    expect(namesOfSize(ANY_SIZE)).toEqual(["m:4b", "m:9b", "m:14b", "m:odd"]);
+    expect(namesOfSize(FITS_GPU)).toEqual(["m:4b"]);
+    expect(namesOfSize("8")).toEqual(["m:4b", "m:9b"]);
+    expect(sizeChoices(10).map(({ value }) => value)).toEqual([ANY_SIZE, FITS_GPU, "8", "16", "32", "64"]);
+    expect(sizeChoices(null).map(({ value }) => value)).not.toContain(FITS_GPU);
+});
+
+test("a found model says what it can do and how large its versions are", () => {
+    const versions = [{ name: "m:4b", downloadGigabytes: 3.4 }, { name: "m:14b", downloadGigabytes: 9 }];
+    expect(describeFoundModel(["tools", "thinking", "vision"], versions)).toBe("Kan nadenken en afbeeldingen bekijken. 2 versies, van 3,4 GB tot 9 GB.");
+    expect(describeFoundModel(["tools"], versions.slice(0, 1))).toBe("1 versie van 3,4 GB.");
+    expect(describeFoundModel(["tools", "vision"], undefined)).toBe("Kan afbeeldingen bekijken.");
+    expect(describeFoundModel(null, undefined)).toContain("niet bekend");
 });
 
 test("the page says in Dutch whether a model fits", () => {
@@ -207,8 +267,8 @@ test("the page says in Dutch how far a download is", () => {
     expect(describeDownload({ ...download, state: "failed", problem: "no space" })).toContain("no space");
 });
 
-test("a search for a cloud model or for nothing gives an error, and a full name needs no search", () => {
-    expect(searchError("")).not.toBe("");
+test("a search for a cloud model gives an error, one for nothing does not, and a full name needs no search", () => {
+    expect(searchError("")).toBe("");
     expect(searchError("gpt-oss:120b-cloud")).toContain("ollama.com");
     expect(searchError("glm:cloud")).toContain("ollama.com");
     expect(searchError("cloud")).toBe("");
@@ -218,7 +278,8 @@ test("a search for a cloud model or for nothing gives an error, and a full name 
 
 test("suggestions are models, or the versions of a model after its name", () => {
     expect(suggestionAddress("q")).toBeNull();
-    expect(suggestionAddress("qwen 3")).toBe("/api/models/search?text=qwen%203");
+    expect(suggestionAddress("qwen 3")).toBe("/api/models/search?text=qwen+3");
+    expect(searchAddress("qwen", ["vision", "thinking"])).toBe("/api/models/search?text=qwen&ability=vision&ability=thinking");
     expect(suggestionAddress("gemma4:")).toBe("/api/models/versions?name=gemma4");
     expect(suggestionAddress("gemma4:e4")).toBe("/api/models/versions?name=gemma4");
     expect(suggestionAddress("gpt-oss:120b-cloud")).toBeNull();

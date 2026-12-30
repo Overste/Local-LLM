@@ -3,9 +3,9 @@ import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
 import { describeOllama } from "./ollama-text.js";
 import { makeBrowseButton } from "./path-chooser.js";
+import { makeProgramsBox } from "./programs-box.js";
 import { callServer } from "./server.js";
 import {
-    describeFoundLanguages,
     fieldOfServerError,
     findChanges,
     findErrors,
@@ -190,20 +190,6 @@ function makeCheckbox(label, isChecked, onChange) {
     return wrapper;
 }
 
-function makeChoices(field) {
-    const group = makeElement("div", "checkboxes", "");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", translate(field.label));
-    for (const choice of field.choices) {
-        const checkbox = makeCheckbox(translate(choice.label), draft[field.name].includes(choice.value), (isChecked) => {
-            const others = draft[field.name].filter((value) => value !== choice.value);
-            changeDraft(field.name, isChecked ? [...others, choice.value].sort() : others);
-        });
-        group.append(checkbox);
-    }
-    return group;
-}
-
 // One name per line.
 function makeLines(field) {
     const textArea = document.createElement("textarea");
@@ -333,10 +319,6 @@ function makeField(field) {
         const projects = makeProjects(field);
         projects.setAttribute("aria-describedby", helpId(field));
         fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), projects);
-    } else if (field.kind === "choices") {
-        const choices = makeChoices(field);
-        choices.setAttribute("aria-describedby", helpId(field));
-        fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), choices);
     } else if (field.kind === "switch") {
         const label = makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked));
         label.querySelector("input").setAttribute("aria-describedby", helpId(field));
@@ -398,8 +380,11 @@ function makeSection(section) {
         sectionElement.append(intro, box);
         return sectionElement;
     }
-    if (section.showsFoundLanguages) {
-        intro.append(makeElement("p", "field-help", describeFoundLanguages(settings.foundLanguages)));
+    if (section.showsPrograms) {
+        const box = makeProgramsBox(() => draft, settings.foundLanguages, changeDraft);
+        box.append(...section.fields.map(makeError));
+        sectionElement.append(intro, box);
+        return sectionElement;
     }
     const fields = makeElement("div", "form-fields", "");
     for (const field of section.fields) {
