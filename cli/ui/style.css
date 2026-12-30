@@ -491,6 +491,12 @@ textarea.field {
     background: #fff8f4;
 }
 
+textarea.field {
+    padding: 12px;
+    line-height: 1.5;
+    resize: vertical;
+}
+
 .field-error {
     color: var(--fault);
     overflow-wrap: anywhere;

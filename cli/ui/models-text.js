@@ -65,6 +65,22 @@ export function searchError(text) {
     return "";
 }
 
+// Where the page asks for suggestions for a text that is not finished yet: the versions of a model
+// after "gemma4:", or else the models that fit the text. Null when it asks for none.
+export function suggestionAddress(text) {
+    if (text.length < 2 || isCloudName(text)) {
+        return null;
+    }
+    const [name, version] = text.split(":");
+    if (version === undefined) {
+        return `/api/models/search?text=${encodeURIComponent(text)}`;
+    }
+    if (name === "" || name.includes("/")) {
+        return null;
+    }
+    return `/api/models/versions?name=${encodeURIComponent(name)}`;
+}
+
 // A name with a tag, such as gemma4:e4b, can be downloaded without a search.
 export function isFullModelName(text) {
     return /^[a-z0-9][a-z0-9._/-]*:[a-z0-9._-]+$/i.test(text);

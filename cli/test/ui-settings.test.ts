@@ -5,6 +5,7 @@ import path from "node:path";
 import { configFilePath, parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
+import { readRules, saveRules } from "../src/ui/rules.ts";
 import { readSettings, saveSettings } from "../src/ui/settings.ts";
 import { fieldOfServerError, findChanges, findErrors, hasChanges, makeDraft, MORE_SECTIONS, SECTIONS } from "../ui/settings-form.js";
 import { linuxHost } from "./hosts.ts";
@@ -58,6 +59,8 @@ test("the page has a field for each setting, except the tunnel and the name of t
     const expected = [
         ...Object.keys(others),
         "model",
+        // The text of the file that rulesFile names.
+        "rulesText",
         ...Object.keys(modelFields).map((name) => `model.${name}`),
         ...["temperature", "top_p", "top_k", "min_p"].map((name) => `model.sampling.${name}`),
         ...Object.keys(harnessFields).map((name) => `harness.${name}`),
@@ -187,4 +190,53 @@ test("the models to choose leave out the one that up builds", async () => {
     expect((await readSettings(host)).models).toEqual(["gemma4:e4b", "qwen3.5:9b"]);
     await modelServer.stop(true);
     expect((await readSettings(host)).models).toEqual([]);
+});
+
+test("each field but a choice explains itself", () => {
+    for (const section of [...SECTIONS, ...MORE_SECTIONS]) {
+        for (const field of section.fields as { name: string; kind: string; help?: string }[]) {
+            const isExplainedBySection = ["choice", "choices", "model"].includes(field.kind);
+            expect(isExplainedBySection || field.help !== undefined, field.name).toBe(true);
+        }
+    }
+});
+
+test("changed rules are no change of the config, and do not go with another file", () => {
+    const saved = makeDraft(config, "- old");
+    const draft = { ...saved, rulesText: "- new" };
+    expect(hasChanges(saved, draft)).toBe(true);
+    expect(findChanges(saved, draft)).toEqual([]);
+    expect(findErrors(saved, draft, "linux")).toEqual({});
+    expect(findErrors(saved, { ...draft, rulesFile: "/home/ann/rules.md" }, "linux").rulesFile).toContain("Sla die eerst op");
+    expect(findErrors(saved, { ...saved, rulesText: "x".repeat(20_001) }, "linux").rulesText).toContain("te lang");
+});
+
+function savedRulesFile(): string | null {
+    return parseConfig(JSON.parse(fs.readFileSync(configFilePath(host), "utf8")), "config.json", host).rulesFile;
+}
+
+// On Windows these tests give a Linux host a Windows path, which the config refuses.
+test.skipIf(process.platform === "win32")("the first rules get a file of their own, which replaces no other file", () => {
+    const { filePath } = readRules(host, null);
+    saveRules(host, "- Use clear names", "", noCommands);
+    expect(savedRulesFile()).toBe(filePath);
+    expect(readRules(host, filePath).text).toBe("- Use clear names");
+
+    saveConfig(host, config);
+    expect(() => saveRules(host, "- Other", "", noCommands)).toThrow("exists already");
+    expect(fs.readFileSync(filePath, "utf8")).toBe("- Use clear names");
+    expect(savedRulesFile()).toBeNull();
+});
+
+test.skipIf(process.platform === "win32")("rules that changed on disk are not replaced, and keep their Windows line ends", () => {
+    const rulesFile = path.join(tempDir, "rules.md");
+    fs.writeFileSync(rulesFile, "- one\r\n- two\r\n");
+    saveConfig(host, { ...config, rulesFile });
+    expect(() => saveRules(host, "- three", "- one", noCommands)).toThrow("changed since you opened this page");
+    saveRules(host, "- one\n- three\n", "- one\r\n- two\r\n", noCommands);
+    expect(fs.readFileSync(rulesFile, "utf8")).toBe("- one\r\n- three\r\n");
+
+    fs.rmSync(rulesFile);
+    expect(readRules(host, rulesFile).text).toBeNull();
+    expect(() => saveRules(host, "- three", "", noCommands)).toThrow("could not read");
 });

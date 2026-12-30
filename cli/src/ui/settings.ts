@@ -5,6 +5,7 @@ import type { HostInfo, OperatingSystem } from "../host.ts";
 import { listModels } from "../model-server.ts";
 import type { HarnessError } from "../output.ts";
 import type { CommandRunner } from "../process-runner.ts";
+import { readRules, type UiRules } from "./rules.ts";
 import type { Problem } from "./status.ts";
 
 export interface UiSettings {
@@ -13,6 +14,7 @@ export interface UiSettings {
     config: HarnessConfig;
     // The models on the server, without the one that up builds. Empty when the server does not answer.
     models: string[];
+    rules: UiRules;
 }
 
 export interface FieldProblem extends Problem {
@@ -54,7 +56,13 @@ async function modelsToChoose(config: HarnessConfig): Promise<string[]> {
 export async function readSettings(host: HostInfo): Promise<UiSettings> {
     const configFile = readConfigFile(host);
     const config = parseConfig(configFile.value, configFile.filePath, host);
-    return { filePath: configFile.filePath, os: host.os, config, models: await modelsToChoose(config) };
+    return {
+        filePath: configFile.filePath,
+        os: host.os,
+        config,
+        models: await modelsToChoose(config),
+        rules: readRules(host, config.rulesFile),
+    };
 }
 
 function fieldOf(error: HarnessError): string | null {

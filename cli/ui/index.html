@@ -124,11 +124,12 @@
                     <form id="models-search-form">
                         <label class="field-label" for="models-search">Zoek een model op ollama.com</label>
                         <div class="search">
-                            <input class="field" type="search" id="models-search" spellcheck="false" aria-describedby="models-search-error models-search-help">
+                            <input class="field" type="search" id="models-search" list="models-suggestions" autocomplete="off" spellcheck="false" aria-describedby="models-search-error models-search-help">
                             <button type="submit" class="button main" id="models-search-button">Zoeken</button>
                         </div>
+                        <datalist id="models-suggestions"></datalist>
                         <p class="field-error" id="models-search-error" aria-live="polite"></p>
-                        <p class="field-help" id="models-search-help">Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Je ziet alleen modellen die tools kunnen gebruiken. ollama.com ziet je zoekwoord en je internetadres, maar niets van je code.</p>
+                        <p class="field-help" id="models-search-help">Zoek bijvoorbeeld op qwen, of typ een volledige naam zoals gemma4:e4b. Je ziet alleen modellen die tools kunnen gebruiken, zoals een bestand lezen, want anders kan de agent er niet mee werken. Tijdens het typen komen er suggesties van ollama.com. Die site ziet dus wat je hier typt en je internetadres, maar niets van je code.</p>
                     </form>
                     <div class="list-top">
                         <h3 id="models-list-title" aria-live="polite">Aanbevolen</h3>
@@ -151,7 +152,7 @@
                 <div class="card form-card" id="settings-main"></div>
                 <details class="card form-card" id="settings-more-box">
                     <summary>Meer instellingen</summary>
-                    <p class="field-help">Alles hier heeft al een goede standaardwaarde. Je hoeft er niets te veranderen.</p>
+                    <p class="field-help">Alles hier heeft al een goede waarde. Verander alleen iets als je daar een reden voor hebt.</p>
                     <div id="settings-more"></div>
                 </details>
                 <div class="save-bar">
@@ -177,6 +178,7 @@
                 </section>
                 <section class="card">
                     <h2>Geladen model</h2>
+                    <p class="field-help">Het model dat nu in het geheugen staat. Het snelst is het als het helemaal op de GPU past.</p>
                     <div id="system-models"></div>
                 </section>
                 <section class="card">
@@ -185,6 +187,7 @@
                 </section>
                 <section class="card">
                     <h2>Containers</h2>
+                    <p class="field-help">De afgeschermde onderdelen van Local-LLM, die in Docker draaien.</p>
                     <ul class="rows" id="system-containers"></ul>
                 </section>
                 <section class="card">

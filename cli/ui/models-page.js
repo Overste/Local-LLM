@@ -1,7 +1,10 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
-import { describeDownload, describeModel, isFullModelName, searchError } from "./models-text.js";
+import { describeDownload, describeModel, isFullModelName, searchError, suggestionAddress } from "./models-text.js";
 import { callServer } from "./server.js";
 import { findChanges, makeDraft } from "./settings-form.js";
+
+// Asking after each letter would send many requests to ollama.com.
+const SUGGESTION_DELAY_MS = 400;
 
 let models = null;
 // What the lower list shows: the suggested models, or what a search found.
@@ -10,6 +13,9 @@ let typedName = null;
 // The versions of a found model, by its name, once the user asked for them.
 let foundVersions = {};
 let removeName = null;
+let suggestionTimer = null;
+// The suggested names by the address that gave them, so a corrected letter asks nothing again.
+const knownSuggestions = new Map();
 
 function showProblem(text) {
     setText("models-problem", text);
@@ -191,8 +197,39 @@ export function isDownloading() {
     return models !== null && models.download !== null && models.download.state === "running";
 }
 
+async function readSuggestions(address) {
+    if (!knownSuggestions.has(address)) {
+        const answer = await callServer(address);
+        knownSuggestions.set(address, answer.names ?? answer.versions.map((version) => version.name));
+    }
+    return knownSuggestions.get(address);
+}
+
+function typedText() {
+    return element("models-search").value.trim();
+}
+
+async function suggest() {
+    const address = suggestionAddress(typedText());
+    if (address === null) {
+        element("models-suggestions").replaceChildren();
+        return;
+    }
+    try {
+        const names = await readSuggestions(address);
+        // The user can have typed on in the meantime.
+        if (suggestionAddress(typedText()) === address) {
+            element("models-suggestions").replaceChildren(...names.map((name) => new Option(name, name)));
+        }
+    } catch (error) {
+        // Searching itself still works or says what is wrong.
+        console.error(error);
+    }
+}
+
 async function search() {
-    const text = element("models-search").value.trim();
+    clearTimeout(suggestionTimer);
+    const text = typedText();
     const problem = searchError(text);
     setText("models-search-error", problem);
     if (problem !== "") {
@@ -219,6 +256,17 @@ async function search() {
 element("models-search-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void search();
+});
+element("models-search").addEventListener("input", (event) => {
+    clearTimeout(suggestionTimer);
+    // The user picked a suggestion from the list. Chrome sends no inputType then.
+    const isTyped = event.inputType !== undefined && event.inputType !== "insertReplacementText";
+    const isSuggested = [...element("models-suggestions").options].some((option) => option.value === typedText());
+    if (!isTyped && isSuggested) {
+        void search();
+        return;
+    }
+    suggestionTimer = setTimeout(suggest, SUGGESTION_DELAY_MS);
 });
 element("models-back").addEventListener("click", () => {
     foundNames = null;

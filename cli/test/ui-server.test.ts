@@ -37,6 +37,7 @@ beforeEach(() => {
         readSettings: async () => {
             throw new HarnessError("the config is broken", "repair it");
         },
+        saveRules: () => {},
         saveSettings: (changes) => {
             savedChanges.push(...changes);
             return { saved: true, warnings: [], needsUp: false };

@@ -462,8 +462,9 @@ git and an empty first commit, which the `review` agent needs.
 ## Your coding rules
 
 Write them in a markdown file anywhere outside the projects folder, and give
-its path to `setup` (`rulesFile` in the config). OpenCode follows them in
-every session.
+its path to `setup` (`rulesFile` in the config). Or type them on
+[the page in your browser](#the-page-in-your-browser), which makes the file for
+you. OpenCode follows them in every session.
 
 Keep the rules short and about code only. Every request carries them, and a
 local model follows a short list better than a long one. An instruction file
@@ -517,8 +518,8 @@ stop and check, which run `up`, `down` and `verify`. The page is in Dutch;
 an error of a command is shown in English, as the command prints it.
 
 Under Modellen you download a model with Ollama, choose the one that the agent
-uses, or remove one. You can search ollama.com, which then sees your search
-word and your internet address. Ollama has no API for that search, so the page
+uses, or remove one. You can search ollama.com, also for suggestions while you
+type, so that site sees what you type there and your internet address. Ollama has no API for that search, so the page
 reads the website, and a change there can break it. The full name of a model,
 such as `gemma4:e4b`, then still works. A model that runs on ollama.com itself
 is refused.
@@ -526,6 +527,8 @@ is refused.
 Under Instellingen you change the [configuration](#configuration), except the
 tunnel, which `setup` arranges. The page saves only what you changed, with the
 same checks as `config set`, and says when you have to start again to use it.
+You also type [your coding rules](#your-coding-rules) there. The page keeps them
+in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
 
 Under Systeem you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
@@ -547,7 +550,8 @@ address.
   users, use `--no-browser`: the others can otherwise see the address for a
   moment in the list of processes.
 - The server refuses a request from another website, and the page loads
-  nothing from the internet. Only a search for a model goes to ollama.com.
+  nothing from the internet. Only what you type in the search
+  for a model goes to ollama.com.
 - The page can start only those commands, manage the models in Ollama and change
   the config, which has no field that turns off a safety guarantee.
 
@@ -1264,6 +1268,14 @@ Linux with rootless Docker, set
 of the Docker daemon, restart the daemon, and run `up` again. See
 [rootless Docker](#linux-with-rootless-docker). On another setup, check that
 the model server runs and that the model name in the config exists on it.
+
+**`Ollama gives the model the context of the config` fails in `verify`**
+OpenCode counts with `model.contextTokens`, but Ollama loaded the model with
+another context. With a smaller one, Ollama drops the oldest messages of a long
+conversation without a word, and the agent forgets what was said. This
+happens after a change of the config without `up`. Run `local-llm up`, then
+`verify` again. When the context stays smaller, the base model cannot take
+more: set `model.contextTokens` to the number that `verify` shows.
 
 **`the container cannot look up names on the internet` fails in `verify`**
 Docker's own DNS server passes a lookup from the container's internal network
