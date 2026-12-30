@@ -55,7 +55,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
     const names = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
     const { tunnel: _tunnel, model, harness, ...others } = config;
     const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
-    const { steps, reasoningEffort, ...harnessFields } = harness;
+    const { steps, reasoningEffort, review, ...harnessFields } = harness;
     const expected = [
         ...Object.keys(others),
         "model",
@@ -66,6 +66,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
         ...Object.keys(harnessFields).map((name) => `harness.${name}`),
         ...Object.keys(steps).map((name) => `harness.steps.${name}`),
         ...Object.keys(reasoningEffort).map((name) => `harness.reasoningEffort.${name}`),
+        ...Object.keys(review).map((name) => `harness.review.${name}`),
     ];
     expect(names.toSorted()).toEqual(expected.toSorted());
 });
@@ -97,6 +98,14 @@ test("an optional field that is made empty leaves the config", () => {
     expect(config.model.sampling).toEqual({});
     expect(config.model.reasoningEffort).toBe("low");
     expect(saveOnPage({ "model.reasoningEffort": "" }).model.reasoningEffort).toBeNull();
+});
+
+test("the settings of the review are saved, and empty instructions become null", () => {
+    const instructions = "- Check the units.\n- Check the tests.";
+    config = saveOnPage({ "harness.review.when": "always", "harness.review.rounds": "3", "harness.review.instructions": instructions });
+    expect(config.harness.review).toEqual({ when: "always", minimumLines: 1, rounds: 3, instructions });
+    expect(saveOnPage({ "harness.review.instructions": " " }).harness.review.instructions).toBeNull();
+    expect(errorOf("harness.review.instructions", "x".repeat(4001))).toContain("4000");
 });
 
 test("another base model keeps the name of the model that up builds", () => {

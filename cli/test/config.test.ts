@@ -263,6 +263,19 @@ test("each agent can have its own reasoning effort, and an override changes only
     expect(parse({ general: "low" })).toThrow(/harness\.reasoningEffort\.general is not an agent/);
 });
 
+test("the review settings have defaults, and a wrong one is refused", () => {
+    const parse = (review: unknown) => parseConfig({ ...validConfig, harness: { review } }, "/x/config.json", linuxHost);
+    expect(parse(undefined).harness.review).toEqual({ when: "agent-decides", minimumLines: 1, rounds: 2, instructions: null });
+    const config = parse({ when: "always", instructions: "Check the units." });
+    const overridden = applyOverride(config, { harness: { review: { rounds: 1 } } }, "override.json", linuxHost);
+    expect(overridden.harness.review).toEqual({ when: "always", minimumLines: 1, rounds: 1, instructions: "Check the units." });
+
+    expect(() => parse({ when: "sometimes" })).toThrow(/harness\.review\.when must be one of agent-decides, always, never/);
+    expect(() => parse({ rounds: 0 })).toThrow(/harness\.review\.rounds must be an integer from 1 to 5/);
+    expect(() => parse({ model: "x" })).toThrow(/harness\.review\.model is not a review setting/);
+    expect(() => parse({ instructions: "x".repeat(4001) })).toThrow(/must be at most 4000 characters/);
+});
+
 test("memoryGigabytes and testMinutes have a default and a range", () => {
     const parse = (harness: unknown) => parseConfig({ ...validConfig, harness }, "/x/config.json", linuxHost).harness;
     expect(parse({}).memoryGigabytes).toBe(8);

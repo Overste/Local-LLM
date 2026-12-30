@@ -18,7 +18,7 @@ const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
 const MAXIMUM_RULES_FILE_BYTES = 100_000;
 
-const WIDE_KINDS = ["path", "projects", "lines", "long-text"];
+const WIDE_KINDS = ["path", "projects", "lines", "long-text", "paragraph"];
 
 let settings = null;
 let saved = null;
@@ -209,6 +209,16 @@ function makeLines(field) {
     return textArea;
 }
 
+function makeParagraph(field) {
+    const textArea = document.createElement("textarea");
+    textArea.className = "field";
+    textArea.rows = 4;
+    textArea.placeholder = translate(field.example);
+    textArea.value = draft[field.name];
+    textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
+    return textArea;
+}
+
 function makeProjectRow(field, row, index) {
     const rowElement = makeElement("div", "project-row", "");
     const inputs = [
@@ -273,6 +283,9 @@ function makeFieldInput(field) {
     }
     if (field.kind === "long-text") {
         return makeLongText(field);
+    }
+    if (field.kind === "paragraph") {
+        return makeParagraph(field);
     }
     return makeInput(field);
 }

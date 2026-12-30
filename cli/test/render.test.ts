@@ -99,3 +99,15 @@ test("each embedded agent file has a steps line that renderAgentFile can set", (
         expect(renderAgentFile(`${name}.md`, agentFile, config)).toContain("\nsteps: ");
     }
 });
+
+test("the build agent hears whether the review starts by itself", () => {
+    const config = configWithName("agent");
+    const agentFile = fs.readFileSync("../opencode/config/agents/build.md", "utf8");
+    const renderWith = (when: "agent-decides" | "always" | "never") => {
+        const harness = { ...config.harness, review: { ...config.harness.review, when } };
+        return renderAgentFile("build.md", agentFile, { ...config, harness });
+    };
+    expect(renderWith("agent-decides")).toContain("5. Review. Call the `review` subagent");
+    expect(renderWith("always")).toContain("it starts by itself when you are done\n   with a change, and you get its result.\n6. Report.");
+    expect(renderWith("never")).toContain("unless the user asks for a review.\n6. Report.");
+});

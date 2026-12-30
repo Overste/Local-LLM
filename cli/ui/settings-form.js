@@ -132,6 +132,34 @@ export const MORE_SECTIONS = [
         ],
     },
     {
+        title: "Controle door een aparte agent",
+        explanation: "De agent review leest een wijziging na op fouten en op je codeerregels. Hij begint met een leeg gesprek en kan zelf niets wijzigen. Vindt hij iets, dan herstelt de agent build het.",
+        fields: [
+            {
+                name: "harness.review.when",
+                kind: "choice",
+                label: "Wanneer controleren",
+                choices: [
+                    { value: "agent-decides", label: "De agent beslist zelf" },
+                    { value: "always", label: "Altijd na een wijziging" },
+                    { value: "never", label: "Nooit vanzelf" },
+                ],
+                help: "Beslist de agent zelf, dan slaat een klein model de controle soms over. Bij Altijd start Local-LLM de controle, na de tests. Je wacht dan langer op het antwoord. De drie velden hierna gelden alleen bij Altijd.",
+            },
+            { name: "harness.review.minimumLines", kind: "number", label: "Controleren vanaf, in regels", minimum: 1, maximum: 10000, help: "Een kleinere wijziging wordt niet meteen gecontroleerd, maar telt mee bij de volgende. Met 10 slaat hij bijvoorbeeld een typefout over. Standaard 1: elke wijziging." },
+            { name: "harness.review.rounds", kind: "number", label: "Hoogste aantal controles per vraag", minimum: 1, maximum: 5, help: "Bij 1 vertelt de agent alleen wat er mis is. Bij 2 herstelt hij het ook en volgt er nog een controle. Meer rondes duren langer. Standaard 2." },
+            {
+                name: "harness.review.instructions",
+                kind: "paragraph",
+                label: "Waar de controle extra op let",
+                optional: true,
+                maximumLength: 4000,
+                example: "Bijvoorbeeld:\n- Staat er een test bij elke nieuwe functie?\n- Komen er geen wachtwoorden in de logs?",
+                help: "Dit komt bij je codeerregels, die de controle altijd al nagaat.",
+            },
+        ],
+    },
+    {
         title: "Extra talen",
         explanation: "Node, PHP en Python zitten er altijd in. Go, Java, Ruby en Rust komen er vanzelf bij als een project ze gebruikt. Kies hier alleen een taal die er altijd in moet zitten.",
         fields: [
@@ -360,6 +388,9 @@ function fieldError(field, value, os) {
     }
     if (field.kind === "long-text" && value.length > MAXIMUM_RULES_LENGTH) {
         return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: MAXIMUM_RULES_LENGTH });
+    }
+    if (field.kind === "paragraph" && value.trim().length > field.maximumLength) {
+        return translate("Dit is te lang. Houd het onder de {maximum} tekens.", { maximum: field.maximumLength });
     }
     if (field.kind === "model" && value.trim() === "") {
         return translate("Vul de naam van het model in.");

@@ -56,8 +56,22 @@ function agentNameOfFile(fileName: string): (typeof AGENT_NAMES)[number] | null 
     return null;
 }
 
-// Puts the steps from harness.steps in the "steps:" line of an agent file's front matter. Every
-// other line, the permission rules included, stays as it is.
+// The step of build.md that asks for a review, up to the next step.
+const REVIEW_STEP = /^5\. Review\. [\s\S]*?(?=^6\. )/m;
+
+function reviewStep(config: HarnessConfig): string | null {
+    if (config.harness.review.when === "always") {
+        return "5. Review. Do not call the `review` subagent: it starts by itself when you are done\n   with a change, and you get its result.\n";
+    }
+    if (config.harness.review.when === "never") {
+        return "5. Review. Do not call the `review` subagent, unless the user asks for a review.\n";
+    }
+    return null;
+}
+
+// Puts the steps from harness.steps in the "steps:" line of an agent file's front matter, and in
+// build.md what harness.review says about the review. Every other line, the permission rules
+// included, stays as it is.
 export function renderAgentFile(fileName: string, content: string, config: HarnessConfig): string {
     const agentName = agentNameOfFile(fileName);
     if (agentName === null) {
@@ -68,5 +82,14 @@ export function renderAgentFile(fileName: string, content: string, config: Harne
     if (!stepsLine.test(content)) {
         throw new Error(`the agent file ${fileName} has no "steps:" line to set`);
     }
-    return content.replace(stepsLine, `steps: ${steps}`);
+    const contentWithSteps = content.replace(stepsLine, `steps: ${steps}`);
+
+    const newReviewStep = reviewStep(config);
+    if (agentName !== "build" || newReviewStep === null) {
+        return contentWithSteps;
+    }
+    if (!REVIEW_STEP.test(contentWithSteps)) {
+        throw new Error(`the agent file ${fileName} has no step for the review to set`);
+    }
+    return contentWithSteps.replace(REVIEW_STEP, newReviewStep);
 }

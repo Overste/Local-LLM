@@ -161,6 +161,14 @@ test("the limits and the thinking of each agent come from harness", () => {
     expect(changed.TEST_TIME_LIMIT_SECONDS).toBe("1200");
     expect(changed.AGENT_THINKING).toBe('{"build":"none"}');
 });
+test("REVIEW holds the settings of the review only when it must always start", () => {
+    const context = linuxContext("/home/ann/Projects");
+    expect(composeEnvironment(context).REVIEW).toBe("");
+    const review = { when: "always" as const, minimumLines: 5, rounds: 3, instructions: "Check the units." };
+    const harness = { ...context.config.harness, review };
+    const environment = composeEnvironment({ ...context, config: { ...context.config, harness } });
+    expect(environment.REVIEW).toBe('{"minimumLines":5,"rounds":3,"instructions":"Check the units."}');
+});
 test("TEST_SOCKET is empty without test commands", () => {
     const context = linuxContext("/home/ann/Projects");
     expect(composeEnvironment(context).TEST_SOCKET).toBe("");
