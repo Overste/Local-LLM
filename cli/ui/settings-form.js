@@ -3,17 +3,20 @@
 
 const NO_CHOICE = "";
 
+// The agent gets the rules with every request, so long rules leave less room for code.
+const MAXIMUM_RULES_LENGTH = 20_000;
+
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server.
 export const SECTIONS = [
     {
         title: "Projectenmap",
         explanation: "De enige map die de agent mag lezen en veranderen.",
-        fields: [{ name: "projectsDir", kind: "path", label: "Volledig pad" }],
+        fields: [{ name: "projectsDir", kind: "path", label: "Volledig pad van de map", help: "Zet hierin elk project in een eigen map." }],
     },
     {
         title: "Model",
-        explanation: "Het model draait op je eigen modelserver.",
+        explanation: "Het AI-model dat de agent gebruikt, en het programma waarin dat model draait: de modelserver.",
         fields: [
             {
                 name: "model.serverKind",
@@ -24,9 +27,9 @@ export const SECTIONS = [
                     { value: "openai-compatible", label: "Andere server, zoals LM Studio" },
                 ],
             },
-            { name: "model.port", kind: "number", label: "Poort", minimum: 1, maximum: 65535, help: "Ollama gebruikt meestal 11434." },
+            { name: "model.port", kind: "number", label: "Poort", minimum: 1, maximum: 65535, help: "Het nummer waarop de modelserver luistert. Ollama gebruikt meestal 11434 en LM Studio 1234." },
             { name: "model", kind: "model", label: "Model" },
-            { name: "model.contextTokens", kind: "number", label: "Context, in tokens", minimum: 2048, maximum: null, help: "Hoeveel tekst het model tegelijk kan zien. Meer kost geheugen op je GPU." },
+            { name: "model.contextTokens", kind: "number", label: "Context, in tokens", minimum: 2048, maximum: null, help: "Hoeveel tekst het model tegelijk kan zien: je vraag, de code en het gesprek. 1000 tokens is ongeveer 750 woorden. Een hoger getal kost meer geheugen op je GPU." },
             {
                 name: "model.keepAliveMinutes",
                 kind: "number",
@@ -35,25 +38,38 @@ export const SECTIONS = [
                 maximum: 1440,
                 optional: true,
                 onlyOllama: true,
-                help: "Langer betekent minder wachten, maar je GPU blijft bezet. Leeg laten kan ook: dan kiest Ollama.",
+                help: "Hoelang het model na je laatste vraag in het geheugen blijft. In die tijd antwoordt het sneller, maar is dat geheugen niet vrij voor andere programma’s. Laat je dit leeg, dan kiest Ollama, meestal 5 minuten.",
             },
         ],
     },
     {
         title: "Tests",
-        explanation: "Na een wijziging draait dit commando vanzelf en ziet de agent welke tests falen. Zonder commando wordt een project niet getest.",
-        fields: [{ name: "testCommands", kind: "tests", label: "Testcommando’s" }],
+        explanation: "Als de agent code heeft gewijzigd, draait Local-LLM vanzelf de tests van dat project. Falen er tests, dan herstelt de agent zijn wijziging.",
+        fields: [{ name: "testCommands", kind: "tests", label: "Testcommando’s", help: "Bijvoorbeeld projectmap mijn-app met testcommando npm test. De projectmap is de naam van de map in je projectenmap. Een project dat hier niet staat, wordt niet getest." }],
+    },
+    {
+        title: "Je codeerregels",
+        explanation: "Regels waar de agent zich in al je projecten aan houdt. Heb je geen eigen regels, laat dit dan leeg.",
+        fields: [
+            {
+                name: "rulesText",
+                kind: "long-text",
+                label: "Regels",
+                example: "Bijvoorbeeld:\n- Gebruik duidelijke namen voor variabelen en functies.\n- Schrijf een test bij elke nieuwe functie.\n- Gebruik geen nieuwe pakketten zonder het te vragen.",
+                help: "Zet elke afspraak op een nieuwe regel en houd het kort: de agent krijgt dit bij elke vraag mee. Local-LLM bewaart de regels in {regelbestand}.",
+            },
+        ],
     },
 ];
 
 export const MORE_SECTIONS = [
     {
         title: "Agent",
-        explanation: "Wat de agent meekrijgt als je begint.",
+        explanation: "Hoe de agent aan je vraag begint.",
         fields: [
-            { name: "rulesFile", kind: "path", label: "Bestand met je codeerregels", optional: true, help: "De agent leest dit bij elk project. Leeg laten kan ook." },
-            { name: "harness.foundCode", kind: "switch", label: "Zoek passende code bij je eerste vraag", help: "De agent begint dan met de juiste bestanden. Dit werkt alleen als de context groot genoeg is." },
-            { name: "timeZone", kind: "time-zone", label: "Tijdzone" },
+            { name: "rulesFile", kind: "path", label: "Bestand met je codeerregels", optional: true, help: "Alleen nodig als je al een tekstbestand met regels hebt. Vul dan het volledige pad in. Het bestand moet buiten je projectenmap staan. Anders typ je de regels hierboven bij Je codeerregels." },
+            { name: "harness.foundCode", kind: "switch", label: "Zoek passende code bij je eerste vraag", help: "Local-LLM zoekt dan eerst zelf in je project welke code bij je vraag past, en geeft die mee aan de agent. Dit werkt alleen als de context groot genoeg is: standaard vanaf ongeveer 22.000 tokens." },
+            { name: "timeZone", kind: "time-zone", label: "Tijdzone", help: "Voor de datum en tijd in de container van de agent, zoals Europe/Amsterdam." },
         ],
     },
     {
@@ -75,17 +91,17 @@ export const MORE_SECTIONS = [
     },
     {
         title: "Hoelang de agent doorgaat",
-        explanation: "Het hoogste aantal stappen per vraag. Dit stopt een model dat in een kringetje blijft werken.",
+        explanation: "De agent werkt in stappen, zoals een bestand lezen, code wijzigen of een commando uitvoeren. Dit is het hoogste aantal stappen per vraag, zodat een model dat zich blijft herhalen vanzelf stopt. Stopt de agent te vroeg bij een grote taak, kies dan een hoger getal.",
         fields: [
-            { name: "harness.steps.build", kind: "number", label: "Bouwen", minimum: 1, maximum: 1000, help: "Agent build. Standaard 50." },
-            { name: "harness.steps.plan", kind: "number", label: "Plannen", minimum: 1, maximum: 1000, help: "Agent plan. Standaard 30." },
-            { name: "harness.steps.explore", kind: "number", label: "Code verkennen", minimum: 1, maximum: 1000, help: "Agent explore. Standaard 30." },
-            { name: "harness.steps.review", kind: "number", label: "Nakijken", minimum: 1, maximum: 1000, help: "Agent review. Standaard 20." },
+            { name: "harness.steps.build", kind: "number", label: "Bouwen", minimum: 1, maximum: 1000, help: "Agent build, die code wijzigt. Standaard 50." },
+            { name: "harness.steps.plan", kind: "number", label: "Plannen", minimum: 1, maximum: 1000, help: "Agent plan, die alleen een plan schrijft. Standaard 30." },
+            { name: "harness.steps.explore", kind: "number", label: "Code verkennen", minimum: 1, maximum: 1000, help: "Agent explore, die code opzoekt voor build en plan. Standaard 30." },
+            { name: "harness.steps.review", kind: "number", label: "Nakijken", minimum: 1, maximum: 1000, help: "Agent review, die een wijziging controleert. Standaard 20." },
         ],
     },
     {
         title: "Gedrag van het model",
-        explanation: "Leeg laten betekent: de waarde die bij het model hoort.",
+        explanation: "Deze waarden hoef je zelden te veranderen. Laat je een veld leeg, dan geldt de waarde die bij het model hoort.",
         fields: [
             {
                 name: "model.reasoningEffort",
@@ -101,23 +117,23 @@ export const MORE_SECTIONS = [
                     { value: "xhigh", label: "Heel lang" },
                     { value: "max", label: "Zo lang mogelijk" },
                 ],
-                help: "Een model kent niet elke waarde. Kent het deze niet, dan kiest het zelf.",
+                help: "Langer nadenken geeft vaak een beter antwoord, maar je wacht langer. Niet elk model kent elke keuze. Kent het deze niet, dan kiest het zelf.",
             },
-            { name: "model.draftTokens", kind: "number", label: "Vooruit gokken, in tokens", minimum: 0, maximum: 16, optional: true, onlyOllama: true, help: "Sneller, maar het kost geheugen. 0 zet het uit." },
-            { name: "model.sampling.temperature", kind: "number", label: "Temperatuur", minimum: 0, maximum: 2, decimals: true, optional: true, onlyOllama: true, help: "Van 0 tot en met 2. Lager is voorspelbaarder." },
-            { name: "model.sampling.top_p", kind: "number", label: "Top P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Van 0 tot en met 1. Lager geeft minder variatie." },
-            { name: "model.sampling.top_k", kind: "number", label: "Top K", minimum: 0, maximum: null, optional: true, onlyOllama: true, help: "Uit hoeveel woorden het model kiest." },
-            { name: "model.sampling.min_p", kind: "number", label: "Min P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Van 0 tot en met 1. Hoger laat onwaarschijnlijke woorden weg." },
+            { name: "model.draftTokens", kind: "number", label: "Vooruit gokken, in tokens", minimum: 0, maximum: 16, optional: true, onlyOllama: true, help: "Hoeveel woorddelen het model alvast raadt en daarna controleert. Dat is sneller, maar kost geheugen op je GPU. 0 zet het uit." },
+            { name: "model.sampling.temperature", kind: "number", label: "Temperatuur", minimum: 0, maximum: 2, decimals: true, optional: true, onlyOllama: true, help: "Hoeveel toeval meespeelt bij het kiezen van woorden, van 0 tot en met 2. Laag is voorspelbaar, hoog geeft meer variatie." },
+            { name: "model.sampling.top_p", kind: "number", label: "Top P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Laat de minst waarschijnlijke woorden weg, van 0 tot en met 1. Lager laat er meer weg." },
+            { name: "model.sampling.top_k", kind: "number", label: "Top K", minimum: 0, maximum: null, optional: true, onlyOllama: true, help: "Uit hoeveel woorden het model steeds kiest, zoals 20. Lager geeft minder variatie." },
+            { name: "model.sampling.min_p", kind: "number", label: "Min P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Laat woorden weg die veel minder waarschijnlijk zijn dan het beste woord, van 0 tot en met 1. Hoger laat er meer weg." },
         ],
     },
     {
         title: "Limieten",
-        explanation: "Hoeveel tekst er tegelijk naar het model gaat. Te veel maakt het trager en vergeetachtiger.",
+        explanation: "Hoeveel tekst de agent tegelijk naar het model stuurt. Te veel tekst maakt een klein model trager en slordiger. Met een groot model en veel context kun je deze getallen verhogen.",
         fields: [
-            { name: "harness.toolOutputLines", kind: "number", label: "Uitvoer per opdracht, in regels", minimum: 50, maximum: 10000, help: "Standaard 400." },
-            { name: "harness.toolOutputBytes", kind: "number", label: "Uitvoer per opdracht, in KB", minimum: 4, maximum: 1024, unit: 1024, help: "Standaard 16. De laagste van de twee telt." },
-            { name: "harness.outputTokens", kind: "number", label: "Langste antwoord, in tokens", minimum: 256, maximum: null, help: "Standaard 16384." },
-            { name: "harness.contextShare", kind: "number", label: "Deel van de context, in procent", minimum: 50, maximum: 95, unit: 0.01, help: "Standaard 75. De rest is reserve." },
+            { name: "harness.toolOutputLines", kind: "number", label: "Uitvoer per opdracht, in regels", minimum: 50, maximum: 10000, help: "Is de uitvoer van een commando langer, dan ziet de agent maar een deel. Standaard 400." },
+            { name: "harness.toolOutputBytes", kind: "number", label: "Uitvoer per opdracht, in KB", minimum: 4, maximum: 1024, unit: 1024, help: "Dezelfde grens, maar dan in KB. De grens die het eerst is bereikt, telt. Standaard 16." },
+            { name: "harness.outputTokens", kind: "number", label: "Langste antwoord, in tokens", minimum: 256, maximum: null, help: "Hoe lang één antwoord van het model mag zijn. Standaard 16384." },
+            { name: "harness.contextShare", kind: "number", label: "Deel van de context, in procent", minimum: 50, maximum: 95, unit: 0.01, help: "Welk deel van de context de agent gebruikt. De rest is reserve, omdat hij tokens niet precies kan tellen. Standaard 75." },
         ],
     },
 ];
@@ -154,12 +170,14 @@ function textToNumber(text) {
 // What the fields hold when the page opens: text for most of them, true or false for a switch, and a
 // list for the languages and the tests.
 /** @returns {Record<string, any>} */
-export function makeDraft(config) {
+export function makeDraft(config, rulesText = "") {
     /** @type {Record<string, any>} */
     const draft = {};
     for (const field of ALL_FIELDS) {
         if (field.kind === "model") {
             draft[field.name] = config.model.ollamaBase ?? config.model.name;
+        } else if (field.kind === "long-text") {
+            draft[field.name] = rulesText;
         } else if (field.kind === "tests") {
             draft[field.name] = Object.entries(config.testCommands).map(([project, command]) => ({ project, command }));
         } else if (field.kind === "number") {
@@ -269,6 +287,9 @@ function fieldError(field, value, os) {
     if (field.kind === "tests") {
         return testsError(value);
     }
+    if (field.kind === "long-text" && value.length > MAXIMUM_RULES_LENGTH) {
+        return `Dit is te lang. Houd het onder de ${MAXIMUM_RULES_LENGTH} tekens.`;
+    }
     if (field.kind === "model" && value.trim() === "") {
         return "Vul de naam van het model in.";
     }
@@ -278,12 +299,16 @@ function fieldError(field, value, os) {
 // The Dutch error of each changed field, by its name. A value that is saved already is not checked: an
 // old one may be right for the server and still not fit the pattern here.
 export function findErrors(saved, draft, os) {
+    /** @type {Record<string, string>} */
     const errors = {};
     for (const field of changedFields(saved, draft)) {
         const error = fieldError(field, draft[field.name], os);
         if (error !== null) {
             errors[field.name] = error;
         }
+    }
+    if (saved.rulesText !== draft.rulesText && saved.rulesFile !== draft.rulesFile) {
+        errors.rulesFile = "Je hebt ook de regels zelf gewijzigd. Sla die eerst op en kies daarna een ander bestand.";
     }
     return errors;
 }
@@ -332,12 +357,13 @@ function samplingValue(draft) {
     return sampling;
 }
 
-// What the server must save: only the fields that changed.
+// What the server must save in the config: only the fields that changed. The rules are in a file of
+// their own.
 export function findChanges(saved, draft) {
     const changes = [];
     const changed = changedFields(saved, draft);
     for (const field of changed) {
-        if (field.kind !== "model" && !field.name.startsWith(SAMPLING_PREFIX)) {
+        if (field.kind !== "model" && field.kind !== "long-text" && !field.name.startsWith(SAMPLING_PREFIX)) {
             changes.push({ field: field.name, value: fieldValue(field, draft[field.name]) });
         }
     }

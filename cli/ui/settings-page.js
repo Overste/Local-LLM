@@ -13,6 +13,8 @@ import {
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
+const WIDE_KINDS = ["path", "tests", "long-text"];
+
 let settings = null;
 let saved = null;
 let draft = null;
@@ -75,6 +77,18 @@ function makeSelect(field, choices) {
         }
     });
     return select;
+}
+
+function makeLongText(field) {
+    const input = document.createElement("textarea");
+    input.className = "field";
+    input.rows = 7;
+    input.placeholder = field.example;
+    input.value = draft[field.name];
+    // Without a readable file there is nothing to change.
+    input.disabled = settings.rules.text === null;
+    input.addEventListener("input", () => changeDraft(field.name, input.value));
+    return input;
 }
 
 // A list when the server gave the names of its models, or else a field to type the name in.
@@ -155,11 +169,14 @@ function makeFieldInput(field) {
     if (field.kind === "model") {
         return makeModelInput(field);
     }
+    if (field.kind === "long-text") {
+        return makeLongText(field);
+    }
     return makeInput(field);
 }
 
 function makeField(field) {
-    const fieldElement = makeElement("div", field.kind === "path" || field.kind === "tests" ? "form-field wide" : "form-field", "");
+    const fieldElement = makeElement("div", WIDE_KINDS.includes(field.kind) ? "form-field wide" : "form-field", "");
     if (field.kind === "tests") {
         fieldElement.append(makeTests(field));
     } else if (field.kind === "choices") {
@@ -180,7 +197,7 @@ function makeField(field) {
     error.setAttribute("aria-live", "polite");
     fieldElement.append(error);
     if (field.help !== undefined) {
-        fieldElement.append(makeElement("p", "field-help", field.help));
+        fieldElement.append(makeElement("p", "field-help", field.help.replace("{regelbestand}", settings.rules.filePath)));
     }
     return fieldElement;
 }
@@ -247,9 +264,12 @@ function showState() {
 
 function takeSettings(newSettings) {
     settings = newSettings;
-    saved = makeDraft(settings.config);
-    draft = makeDraft(settings.config);
+    saved = makeDraft(settings.config, settings.rules.text ?? "");
+    draft = structuredClone(saved);
     serverErrors = {};
+    if (settings.rules.text === null) {
+        serverErrors.rulesFile = `Het bestand ${settings.rules.filePath} is niet te lezen. Vul een ander bestand in, of maak dit veld leeg.`;
+    }
     generalError = "";
     setText("settings-file", settings.filePath);
     element("settings-form").hidden = false;
@@ -280,6 +300,11 @@ async function save() {
     isSaving = true;
     showState();
     try {
+        if (saved.rulesText !== draft.rulesText) {
+            await callServer("/api/rules", { rules: { text: draft.rulesText, previousText: saved.rulesText } });
+            // Saved from here on, also when the other settings turn out to have an error.
+            saved.rulesText = draft.rulesText;
+        }
         const answer = await callServer("/api/settings", { changes: findChanges(saved, draft) });
         if (answer.saved) {
             takeSettings(await callServer("/api/settings"));

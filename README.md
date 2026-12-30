@@ -462,8 +462,9 @@ git and an empty first commit, which the `review` agent needs.
 ## Your coding rules
 
 Write them in a markdown file anywhere outside the projects folder, and give
-its path to `setup` (`rulesFile` in the config). OpenCode follows them in
-every session.
+its path to `setup` (`rulesFile` in the config). Or type them on
+[the page in your browser](#the-page-in-your-browser), which makes the file for
+you. OpenCode follows them in every session.
 
 Keep the rules short and about code only. Every request carries them, and a
 local model follows a short list better than a long one. An instruction file
@@ -515,6 +516,8 @@ is refused.
 Under Instellingen you change the [configuration](#configuration), except the
 tunnel, which `setup` arranges. The page saves only what you changed, with the
 same checks as `config set`, and says when you have to start again to use it.
+You also type [your coding rules](#your-coding-rules) there. The page keeps them
+in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
 
 Under Systeem you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The
