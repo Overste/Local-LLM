@@ -14,6 +14,15 @@ function escapeForJsonString(value: string): string {
     return JSON.stringify(value).slice(1, -1);
 }
 
+// OpenCode sends these fields along with each request to the model.
+function modelRequestOptions(config: HarnessConfig): Record<string, string> {
+    const minutes = config.model.keepAliveMinutes;
+    if (config.model.serverKind !== "ollama" || minutes === null) {
+        return {};
+    }
+    return { keep_alive: `${minutes}m` };
+}
+
 export function renderOpencodeConfig(template: string, config: HarnessConfig): string {
     const name = config.model.name;
     let displayName = name;
@@ -24,6 +33,7 @@ export function renderOpencodeConfig(template: string, config: HarnessConfig): s
     return renderTemplate(template, {
         MODEL_NAME: escapeForJsonString(name),
         MODEL_DISPLAY_NAME: escapeForJsonString(displayName),
+        MODEL_OPTIONS: JSON.stringify(modelRequestOptions(config)),
         OPENCODE_CTX: String(opencodeContextTokens(config)),
         TOOL_OUTPUT_LINES: String(config.harness.toolOutputLines),
         TOOL_OUTPUT_BYTES: String(config.harness.toolOutputBytes),

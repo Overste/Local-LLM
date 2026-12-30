@@ -14,6 +14,8 @@ export const NODE_IMAGE_TAG = "22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662
 export const DEFAULT_OLLAMA_PORT = 11434;
 export const DEFAULT_OPENAI_COMPATIBLE_PORT = 1234;
 export const DEFAULT_CONTEXT_TOKENS = 32768;
+// For a new config. Long enough to read an answer or try the code, without loading the model again.
+export const DEFAULT_KEEP_ALIVE_MINUTES = 30;
 export const CONTAINER_PROJECTS_DIR_ON_WINDOWS = "/projects";
 export const CONFIG_OVERRIDE_VARIABLE = "LOCAL_LLM_CONFIG_OVERRIDE";
 // Names one folder that holds the config, the data and the projects of this tool.

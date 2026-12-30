@@ -47,6 +47,24 @@ test("the display name is only the name without an Ollama base", () => {
     expect(rendered.provider.ollama.models.agent.name).toBe("agent");
 });
 
+test("each request asks Ollama to keep the model loaded for the time in the config", () => {
+    const config = configWithName("agent");
+    config.model.keepAliveMinutes = 30;
+    const rendered = JSON.parse(renderOpencodeConfig(template, config));
+    expect(rendered.provider.ollama.models.agent.options).toEqual({ keep_alive: "30m" });
+});
+
+test("without keepAliveMinutes, or for another server than Ollama, the requests name no time", () => {
+    const config = configWithName("agent");
+    const withoutTime = JSON.parse(renderOpencodeConfig(template, config));
+    expect(withoutTime.provider.ollama.models.agent.options).toEqual({});
+
+    config.model.keepAliveMinutes = 30;
+    config.model.serverKind = "openai-compatible";
+    const otherServer = JSON.parse(renderOpencodeConfig(template, config));
+    expect(otherServer.provider.ollama.models.agent.options).toEqual({});
+});
+
 test("the OpenCode config takes the tool output, answer and context limits from harness", () => {
     const config = configWithName("agent");
     const harness = { ...config.harness, toolOutputLines: 800, toolOutputBytes: 32768, outputTokens: 8192, contextShare: 0.5 };

@@ -14,6 +14,7 @@ const validConfig = {
         contextTokens: 65536,
         ollamaBase: "qwen3.6:27b",
         sampling: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 },
+        keepAliveMinutes: 30,
     },
     tunnel: null,
     rulesFile: null,
@@ -79,6 +80,19 @@ test("a misspelled or out-of-range sampling value is refused", () => {
     expect(() => parseConfig(tooHot, "config.json", linuxHost)).toThrow(/model\.sampling\.temperature must be a number from 0 to 2/);
     const fractionalTopK = { ...validConfig, model: { ...validConfig.model, sampling: { top_k: 2.5 } } };
     expect(() => parseConfig(fractionalTopK, "config.json", linuxHost)).toThrow(/model\.sampling\.top_k must be an integer/);
+});
+
+test("a config without keepAliveMinutes leaves the time to Ollama", () => {
+    const { keepAliveMinutes: _keepAliveMinutes, ...modelWithoutKeepAlive } = validConfig.model;
+    const config = parseConfig({ ...validConfig, model: modelWithoutKeepAlive }, "config.json", linuxHost);
+    expect(config.model.keepAliveMinutes).toBeNull();
+});
+
+test("a keepAliveMinutes that is not a whole number of minutes up to a day is refused", () => {
+    for (const keepAliveMinutes of [0, 1441, 2.5, "30m"]) {
+        const config = { ...validConfig, model: { ...validConfig.model, keepAliveMinutes } };
+        expect(() => parseConfig(config, "config.json", linuxHost)).toThrow(/model\.keepAliveMinutes must be an integer from 1 to 1440/);
+    }
 });
 
 test("an override with an empty sampling gives the new base model its own values", () => {

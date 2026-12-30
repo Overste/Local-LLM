@@ -114,7 +114,8 @@ export async function createOllamaModel(config: HarnessConfig): Promise<void> {
 
 // A request without a prompt loads the model, or unloads it with a keep_alive of 0. Ollama
 // unloads a model when its keep_alive runs out: 5 minutes after the last request by default. A
-// number is in seconds. Each request sets it again, also OpenCode's, which send none and so get the default.
+// number is in seconds. A request that names no keep_alive keeps the one that the loaded model has.
+// OpenCode's requests name one when the config has model.keepAliveMinutes: see render.ts.
 export async function setOllamaKeepAlive(config: HarnessConfig, keepAliveSeconds: number): Promise<void> {
     const url = modelServerUrl(config) + "/api/generate";
     let response: Response;

@@ -39,7 +39,7 @@ export interface BaseModelChoice {
 function draftConfig(serverKind: ModelServerKind, port: number): HarnessConfig {
     return {
         projectsDir: "",
-        model: { serverKind, port, name: "agent", contextTokens: 0, ollamaBase: null, sampling: {} },
+        model: { serverKind, port, name: "agent", contextTokens: 0, ollamaBase: null, sampling: {}, keepAliveMinutes: null },
         tunnel: null,
         rulesFile: null,
         timeZone: "UTC",
