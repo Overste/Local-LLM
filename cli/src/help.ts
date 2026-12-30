@@ -11,6 +11,8 @@ export const GENERAL_HELP = `usage: ${TOOL_NAME} <command>
 commands:
   up           start the relay and the proxy, and build the Ollama model
                (starts a stopped Ollama container first)
+  down         stop the containers that up started
+  ui           open a page in your browser to see the status, start, stop and check
   opencode     start OpenCode in this terminal
   acp          start OpenCode for an editor, over ACP
   exec         run a command in the OpenCode container
@@ -36,6 +38,31 @@ model server answers. Run it again after each change of the config.
 
 example:
   ${TOOL_NAME} up
+`;
+
+const DOWN_HELP = `usage: ${TOOL_NAME} down
+
+Stops the containers that "${TOOL_NAME} up" started. An agent that still works loses its
+connection with the model. The model server itself keeps running. They stay stopped, also
+after a restart of the computer, until you run "${TOOL_NAME} up".
+
+example:
+  ${TOOL_NAME} down
+`;
+
+const UI_HELP = `usage: ${TOOL_NAME} ui [--no-browser]
+
+Opens a page in your browser that shows whether everything runs, with buttons to start,
+stop and check. Only this computer can open the page, with the address that the command
+prints. It runs until you press Ctrl-C, or until nobody used the page for 30 minutes.
+The containers keep running after that.
+
+options:
+  --no-browser  only print the address
+
+examples:
+  ${TOOL_NAME} ui
+  ${TOOL_NAME} ui --no-browser
 `;
 
 const OPENCODE_HELP = `usage: ${TOOL_NAME} opencode [arguments]
@@ -149,6 +176,8 @@ example:
 
 const COMMAND_HELP = new Map<string, string>([
     ["up", UP_HELP],
+    ["down", DOWN_HELP],
+    ["ui", UI_HELP],
     ["opencode", OPENCODE_HELP],
     ["acp", ACP_HELP],
     ["exec", EXEC_HELP],

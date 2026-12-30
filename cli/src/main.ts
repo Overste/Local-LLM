@@ -1,8 +1,10 @@
 import { runConfigCheck } from "./commands/config-check.ts";
 import { runConfigSet } from "./commands/config-set.ts";
+import { runDown } from "./commands/down.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
 import { runSetup } from "./commands/setup.ts";
+import { runUi } from "./commands/ui.ts";
 import { runUp } from "./commands/up.ts";
 import { runUpdate } from "./commands/update.ts";
 import { runVerify } from "./commands/verify.ts";
@@ -11,6 +13,7 @@ import { TOOL_VERSION } from "./constants.ts";
 import { commandHelp, GENERAL_HELP, requestedHelp } from "./help.ts";
 import { currentHost } from "./host.ts";
 import { formatError, HarnessError } from "./output.ts";
+import { runCommand } from "./process-runner.ts";
 import { checkForUpdate } from "./update-check.ts";
 
 // The exit code of a command that is used in a wrong way.
@@ -30,6 +33,20 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
     if (command === "up") {
         await checkForUpdate(currentHost());
         await runUp(currentHost());
+        return 0;
+    }
+    if (command === "down") {
+        if (args.length > 0) {
+            return reportWrongUsage(command);
+        }
+        runDown(runCommand);
+        return 0;
+    }
+    if (command === "ui") {
+        if (args.length > 0 && !(args.length === 1 && args[0] === "--no-browser")) {
+            return reportWrongUsage(command);
+        }
+        await runUi(currentHost(), { opensBrowser: args[0] !== "--no-browser" });
         return 0;
     }
     if (command === "opencode") {

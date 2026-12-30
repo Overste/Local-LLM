@@ -39,3 +39,26 @@ export function runInteractive(command: string, args: string[], env?: Record<str
         });
     });
 }
+
+// Like runCommand, but other work goes on while the command runs.
+export function runCommandInBackground(command: string, args: string[], timeoutMs: number): Promise<CommandResult> {
+    return new Promise((resolve) => {
+        const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs, windowsHide: true });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.setEncoding("utf8");
+        child.stderr.setEncoding("utf8");
+        child.stdout.on("data", (text: string) => {
+            stdout += text;
+        });
+        child.stderr.on("data", (text: string) => {
+            stderr += text;
+        });
+        child.on("error", (error) => {
+            resolve({ status: 127, stdout, stderr: String(error) });
+        });
+        child.on("close", (exitCode) => {
+            resolve({ status: exitCode ?? 1, stdout, stderr });
+        });
+    });
+}

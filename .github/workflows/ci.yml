@@ -161,6 +161,39 @@ jobs:
         run: dist/local-llm-linux-x64 up
       - name: Verify the safety guarantees
         run: dist/local-llm-linux-x64 verify --no-agent
+      # The page runs "down" and "up" through the server of the ui command, as its buttons do.
+      - name: Stop and start through the page's server
+        run: |
+          nohup dist/local-llm-linux-x64 ui --no-browser > "$RUNNER_TEMP/ui.log" 2>&1 &
+          ui_pid=$!
+          sleep 2
+          address="$(grep -o 'http://[^ ]*' "$RUNNER_TEMP/ui.log")"
+          server="${address%%/#token=*}"
+          token="${address##*#token=}"
+          api() {
+            curl -fsS -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"
+          }
+          wait_for_job() {
+            for _ in $(seq 60); do
+              if [ "$(api "$server/api/job" | jq '.job.finishedAt')" != null ]; then
+                break
+              fi
+              sleep 2
+            done
+            api "$server/api/job" | jq .job
+            test "$(api "$server/api/job" | jq .job.succeeded)" = true
+          }
+          curl -fsS "$server/" | grep -q "Local-LLM"
+          test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
+          test "$(api "$server/api/status" | jq .model.present)" = true
+          api "$server/api/job" -d '{"name": "stop"}'
+          wait_for_job
+          test "$(api "$server/api/status" | jq .docker.anyServiceRunning)" = false
+          api "$server/api/job" -d '{"name": "start"}'
+          wait_for_job
+          test "$(api "$server/api/status" | jq .docker.servicesRunning)" = true
+          test "$(api "$server/api/status" | jq .changedSinceLastUp)" = false
+          kill "$ui_pid"
       # The agent checks need a model that makes the one tool call each check asks for. A small
       # model does not do that reliably, so a fake model answers them. The checks then test
       # OpenCode's rules and the plugins, not the model.

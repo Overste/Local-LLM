@@ -14,6 +14,7 @@ import { startStoppedOllamaContainer } from "../ollama-container.ts";
 import { HarnessError, info } from "../output.ts";
 import { checkTunnelFiles, prepareRun } from "../prepare.ts";
 import { runCommand } from "../process-runner.ts";
+import { saveLastUpSettings } from "../up-settings.ts";
 
 const ENDPOINT_WAIT_SECONDS = 30;
 const TUNNEL_LOG_LINES = 20;
@@ -101,5 +102,6 @@ export async function runUp(host: HostInfo): Promise<void> {
         info(`building the model ${config.model.name} from ${config.model.ollamaBase}`);
         await createOllamaModel(config);
     }
+    saveLastUpSettings(host, config);
     info("the model server is ready");
 }

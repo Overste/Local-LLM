@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="nl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local-LLM</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+</head>
+<body>
+    <div class="page">
+        <header class="top">
+            <strong class="product">Local-LLM</strong>
+            <span class="quiet" id="version"></span>
+            <span class="quiet top-note">Alleen te openen op deze pc</span>
+        </header>
+
+        <main>
+            <section class="summary">
+                <div class="summary-text" aria-live="polite">
+                    <h1 id="headline">Even kijken</h1>
+                    <p id="explanation">Local-LLM kijkt wat er draait.</p>
+                </div>
+                <div class="buttons" id="actions"></div>
+            </section>
+
+            <section class="confirm" id="confirm-stop" aria-label="Stoppen bevestigen" hidden>
+                <p id="confirm-stop-text"></p>
+                <div class="buttons">
+                    <button type="button" class="button main" id="stop-now">Nu stoppen</button>
+                    <button type="button" class="button" id="cancel-stop">Laten draaien</button>
+                </div>
+            </section>
+
+            <section class="problem" id="problem" hidden>
+                <h2>Zo los je het op</h2>
+                <ol id="problem-steps"></ol>
+                <p class="mono" id="problem-detail"></p>
+            </section>
+
+            <section class="card" id="progress" aria-label="Voortgang" hidden>
+                <ul class="steps" id="progress-steps"></ul>
+            </section>
+
+            <section id="route" aria-label="Wat er draait" hidden>
+                <div class="route">
+                    <div class="card">
+                        <h2>Je projecten</h2>
+                        <p class="mono" id="projects-dir"></p>
+                    </div>
+                    <div class="link" id="projects-link"><span class="line"></span><span class="note">leest en schrijft</span></div>
+                    <div class="docker" id="docker">
+                        <p class="docker-status" id="docker-status"></p>
+                        <div class="agent">
+                            <h2>Agent</h2>
+                            <p class="strong" id="agent-status"></p>
+                            <p class="small" id="agent-detail"></p>
+                        </div>
+                    </div>
+                    <div class="link" id="model-link"><span class="line"></span><span class="note" id="model-link-text"></span></div>
+                    <div class="card">
+                        <h2>Model</h2>
+                        <p class="strong" id="model-status"></p>
+                        <p class="mono" id="model-name"></p>
+                        <p class="small" id="model-detail"></p>
+                    </div>
+                </div>
+                <p class="promise">De agent ziet alleen je projectenmap, heeft geen internet en kan zijn eigen regels niet veranderen. Dat staat altijd aan. Ook hier kun je het niet uitzetten.</p>
+            </section>
+
+            <section class="card" id="check" hidden>
+                <div class="check-top">
+                    <div class="check-text">
+                        <h2>Controle van de beveiliging</h2>
+                        <p id="check-summary"></p>
+                    </div>
+                    <div class="buttons">
+                        <button type="button" class="button" id="quick-check">Snel controleren</button>
+                        <button type="button" class="button" id="full-check">Alles controleren</button>
+                    </div>
+                </div>
+                <p class="small">Snel controleren slaat de proeven met de agent over. Alles controleren laat de agent echt werken en duurt enkele minuten.</p>
+                <details id="check-details" hidden>
+                    <summary>Bekijk alle punten</summary>
+                    <div class="check-groups" id="check-groups"></div>
+                </details>
+            </section>
+        </main>
+    </div>
+</body>
+</html>

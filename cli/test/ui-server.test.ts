@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import http from "node:http";
+import { UI_FILES } from "../src/generated/assets.ts";
+import { JobRunner } from "../src/ui/job.ts";
+import { startUiServer, type UiServer } from "../src/ui/server.ts";
+import type { UiStatus } from "../src/ui/status.ts";
+
+const TOKEN = "the-right-token";
+const STATUS = { toolVersion: "1.2.3" } as UiStatus;
+
+let server: UiServer;
+let startedCommands: string[][] = [];
+
+beforeEach(() => {
+    startedCommands = [];
+    const jobs = new JobRunner((args) => {
+        startedCommands.push(args);
+        return new Promise(() => {});
+    });
+    server = startUiServer({ files: UI_FILES, token: TOKEN, jobs, readStatus: async () => STATUS });
+});
+
+afterEach(async () => {
+    await server.stop();
+});
+
+interface Answer {
+    status: number;
+    headers: http.IncomingHttpHeaders;
+    body: string;
+}
+
+// node:http instead of fetch, which does not let a test choose the Host header.
+function send(method: string, path: string, headers: Record<string, string>, body = ""): Promise<Answer> {
+    return new Promise((resolve, reject) => {
+        const request = http.request({ host: "127.0.0.1", port: server.port, method, path, headers }, (response) => {
+            let text = "";
+            response.setEncoding("utf8");
+            response.on("data", (part: string) => {
+                text += part;
+            });
+            response.on("end", () => {
+                resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text });
+            });
+        });
+        request.on("error", reject);
+        request.end(body);
+    });
+}
+
+function rightHeaders(): Record<string, string> {
+    return { Host: `127.0.0.1:${server.port}`, Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
+}
+
+test("the page and its files load without a token, and only from this server", async () => {
+    for (const path of ["/", "/app.js", "/situation.js", "/texts.js", "/style.css", "/icon.svg"]) {
+        const answer = await send("GET", path, { Host: `localhost:${server.port}` });
+        expect(answer.status).toBe(200);
+        expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
+        expect(answer.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+        expect(answer.headers["cache-control"]).toBe("no-store");
+    }
+    expect((await send("GET", "/../package.json", rightHeaders())).status).toBe(404);
+});
+
+test("the status needs the token", async () => {
+    const host = `127.0.0.1:${server.port}`;
+    expect((await send("GET", "/api/status", { Host: host })).status).toBe(401);
+    expect((await send("GET", "/api/status", { Host: host, Authorization: "Bearer wrong" })).status).toBe(401);
+    expect((await send("GET", `/api/status?token=${TOKEN}`, { Host: host })).status).toBe(401);
+
+    const answer = await send("GET", "/api/status", rightHeaders());
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.body)).toEqual(STATUS);
+});
+
+test("a request with the name of another site is refused, also with the token", async () => {
+    for (const host of [`evil.example:${server.port}`, "127.0.0.1", `127.0.0.1:${server.port + 1}`]) {
+        expect((await send("GET", "/api/status", { ...rightHeaders(), Host: host })).status).toBe(403);
+        expect((await send("GET", "/", { Host: host })).status).toBe(403);
+    }
+    for (const origin of ["https://evil.example", "null", `http://127.0.0.1:${server.port + 1}`]) {
+        expect((await send("POST", "/api/job", { ...rightHeaders(), Origin: origin }, '{"name": "stop"}')).status).toBe(403);
+    }
+    expect(startedCommands).toEqual([]);
+});
+
+test("a job starts by its name, one at a time", async () => {
+    const headers = { ...rightHeaders(), Origin: `http://127.0.0.1:${server.port}` };
+    expect((await send("POST", "/api/job", headers, '{"name": "start"}')).status).toBe(202);
+    expect((await send("POST", "/api/job", headers, '{"name": "stop"}')).status).toBe(409);
+    expect(startedCommands).toEqual([["up"]]);
+
+    const answer = JSON.parse((await send("GET", "/api/job", headers)).body);
+    expect(answer.job.name).toBe("start");
+    expect(answer.job.finishedAt).toBeNull();
+    expect(answer.lastCheck).toBeNull();
+});
+
+test("a wrong job starts nothing", async () => {
+    const headers = rightHeaders();
+    for (const body of ['{"name": "exec"}', '{"name": ["start"]}', "[]", "null", "{", ""]) {
+        expect((await send("POST", "/api/job", headers, body)).status).toBe(400);
+    }
+    expect((await send("POST", "/api/job", { ...headers, "Content-Type": "text/plain" }, '{"name": "start"}')).status).toBe(415);
+    expect((await send("POST", "/api/job", { ...headers, Authorization: "" }, '{"name": "start"}')).status).toBe(401);
+    expect((await send("POST", "/api/job", headers, `{"name": "${"x".repeat(70_000)}"}`)).status).toBe(413);
+    expect(startedCommands).toEqual([]);
+});
+
+test("only a request with the token counts as use", async () => {
+    const before = server.lastUsedAt();
+    await Bun.sleep(5);
+    await send("GET", "/", { Host: `127.0.0.1:${server.port}` });
+    await send("GET", "/api/job", { Host: `127.0.0.1:${server.port}` });
+    expect(server.lastUsedAt()).toBe(before);
+    await send("GET", "/api/job", rightHeaders());
+    expect(server.lastUsedAt()).toBeGreaterThan(before);
+});

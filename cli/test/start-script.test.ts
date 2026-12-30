@@ -10,6 +10,7 @@ const checkoutEntries = [
     "bin/local-llm",
     "cli/scripts",
     "cli/src",
+    "cli/ui",
     "compose.yaml",
     "compose.agent.yaml",
     "compose.ssh-config.yaml",
