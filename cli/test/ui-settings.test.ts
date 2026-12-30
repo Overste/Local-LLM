@@ -122,13 +122,21 @@ test("the tests of the projects are saved together", () => {
     expect(saveOnPage({ testCommands: [] }).testCommands).toEqual({});
 });
 
-test("the rules of the projects and the protected files are saved", () => {
+// The host of these tests is a Linux one, and a real file on Windows has no Linux path.
+test.skipIf(process.platform === "win32")("the rules of the projects are saved", () => {
     const rulesFile = path.join(tempDir, "shop-rules.md");
     fs.writeFileSync(rulesFile, "Use tabs.");
-    config = saveOnPage({ projectRules: [{ project: "shop", value: rulesFile }], protectedFiles: "LICENSE\n\n *.sql \n" });
+    config = saveOnPage({ projectRules: [{ project: "shop", value: rulesFile }] });
     expect(config.projectRules).toEqual({ shop: rulesFile });
+});
+
+test("the protected files are saved, one on each line", () => {
+    config = saveOnPage({ protectedFiles: "LICENSE\n\n *.sql \n" });
     expect(config.protectedFiles).toEqual(["LICENSE", "*.sql"]);
     expect(makeDraft(config).protectedFiles).toBe("LICENSE\n*.sql");
+});
+
+test("the rules of a project need the full path of a file", () => {
     expect(errorOf("projectRules", [{ project: "shop", value: "rules.md" }])).toContain("volledige pad");
     expect(errorOf("projectRules", [{ project: "shop", value: "" }])).toContain("regels van shop");
 });

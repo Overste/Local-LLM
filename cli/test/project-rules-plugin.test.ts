@@ -45,7 +45,8 @@ async function rulesIn(directory: string, rulesByProject: Record<string, string>
     return event.system.map((part) => part.text);
 }
 
-test("a project gets its own rules, also in a folder of the project", async () => {
+// The plugin runs in a Linux container.
+test.skipIf(process.platform === "win32")("a project gets its own rules, also in a folder of the project", async () => {
     const rules = { shop: "Use tabs.\n", blog: "Use spaces." };
     for (const directory of ["/projects/shop", "/projects/shop/src"]) {
         const texts = await rulesIn(directory, rules);

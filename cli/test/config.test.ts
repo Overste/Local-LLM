@@ -280,6 +280,13 @@ test("projectRules names a file with a full path for a folder in the projects fo
     expect(() => parse({ shop: "rules.md" })).toThrow(/projectRules must hold the full path of a file for "shop"/);
 });
 
+test("projectRules takes a Windows path on Windows", () => {
+    const projectRules = { shop: "C:\\Rules\\shop.md" };
+    const config = { ...validConfig, projectsDir: "C:\\Projects", projectRules };
+    expect(parseConfig(config, "config.json", windowsHost).projectRules).toEqual(projectRules);
+    expect(() => parseConfig({ ...validConfig, projectRules }, "config.json", linuxHost)).toThrow(/full path of a file for "shop"/);
+});
+
 test("protectedFiles holds names and paths that stay in the project", () => {
     const parse = (protectedFiles: unknown) => parseConfig({ ...validConfig, protectedFiles }, "/x/config.json", linuxHost).protectedFiles;
     expect(parse(undefined)).toEqual([]);

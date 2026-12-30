@@ -122,6 +122,10 @@ test("a field that does not exist is refused, also one that every object has", (
 test("a project name with dots is one name", () => {
     expect(set("testCommands.group/my.app", "npm test").saved).toBe(true);
     expect(readConfig()).toEqual({ ...validConfig, testCommands: { "group/my.app": "npm test" } });
+});
+
+// The host of these tests is a Linux one, and a real file on Windows has no Linux path.
+test.skipIf(process.platform === "win32")("the rules of a project are saved, and a file that does not exist is not", () => {
     const rulesFile = path.join(tempDir, "rules.md");
     fs.writeFileSync(rulesFile, "Use tabs.");
     expect(set("projectRules.group/my.app", rulesFile).saved).toBe(true);
