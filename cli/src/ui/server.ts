@@ -6,6 +6,7 @@ import { formatError, HarnessError } from "../output.ts";
 import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
+import type { JetBrainsChange } from "./jetbrains.ts";
 import { isJobName, type JobRunner, type SetupAnswers } from "./job.ts";
 import type { ModelManager } from "./models.ts";
 import { isSettingChanges, type FieldProblem, type SaveAnswer, type UiSettings } from "./settings.ts";
@@ -21,6 +22,7 @@ export interface UiServerOptions {
     readSettings: () => Promise<UiSettings>;
     readHelp: () => UiHelp;
     listFolder: (path: string | null) => FolderList;
+    addToJetBrains: () => JetBrainsChange;
     models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
     readInstall: () => Promise<UiInstall>;
@@ -94,12 +96,16 @@ function fileResponse(files: EmbeddedFile[], urlPath: string): Response {
     return new Response(file.content, { headers: { ...SECURITY_HEADERS, "Content-Type": CONTENT_TYPES[extension] } });
 }
 
-// The value of one name in the JSON object that the page sends.
-async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
-    // A form on another site cannot send this content type without asking first.
+// A form on another site cannot send this content type without asking first.
+function requireJson(request: Request): void {
     if (request.headers.get("Content-Type") !== "application/json") {
         throw new RequestError(415, "send application/json");
     }
+}
+
+// The value of one name in the JSON object that the page sends.
+async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
+    requireJson(request);
     let body: unknown;
     try {
         body = await request.json();
@@ -220,6 +226,10 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/folders" && request.method === "GET") {
         return jsonResponse(200, options.listFolder(new URL(request.url).searchParams.get("path")));
+    }
+    if (urlPath === "/api/help/jetbrains" && request.method === "POST") {
+        requireJson(request);
+        return jsonResponse(200, options.addToJetBrains());
     }
     if (urlPath === "/api/job" && request.method === "GET") {
         return jsonResponse(200, { job: options.jobs.currentJob, lastCheck: options.jobs.lastCheck });

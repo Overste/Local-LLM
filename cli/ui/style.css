@@ -1062,3 +1062,11 @@ progress::-moz-progress-bar {
 .install legend {
     padding: 0;
 }
+
+.file-change {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+    margin-top: 12px;
+}

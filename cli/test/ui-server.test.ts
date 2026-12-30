@@ -17,6 +17,7 @@ const STATUS = { toolVersion: "1.2.3" } as UiStatus;
 
 const INSTALL = { projectsDir: "/home/ann/Projects" } as UiInstall;
 
+let jetBrainsWrites = 0;
 let savedChanges: unknown[] = [];
 
 let server: UiServer;
@@ -25,6 +26,7 @@ let startedCommands: string[][] = [];
 beforeEach(() => {
     startedCommands = [];
     savedChanges = [];
+    jetBrainsWrites = 0;
     const jobs = new JobRunner((args) => {
         startedCommands.push(args);
         return new Promise(() => {});
@@ -42,6 +44,10 @@ beforeEach(() => {
             throw new HarnessError("the config is broken", "repair it");
         },
         saveRules: () => {},
+        addToJetBrains: () => {
+            jetBrainsWrites += 1;
+            return { backupPath: "/home/ann/.jetbrains/acp.json.backup-1" };
+        },
         readInstall: async () => INSTALL,
         checkInstall: (answers) => (answers.projectsDir === "/etc" ? [{ field: "projectsDir", what: "refused", fix: null }] : []),
         saveSettings: (changes) => {
@@ -203,4 +209,16 @@ test("an installation starts with right answers only", async () => {
     expect(JSON.parse(started.body)).toEqual({ started: true });
     expect(startedCommands).toEqual([["setup", "--yes", "--projects-dir=/srv/work", "--model=gemma4:e4b"]]);
     expect((await send("POST", "/api/install", headers, JSON.stringify({ answers }))).status).toBe(409);
+});
+
+test("the file of JetBrains changes only after a request with the token", async () => {
+    const headers = rightHeaders();
+    expect((await send("POST", "/api/help/jetbrains", { ...headers, Authorization: "" }, "{}")).status).toBe(401);
+    expect((await send("POST", "/api/help/jetbrains", { ...headers, "Content-Type": "text/plain" }, "{}")).status).toBe(415);
+    expect((await send("GET", "/api/help/jetbrains", headers)).status).toBe(404);
+    expect(jetBrainsWrites).toBe(0);
+
+    const answer = await send("POST", "/api/help/jetbrains", headers, "{}");
+    expect(JSON.parse(answer.body)).toEqual({ backupPath: "/home/ann/.jetbrains/acp.json.backup-1" });
+    expect(jetBrainsWrites).toBe(1);
 });
