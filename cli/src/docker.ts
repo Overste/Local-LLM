@@ -42,6 +42,8 @@ export interface ComposeContext {
     filesDir: string;
     runDir: string;
     userIds: UserIds | null;
+    // The languages that the projects use, besides those in the config: see found-languages.ts.
+    foundLanguages: string[];
 }
 
 const DOCKER_INFO_COMMAND = 'docker info --format "{{json .}}"';
@@ -182,7 +184,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         WINDOWS_PROJECTS_DIR: context.projectsDir,
         CONTAINER_USER: containerUser(runtime, host, context.userIds),
         TZ: config.timeZone,
-        EXTRA_PACKAGES: extraPackages(config.languages),
+        EXTRA_PACKAGES: extraPackages([...config.languages, ...context.foundLanguages]),
         RUN_DIR: context.runDir,
         FOUND_CODE: foundCode,
         TEST_SOCKET: testSocket,

@@ -58,7 +58,7 @@ export const MORE_SECTIONS = [
     },
     {
         title: "Extra talen",
-        explanation: "Node, PHP en Python zitten er altijd in. Een extra taal maakt de container groter, en de eerstvolgende start duurt langer.",
+        explanation: "Node, PHP en Python zitten er altijd in. Go, Java, Ruby en Rust komen er vanzelf bij als een project ze gebruikt. Kies hier alleen een taal die er altijd in moet zitten.",
         fields: [
             {
                 name: "languages",

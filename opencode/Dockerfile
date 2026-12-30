@@ -26,7 +26,7 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# The runtimes of the languages in the config, such as golang-go for Go, so the
+# The runtimes of the extra languages, such as golang-go for Go, so the
 # agent can run and test that code. The CLI passes only package names from its
 # own list (cli/src/language-packs.ts). A separate layer: the one above stays
 # cached when the languages change.
@@ -70,7 +70,7 @@ COPY py-lint json-lint yaml-lint sh-lint /usr/local/bin/
 RUN chmod 755 /usr/local/bin/py-lint /usr/local/bin/json-lint /usr/local/bin/yaml-lint /usr/local/bin/sh-lint
 
 # Syntax checks for Go and Ruby. Each says "Not checked" when its language is
-# not among the languages in the config.
+# not in the image.
 COPY go-lint rb-lint /usr/local/bin/
 RUN chmod 755 /usr/local/bin/go-lint /usr/local/bin/rb-lint
 

@@ -86,7 +86,7 @@ services:
       args:
         OPENCODE_VERSION: ${OPENCODE_VERSION}
         NODE_IMAGE_TAG: ${NODE_IMAGE_TAG}
-        # The Debian packages of the languages in the config, such as golang-go: see
+        # The Debian packages of the extra languages, such as golang-go: see
         # cli/src/language-packs.ts. Empty by default.
         EXTRA_PACKAGES: ${EXTRA_PACKAGES}
     user: ${CONTAINER_USER}

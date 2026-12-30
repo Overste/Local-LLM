@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { configFilePath } from "../config.ts";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, hasTestCommands, runCompose, type ComposeContext } from "../docker.ts";
+import { updateFoundLanguages } from "../found-languages.ts";
 import { pathFor, type HostInfo } from "../host.ts";
 import {
     createOllamaModel,
@@ -54,9 +55,9 @@ function runComposeOrThrow(context: ComposeContext, args: string[]): void {
 }
 
 export async function runUp(host: HostInfo): Promise<void> {
-    const context = prepareRun(host, runCommand);
-    const config = context.config;
     const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
+    const context = updateFoundLanguages(prepareRun(host, runCommand), sshConfigExists, runCommand);
+    const config = context.config;
 
     if (context.runtime.kind === "other") {
         info(runtimeOtherNote(context.runtime.operatingSystem));

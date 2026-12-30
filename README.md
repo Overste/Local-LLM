@@ -60,8 +60,8 @@ those come from the tool's code and config.
    project cannot replace these rules: OpenCode in the container reads no
    config from it.
 5. **A syntax check.** After each edit of a PHP, TypeScript, JavaScript,
-   Python, JSON, YAML or shell file, and of a Go or Ruby file when
-   [`languages`](#configuration) holds that language, the agent sees the
+   Python, JSON, YAML or shell file, and of a Go or Ruby file when the
+   container [has that language](#configuration), the agent sees the
    syntax errors in the result of its edit.
 6. **No cloud.** OpenCode's own cloud providers are turned off, so a wrong
    pick in the model menu cannot send code out. Ollama runs a model whose
@@ -608,7 +608,7 @@ checkout, see [Run from source](#run-from-source).
 | `rulesFile` | The path of your coding rules, or `null` |
 | `timeZone` | The time zone of the container |
 | `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare` and `foundCode`. See below |
-| `languages` | Extra runtimes in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. Optional; empty by default |
+| `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
 | `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
 `LOCAL_LLM_CONFIG_OVERRIDE` names a JSON file whose fields replace the ones in
@@ -625,18 +625,23 @@ After a change of the model, `contextTokens`, `ollamaBase`, `sampling`, `draftTo
 `testCommands`, run `up`.
 
 The container always holds Node, PHP and Python, for the agent's commands and
-the syntax checks. `languages` adds the runtime of another language, so the
-agent can also build, run and test that code:
+the syntax checks. Another language is added when one of your projects uses it,
+so the agent can also build, run and test that code:
 
-| Language | Debian packages | Syntax check after each edit |
-|---|---|---|
-| `go` | `golang-go` | `go-lint` (`gofmt -e`) |
-| `java` | `default-jdk-headless`, `maven` | none |
-| `ruby` | `ruby` | `rb-lint` (`ruby -c`) |
-| `rust` | `rustc`, `cargo` | none |
+| Language | Added for a project with | Debian packages | Syntax check after each edit |
+|---|---|---|---|
+| `go` | `go.mod` | `golang-go` | `go-lint` (`gofmt -e`) |
+| `java` | `pom.xml` | `default-jdk-headless`, `maven` | none |
+| `ruby` | `Gemfile` | `ruby` | `rb-lint` (`ruby -c`) |
+| `rust` | `Cargo.toml` | `rustc`, `cargo` | none |
 
-The image is built anew with these packages at the next run, which takes a few
-minutes and a few hundred MB per language. The container still has no
+`up` and `opencode` look for these files in the projects folder and up to two
+folders deep, such as `shop/backend/go.mod`. When the languages changed, they
+build the image anew, which takes a few minutes and a few hundred MB per language.
+Without internet that fails, and OpenCode starts without the new language. An
+editor uses what the last `up` or `opencode` found. `languages` names the ones
+that must always be there, also without such a file, for example for a project
+with Gradle. The container still has no
 internet: a build that downloads dependencies, such as `go mod download`,
 `cargo fetch` or Maven, fails there. Fetch them on your computer first, into
 the project, such as with `go mod vendor` or `cargo vendor`. Without its

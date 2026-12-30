@@ -4,6 +4,7 @@ import os from "node:os";
 import { TOOL_NAME } from "../constants.ts";
 import { composeFileArgs, containerProjectsDir, runCompose, runComposeFiltered, runComposeInteractive } from "../docker.ts";
 import type { ComposeContext } from "../docker.ts";
+import { updateFoundLanguages } from "../found-languages.ts";
 import { pathFor } from "../host.ts";
 import type { HostInfo } from "../host.ts";
 import { HarnessError, info } from "../output.ts";
@@ -268,9 +269,10 @@ export async function runInContainer(
     interactive: boolean,
     chooseWorkdir: WorkdirChooser,
     needsModel: boolean,
+    looksForLanguages: boolean,
     composeRunner: (context: ComposeContext, args: string[]) => Promise<number>,
 ): Promise<number> {
-    const context = prepareRun(host, runCommand);
+    let context = prepareRun(host, runCommand);
     const sshConfigExists = existsSync(pathFor(host).join(host.homeDir, ".ssh", "config"));
 
     let workdir = containerProjectsDir(context.projectsDir, host);
@@ -281,6 +283,10 @@ export async function runInContainer(
 
     if (needsModel) {
         checkProxyRuns(context, sshConfigExists, runCommand);
+    }
+
+    if (looksForLanguages) {
+        context = updateFoundLanguages(context, sshConfigExists, runCommand);
     }
 
     removeLeftoverContainers(host);
@@ -304,14 +310,14 @@ export function runOpencode(host: HostInfo, args: string[]): Promise<number> {
         }
         return project;
     };
-    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, chooseProject, true, runComposeInteractive);
+    return runInContainer(host, [REQUIRE_HARNESS, "opencode", ...args], process.stdin.isTTY === true, chooseProject, true, true, runComposeInteractive);
 }
 
 // Editors talk ACP over stdin and stdout, so nothing else may write to stdout. Both pass
 // through the filter in acp-filter.ts, on the host: any process in the container can write
 // to the container's stdout, past the bridge.
 export function runAcp(host: HostInfo): Promise<number> {
-    return runInContainer(host, acpCommand(), false, useProjectsDir, true, runComposeFiltered);
+    return runInContainer(host, acpCommand(), false, useProjectsDir, true, false, runComposeFiltered);
 }
 
 // For the eval and the tests: runs any command in the opencode container.
@@ -328,5 +334,5 @@ export function runExec(host: HostInfo, args: string[]): Promise<number> {
     if (command.length === 0) {
         throw new HarnessError("exec needs a command to run", `usage: ${EXEC_USAGE}`);
     }
-    return runInContainer(host, command, process.stdin.isTTY === true, () => workdirOnHost, false, runComposeInteractive);
+    return runInContainer(host, command, process.stdin.isTTY === true, () => workdirOnHost, false, false, runComposeInteractive);
 }

@@ -45,6 +45,7 @@ function windowsContext(projectsDir: string): ComposeContext {
         filesDir: "/files",
         runDir: "/run-dir",
         userIds: null,
+        foundLanguages: [],
     };
 }
 
@@ -57,6 +58,7 @@ function linuxContext(projectsDir: string): ComposeContext {
         filesDir: "/files",
         runDir: "/run-dir",
         userIds: { uid: 1000, gid: 1000 },
+        foundLanguages: [],
     };
 }
 
@@ -119,11 +121,13 @@ test("the image versions come from the constants", () => {
     expect(environment.NGINX_IMAGE_TAG).toBe("1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce");
     expect(environment.OPENCODE_VERSION).toBe("2.6.7");
 });
-test("EXTRA_PACKAGES holds the Debian packages of the languages in the config", () => {
+test("EXTRA_PACKAGES holds the Debian packages of the languages in the config and those of the projects", () => {
     const context = linuxContext("/home/ann/Projects");
     expect(composeEnvironment(context).EXTRA_PACKAGES).toBe("");
     const withGo = { ...context, config: { ...context.config, languages: ["go"] } };
     expect(composeEnvironment(withGo).EXTRA_PACKAGES).toBe("golang-go");
+    const withFoundLanguages = { ...withGo, foundLanguages: ["go", "ruby"] };
+    expect(composeEnvironment(withFoundLanguages).EXTRA_PACKAGES).toBe("golang-go ruby");
 });
 test("FOUND_CODE follows harness.foundCode", () => {
     const context = linuxContext("/home/ann/Projects");
