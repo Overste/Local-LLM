@@ -3,7 +3,7 @@ import { findConfigProblems, findOverrideProblems, findTimeZoneProblem, findUnkn
 import type { HostInfo } from "../host.ts";
 import { validateProjectsDir } from "../network-drive.ts";
 import { HarnessError } from "../output.ts";
-import { checkTunnelFiles, readRulesFile, toolPaths } from "../prepare.ts";
+import { checkTunnelFiles, readProjectRules, readRulesFile, toolPaths } from "../prepare.ts";
 import { runCommand, type CommandRunner } from "../process-runner.ts";
 
 export interface ConfigReport {
@@ -52,6 +52,9 @@ export function findPathErrors(config: HarnessConfig, host: HostInfo, runCommand
     });
     collectError(errors, "rulesFile", () => {
         readRulesFile(host, config);
+    });
+    collectError(errors, "projectRules", () => {
+        readProjectRules(host, config);
     });
     const tunnel = config.tunnel;
     if (tunnel !== null) {

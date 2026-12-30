@@ -124,6 +124,15 @@ test("a project name with dots is one name", () => {
     expect(readConfig()).toEqual({ ...validConfig, testCommands: { "group/my.app": "npm test" } });
 });
 
+// The host of these tests is a Linux one, and a real file on Windows has no Linux path.
+test.skipIf(process.platform === "win32")("the rules of a project are saved, and a file that does not exist is not", () => {
+    const rulesFile = path.join(tempDir, "rules.md");
+    fs.writeFileSync(rulesFile, "Use tabs.");
+    expect(set("projectRules.group/my.app", rulesFile).saved).toBe(true);
+    expect(readConfig()).toMatchObject({ projectRules: { "group/my.app": rulesFile } });
+    expect(set("projectRules.shop", path.join(tempDir, "missing.md")).saved).toBe(false);
+});
+
 test("a text field keeps text that looks like JSON, and null only where a field may be null", () => {
     expect(parseFieldValue("model.name", "42")).toBe("42");
     expect(parseFieldValue("testCommands.my-app", "true")).toBe("true");
@@ -146,6 +155,8 @@ test("up is needed for what it builds or starts, not for what OpenCode reads at 
     expect(needsUpAfter("harness.steps.build", "80")).toBe(false);
     expect(needsUpAfter("projectsDir", "/srv/other")).toBe(false);
     expect(needsUpAfter("testCommands.my-app", "npm test")).toBe(true);
+    expect(needsUpAfter("harness.testMinutes", "20")).toBe(true);
+    expect(needsUpAfter("harness.reasoningEffort.plan", "high")).toBe(false);
     // The test runner now sees the projects folder too.
     expect(needsUpAfter("projectsDir", "/srv/projects")).toBe(true);
     // Removing the last test command stops the test runner.

@@ -476,6 +476,12 @@ details.form-card {
     font-weight: 400;
 }
 
+textarea.field {
+    padding: 10px 12px;
+    line-height: 1.5;
+    resize: vertical;
+}
+
 .field:not(.mono) {
     font-family: inherit;
 }
@@ -528,14 +534,18 @@ textarea.field {
     accent-color: var(--blue);
 }
 
-.test-rows {
+.project-rows-label {
+    margin-bottom: 10px;
+}
+
+.project-rows {
     display: flex;
     flex-direction: column;
     gap: 18px;
     align-items: flex-start;
 }
 
-.test-row {
+.project-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
     gap: 12px;
@@ -797,12 +807,12 @@ progress::-moz-progress-bar {
 }
 
 @media (max-width: 860px) {
-    .test-row {
+    .project-row {
         grid-template-columns: minmax(0, 1fr);
         justify-items: start;
     }
 
-    .test-row label {
+    .project-row label {
         width: 100%;
     }
 

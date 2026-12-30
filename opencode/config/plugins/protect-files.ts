@@ -21,13 +21,15 @@
 // And it refuses a new http(s) URL in the "$schema" of a JSON file: an editor on the user's
 // computer fetches that URL from the internet, and the URL could carry the user's code.
 //
+// And it refuses the files that the user names in protectedFiles of the config.
+//
 // This hook runs before the tool, so it also refuses the lower-case paths that the edit rules
 // refuse. Keep protectedNames, protectedPrefixes and protectedSuffixes the same as the files
 // denied there: cli/test/assets.test.ts checks it.
 
 import { Plugin } from "@opencode/plugin";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 
 // A path is refused when one of its names is one of these, in any letter case.
 const protectedNames = [
@@ -428,6 +430,35 @@ function realPathRefusalReason(filePath: string, projectDirectory: string): stri
     return null;
 }
 
+// The protectedFiles of the config, which the CLI sets in compose.yaml. Read at each call: an error
+// here then refuses the call, while an error at the start could leave OpenCode without this plugin.
+function readUserPatterns(): string[] {
+    return JSON.parse(process.env.LOCAL_LLM_PROTECTED_FILES ?? "[]") as string[];
+}
+
+// True when the path holds a file or folder that the pattern names, in any letter case, such as
+// "LICENSE", "*.sql" or "config/secrets". A * stands for any part of one name.
+function matchesUserPattern(pathInProject: string, pattern: string): boolean {
+    const escapedParts = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp(`(^|/)${escapedParts.join("[^/]*")}(/|$)`, "i").test(pathInProject);
+}
+
+// Returns why the user does not want this file changed, or null when nothing is said about it. Looks
+// at the path itself and at where it leads after each symbolic link. Call it for a path that
+// realPathRefusalReason accepted: those links can be followed, and lead into the project.
+function userRefusalReason(filePath: string, projectDirectory: string): string | null {
+    const pathsInProject = [relative(projectDirectory, resolve(projectDirectory, filePath))];
+    for (const writtenPath of writtenPaths(filePath, projectDirectory)) {
+        pathsInProject.push(relative(realpathSync.native(projectDirectory), realTargetPath(writtenPath)));
+    }
+    for (const pattern of readUserPatterns()) {
+        if (pathsInProject.some((pathInProject) => matchesUserPattern(pathInProject, pattern))) {
+            return `the user protects "${pattern}" in the config of local-llm`;
+        }
+    }
+    return null;
+}
+
 export default Plugin.define({
     id: "protect-files",
     async setup(ctx) {
@@ -449,6 +480,9 @@ export default Plugin.define({
                 let reason = refusalReason(filePath);
                 if (reason === null) {
                     reason = realPathRefusalReason(filePath, projectDirectory);
+                }
+                if (reason === null) {
+                    reason = userRefusalReason(filePath, projectDirectory);
                 }
                 if (reason !== null) {
                     throw new Error(`Permission denied: ${filePath}: ${reason}. Only the user may change it.`);

@@ -475,7 +475,18 @@ OpenCode in the container reads no rules or config from a project: no
 `AGENTS.md`, no `opencode.json(c)` and no `.opencode` folder with agents,
 commands or skills. A repository from someone else could otherwise replace
 `build` with an agent that runs every command without asking, and turn off
-the plugins. Put the rules of one project in your coding rules as well.
+the plugins.
+
+For rules of one project, write them in a file of their own, also outside the
+projects folder, and name it in `projectRules` in the config:
+
+```sh
+local-llm config set projectRules.my-app ~/rules/my-app.md
+```
+
+The agents then get those rules after your general ones, when OpenCode works in
+that project or a folder in it. When it works in the projects folder itself, they
+get only the general rules. A change applies from the next start of OpenCode.
 
 ## Commands
 
@@ -566,7 +577,7 @@ names every wrong field in one run and says how to fix it:
 ERROR  /home/ann/.config/local-llm/config.json: model.port must be an integer from 1 to 65535, not "11434"
        fix: set model.port to the port of your model server, by default 11434 for Ollama; a number has no quotes
 WARN   /home/ann/.config/local-llm/config.json: langauges is not a setting, so it changes nothing
-       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, harness
+       fix: remove it, or correct its name; the names here are projectsDir, model, tunnel, rulesFile, timeZone, languages, testCommands, projectRules, protectedFiles, harness
 
 1 error, 1 warning
 ```
@@ -610,8 +621,10 @@ checkout, see [Run from source](#run-from-source).
 | `tunnel.sshKey` | The tunnel's key, by default `~/.ssh/local-llm-tunnel` |
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
+| `projectRules` | The file with the rules of one project, such as `{"my-app": "/home/ann/rules/my-app.md"}`. Optional; empty by default. See [Your coding rules](#your-coding-rules) |
+| `protectedFiles` | Files that no agent may write, such as `["LICENSE", "*.sql", "config/secrets"]`. Optional; empty by default. See [the harness](#the-harness) |
 | `timeZone` | The time zone of the container |
-| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare` and `foundCode`. See below |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
 | `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
 | `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
@@ -687,6 +700,9 @@ that is left out keeps its default:
 | `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
 | `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
 | `foundCode` | `true` | `true` or `false` | Whether `build` and `plan` start with the code that a search finds for your first message. See [the harness](#the-harness) |
+| `reasoningEffort.build`, `.plan`, `.explore`, `.review` | `null` | as `model.reasoningEffort` | How long one agent thinks, such as `high` for `plan` and `none` for `build`. `null` keeps `model.reasoningEffort` |
+| `memoryGigabytes` | 8 | 2 to 256 | The most memory of the container, and of the one that runs the tests. Stay below the memory of your computer, or the limit protects nothing |
+| `testMinutes` | 5 | 1 to 120 | A run of a command in `testCommands` stops after this time |
 
 For example, for a model with 131072 tokens of context:
 
@@ -701,7 +717,8 @@ For example, for a model with 131072 tokens of context:
 
 The steps go into the `steps:` line of each agent file, which the CLI writes
 to the run folder with every other line unchanged; the permission rules of the
-agents are not configurable. A change applies at the next run of OpenCode. A command keeps its last
+agents are not configurable. A change applies at the next run of OpenCode, and for the
+tests after `up`. A command keeps its last
 lines, where a test run shows its result; other tools keep their first. The
 full output stays in a file in the container. `read` is not cut this way: it
 reads a long file in parts.
@@ -801,7 +818,8 @@ a copy and has no network at all. See [Security](#security).
   Debian's `php-cli`.
 - A test that failed before the change is reported too. The agent is told to
   leave it and to tell you.
-- A run stops after 5 minutes. Name a faster command for a slow suite.
+- A run stops after 5 minutes. Name a faster command for a slow suite, or set
+  `harness.testMinutes` in the config higher.
 - The first run copies the whole project, with its dependencies, to a Docker
   volume. Later runs copy what changed.
 
@@ -849,7 +867,11 @@ except:
   - each name that starts with `mise.` or `.mise`: mise runs their hooks when
     you enter the folder;
   - `.pdbrc`, `.irbrc` and `.pryrc`: the Python and Ruby debuggers and
-    consoles run them when they start in the folder.
+    consoles run them when they start in the folder;
+- what you name in `protectedFiles` in the config, in every project: a name such
+  as `LICENSE`, a `*` for a part of a name, such as `*.sql`, or a path such as
+  `config/secrets`. A folder counts with everything in it. An agent can still read
+  these files, and a command that you approve can still change them.
 
 Change those files yourself.
 
@@ -1465,7 +1487,7 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   projects folder they can only write to folders in memory, such as `/tmp`
   and the home folder, which are empty at each start. A limit of 1024
   processes stops a command that starts processes without end. A limit of
-  8 GB of memory, and of 1 GB for `/tmp` and for the home folder, stops one
+  8 GB of memory (`harness.memoryGigabytes`), and of 1 GB for `/tmp` and for the home folder, stops one
   that fills the memory, which the model server and your computer also need:
   the kernel stops the command, which then ends with exit code 137, or the
   write fails because the folder is full. There is no CPU limit: rootless Docker
@@ -1475,7 +1497,7 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   container `test-runner`, which has no network, not even the one to the model,
   sees the projects folder read-only and runs the tests in a copy. It has the
   same limits as the OpenCode container: no capabilities, a read-only root, 1024
-  processes and 8 GB of memory. The agent reaches it only through a unix socket,
+  processes and the same memory. The agent reaches it only through a unix socket,
   and can only name files: the command comes from your config. That command
   does run files of the project that the agent may change, such as a script in
   `package.json`. What a test prints, the agent reads. The copies have no size
