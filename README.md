@@ -311,7 +311,12 @@ Other machines can use this model through the tunnel: see
 The editor starts `local-llm acp`, and talks to OpenCode in its container
 over ACP, the protocol editors use for external agents. `setup` prints each
 snippet below, with the path of the executable filled in. It does not edit
-your settings: they hold your own preferences and comments.
+your settings: they hold your own preferences and comments. Only the file of
+JetBrains, which holds nothing but agents, can be changed for you: under Hulp
+(Help) on [the page in your browser](#the-page-in-your-browser), after you
+confirm it. Your other agents stay, and the old file stays next to it as
+`acp.json.backup-<time>`. A file that is not plain JSON is left alone. In WSL
+there is no such button, because an IDE on Windows reads another file.
 
 | Editor | Where the snippet goes |
 |---|---|
@@ -577,7 +582,7 @@ Under WSL, the memory is what WSL may use, not all of the computer.
 
 Hulp (Help) explains how to use the agent, what it may do and what to try when
 something does not work. It has the setting for each [editor](#editors), with a
-button to copy it.
+button to copy it, and for JetBrains a button that puts it in the file.
 
 The command runs until you press Ctrl-C, or until nobody used the page for 30
 minutes. The containers keep running. With `--no-browser` it only prints the
@@ -592,7 +597,8 @@ address.
 - The server refuses a request from another website, and the page loads
   nothing from the internet. Only what you type in the search
   for a model goes to ollama.com.
-- The page can start only those commands and `setup` while there is no config, manage the models in Ollama and change
+- The page can start only those commands and `setup` while there is no config,
+  manage the models in Ollama, add the agent to the file of JetBrains and change
   the config, which has no field that turns off a safety guarantee.
 
 ## Configuration

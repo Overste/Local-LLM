@@ -4,6 +4,7 @@ import type { EditorSnippet } from "../editors.ts";
 import type { HostInfo } from "../host.ts";
 import { runsFromSource } from "../prepare.ts";
 import { wslDistro } from "../wsl.ts";
+import { readJetBrainsState, type JetBrainsState } from "./jetbrains.ts";
 
 export interface EditorHelp {
     editor: string;
@@ -15,6 +16,8 @@ export interface UiHelp {
     editors: EditorHelp[];
     // The settings for an editor on Windows when Local-LLM runs in WSL. Outside WSL it is empty.
     windowsEditors: EditorHelp[];
+    // Whether the file of JetBrains has the agent already.
+    jetBrains: JetBrainsState;
 }
 
 // The program that an editor starts. From source, process.execPath is Bun, so then it is the script
@@ -35,10 +38,11 @@ export function readHelp(host: HostInfo): UiHelp {
         // The page explains the terminal itself.
         .filter((entry) => entry.editor !== "Terminal")
         .map(editorHelp);
+    const jetBrains = readJetBrainsState(host, programPath());
 
     const distro = wslDistro(host);
     if (distro === null) {
-        return { editors, windowsEditors: [] };
+        return { editors, windowsEditors: [], jetBrains };
     }
-    return { editors, windowsEditors: windowsEditorSnippets(programPath(), distro).map(editorHelp) };
+    return { editors, windowsEditors: windowsEditorSnippets(programPath(), distro).map(editorHelp), jetBrains };
 }

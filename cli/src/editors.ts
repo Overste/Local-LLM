@@ -21,6 +21,14 @@ function zedSettingsFile(host: HostInfo): string {
     return hostPath.join(host.homeDir, ".config", "zed", "settings.json");
 }
 
+export function jetBrainsFile(host: HostInfo): string {
+    return pathFor(host).join(host.homeDir, ".jetbrains", "acp.json");
+}
+
+export function jetBrainsAgent(executablePath: string): { command: string; args: string[] } {
+    return { command: executablePath, args: ["acp"] };
+}
+
 function neovimConfigNote(host: HostInfo): string {
     const hostPath = pathFor(host);
     if (host.os === "win32") {
@@ -118,8 +126,6 @@ export function windowsEditorSnippets(executablePath: string, wslDistroName: str
 }
 
 export function editorSnippets(executablePath: string, host: HostInfo): EditorSnippet[] {
-    const hostPath = pathFor(host);
-
     const zedConfig = {
         agent_servers: {
             [agentDisplayName()]: { type: "custom", command: executablePath, args: ["acp"] },
@@ -127,7 +133,7 @@ export function editorSnippets(executablePath: string, host: HostInfo): EditorSn
     };
     const jetbrainsConfig = {
         agent_servers: {
-            [agentDisplayName()]: { command: executablePath, args: ["acp"] },
+            [agentDisplayName()]: jetBrainsAgent(executablePath),
         },
     };
 
@@ -140,7 +146,7 @@ export function editorSnippets(executablePath: string, host: HostInfo): EditorSn
         },
         {
             editor: "JetBrains",
-            settingsFile: hostPath.join(host.homeDir, ".jetbrains", "acp.json"),
+            settingsFile: jetBrainsFile(host),
             snippet: JSON.stringify(jetbrainsConfig, null, 4),
             note: "JetBrains IDEs 2025.3 or later",
         },
