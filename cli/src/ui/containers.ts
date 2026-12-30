@@ -11,7 +11,12 @@ import type { BackgroundCommandRunner } from "../process-runner.ts";
 const LIST_TIMEOUT_MS = 10_000;
 // Docker gives a container 10 seconds to stop before it ends it.
 const RESTART_TIMEOUT_MS = 60_000;
-const LOG_LINES = 100;
+// Read many more lines than shown: an open page asks Ollama something every few seconds, and those
+// lines are left out.
+const READ_LOG_LINES = 10_000;
+const SHOWN_LOG_LINES = 2000;
+// Such as: [GIN] 2026/12/30 - 17:57:50 | 200 |  2.11ms |  172.17.0.1 | GET      "/api/tags"
+const STATUS_REQUEST_PATTERN = /^\[GIN\] .*\| 200 \|.*\| GET\s+"\/api\/(version|tags|ps)"$/;
 const OLLAMA_SERVICE = "ollama";
 
 export interface Container {
@@ -86,12 +91,31 @@ export async function restartContainer(id: string, config: HarnessConfig | null,
     }
 }
 
-export async function readContainerLog(id: string, config: HarnessConfig | null, runner: BackgroundCommandRunner): Promise<string> {
+export interface ContainerLog {
+    // The oldest line first.
+    text: string;
+    // True when successful requests for the state of Ollama are left out. This page makes them itself.
+    leavesOutStatusRequests: boolean;
+}
+
+// output holds the lines of docker logs --timestamps, first all of stdout and then all of stderr.
+// Each line starts with a time of a fixed length, so sorting the lines puts them in order.
+export function parseLog(output: string): ContainerLog {
+    const datedLines = stripVTControlCharacters(output).split("\n").filter((line) => line.trim() !== "");
+    datedLines.sort((first, second) => first.slice(0, first.indexOf(" ")).localeCompare(second.slice(0, second.indexOf(" "))));
+    const lines = datedLines.map((line) => line.slice(line.indexOf(" ") + 1).trimEnd());
+    const shownLines = lines.filter((line) => !STATUS_REQUEST_PATTERN.test(line));
+    return {
+        text: shownLines.slice(-SHOWN_LOG_LINES).join("\n"),
+        leavesOutStatusRequests: shownLines.length < lines.length,
+    };
+}
+
+export async function readContainerLog(id: string, config: HarnessConfig | null, runner: BackgroundCommandRunner): Promise<ContainerLog> {
     const container = await requireContainer(id, config, runner);
-    const result = await runner("docker", ["logs", "--tail", String(LOG_LINES), container.id], LIST_TIMEOUT_MS);
+    const result = await runner("docker", ["logs", "--timestamps", "--tail", String(READ_LOG_LINES), container.id], LIST_TIMEOUT_MS);
     if (result.status !== 0) {
         throw new HarnessError(`\`docker logs\` failed for ${container.service}: ${result.stderr.trim()}`);
     }
-    // Most programs print their errors to stderr, so those come last, where the page opens the log.
-    return stripVTControlCharacters(result.stdout + result.stderr).trim();
+    return parseLog(`${result.stdout}\n${result.stderr}`);
 }

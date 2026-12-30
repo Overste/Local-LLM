@@ -1027,7 +1027,6 @@ progress::-moz-progress-bar {
     display: none;
 }
 
-.container-log,
 .builds-confirm {
     display: flex;
     flex-direction: column;
@@ -1038,14 +1037,21 @@ progress::-moz-progress-bar {
     background: var(--ground);
 }
 
-.container-log .list-top {
-    margin-top: 0;
+.container-log {
+    width: min(1200px, calc(100vw - 32px));
 }
 
+/* A long line scrolls sideways, so each line of the log stays one line. */
 .container-log pre {
-    max-height: 320px;
+    /* A fixed height, so the popup does not jump during a search. */
+    height: 60vh;
     margin: 0;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: var(--ground);
     overflow: auto;
+    overflow-wrap: normal;
+    white-space: pre;
 }
 
 /* Many old builds scroll inside the card, so the page itself stays short. */

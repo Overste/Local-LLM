@@ -120,3 +120,18 @@ export function describeCache(bytes) {
         { size: formatSize(bytes) },
     );
 }
+
+// The lines of the log that hold the words. An empty search gives the whole log.
+export function searchLog(logText, search) {
+    const wantedText = search.trim().toLowerCase();
+    if (wantedText === "") {
+        return { text: logText, summary: "" };
+    }
+    const lines = logText.split("\n");
+    const foundLines = lines.filter((line) => line.toLowerCase().includes(wantedText));
+    if (foundLines.length === 0) {
+        return { text: "", summary: translate("Niets gevonden") };
+    }
+    const summary = translate("{found} van {total} regels", { found: formatNumber(foundLines.length, 0), total: formatNumber(lines.length, 0) });
+    return { text: foundLines.join("\n"), summary };
+}

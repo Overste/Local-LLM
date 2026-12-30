@@ -4,6 +4,7 @@ import type { ConfigChange } from "../commands/config-set.ts";
 import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
 import type { UiBuilds } from "./builds.ts";
+import type { ContainerLog } from "./containers.ts";
 import type { FolderList } from "./folders.ts";
 import type { UiHelp } from "./help.ts";
 import type { UiInstall } from "./install.ts";
@@ -18,7 +19,7 @@ import type { UiSystem } from "./system.ts";
 
 export interface DockerActions {
     restartContainer: (id: string) => Promise<void>;
-    readContainerLog: (id: string) => Promise<string>;
+    readContainerLog: (id: string) => Promise<ContainerLog>;
     readBuilds: () => Promise<UiBuilds>;
     removeBuilds: (ids: string[]) => Promise<void>;
 }
@@ -227,7 +228,7 @@ async function answerAboutDocker(request: Request, options: UiServerOptions): Pr
         return jsonResponse(200, await options.docker.readBuilds());
     }
     if (action === "GET /api/docker/log") {
-        return jsonResponse(200, { text: await options.docker.readContainerLog(url.searchParams.get("id") ?? "") });
+        return jsonResponse(200, await options.docker.readContainerLog(url.searchParams.get("id") ?? ""));
     }
     if (action === "POST /api/docker/restart") {
         const id = await readBodyField(request, "id");

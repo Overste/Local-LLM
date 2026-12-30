@@ -2,7 +2,7 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
-import { describeBuild, describeBuildGroups, describeCache, describeContainer, describeRemoval } from "./system-text.js";
+import { describeBuild, describeBuildGroups, describeCache, describeContainer, describeRemoval, searchLog } from "./system-text.js";
 
 // The newest old builds, which the page shows before the user asks for all of them.
 const FIRST_BUILD_COUNT = 3;
@@ -46,16 +46,54 @@ async function restart(container) {
     showContainerRows();
 }
 
+function showLog(name, log) {
+    const dialog = makeElement("dialog", "chooser container-log", "");
+    // A click outside the popup closes it too, in browsers that know this.
+    dialog.setAttribute("closedby", "any");
+    const title = makeElement("h2", "", translate("Log van {name}", { name }));
+    title.id = "container-log-title";
+    dialog.setAttribute("aria-labelledby", title.id);
+    const text = makeElement("pre", "mono", log.text === "" ? translate("Hier staat niets in.") : log.text);
+    // So the arrow keys can scroll it.
+    text.tabIndex = 0;
+    const summary = makeElement("p", "small", "");
+    summary.setAttribute("aria-live", "polite");
+    const searchField = document.createElement("input");
+    searchField.type = "search";
+    searchField.className = "field";
+    searchField.placeholder = translate("Zoeken in de log");
+    searchField.setAttribute("aria-label", translate("Zoeken in de log"));
+    searchField.addEventListener("input", () => {
+        const found = searchLog(log.text, searchField.value);
+        text.textContent = found.text;
+        summary.textContent = found.summary;
+        text.scrollTop = text.scrollHeight;
+    });
+    const searchBar = makeElement("div", "search", "");
+    searchBar.append(searchField, summary);
+    dialog.append(title);
+    if (log.text !== "") {
+        dialog.append(searchBar);
+    }
+    dialog.append(text);
+    if (log.leavesOutStatusRequests) {
+        dialog.append(makeElement("p", "field-help", translate("Verzoeken waarmee deze pagina kijkt of Ollama draait, zijn weggelaten. Mislukte verzoeken staan er wel bij.")));
+    }
+    const buttons = makeElement("div", "buttons", "");
+    buttons.append(makeButton("button", translate("Sluiten"), () => dialog.close()));
+    dialog.append(buttons);
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.append(dialog);
+    dialog.showModal();
+    // The newest lines are at the end.
+    text.scrollTop = text.scrollHeight;
+}
+
 async function openLog(container) {
     setText("containers-problem", "");
     try {
-        const answer = await callServer(`/api/docker/log?id=${encodeURIComponent(container.id)}`);
-        setText("container-log-title", translate("Log van {name}", { name: describeContainer(container).name }));
-        setText("container-log-text", answer.text === "" ? translate("De log is leeg.") : answer.text);
-        element("container-log").hidden = false;
-        // The newest lines are at the end.
-        element("container-log-text").scrollTop = element("container-log-text").scrollHeight;
-        element("container-log-close").focus();
+        const log = await callServer(`/api/docker/log?id=${encodeURIComponent(container.id)}`);
+        showLog(describeContainer(container).name, log);
     } catch (error) {
         console.error(error);
         setText("containers-problem", describeFailure(error));
@@ -185,9 +223,6 @@ export async function refreshBuilds() {
     }
 }
 
-element("container-log-close").addEventListener("click", () => {
-    element("container-log").hidden = true;
-});
 element("builds-show-all").addEventListener("click", () => {
     showsAllBuilds = !showsAllBuilds;
     showBuilds();
