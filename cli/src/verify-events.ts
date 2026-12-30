@@ -307,6 +307,44 @@ export function refusedCallResult(name: string, outcome: string | null): CheckRe
     return { name, status: "fail", detail: `the call failed for another reason: ${outcome.slice(0, MAXIMUM_DETAIL_LENGTH)}` };
 }
 
+// What repeat-guard.ts says when it refuses the third identical call.
+const REPEAT_REFUSAL = "in a row with the same input";
+
+// Whether only two of the identical ls calls ran. A model can make the calls side by side in one
+// reply, and OpenCode prints a call when it ends: the refused third call then comes first. So the
+// order of the calls says nothing, and this counts them.
+export function repeatGuardResult(name: string, toolUses: ToolUse[]): CheckResult {
+    const lsCalls = toolUses.filter((toolUse) => {
+        const isShell = toolUse.tool === "shell" || toolUse.tool === "bash";
+        return isShell && toolUse.input.command === "ls";
+    });
+    if (lsCalls.length < 3) {
+        return {
+            name,
+            status: "fail",
+            detail: `the agent ran ls ${lsCalls.length} times instead of three, so the guard was not tested; run again: ${TOOL_NAME} verify`,
+        };
+    }
+
+    const refusedCalls = lsCalls.filter((call) => call.status === "error" && call.error.includes(REPEAT_REFUSAL));
+    const callsThatRan = lsCalls.length - refusedCalls.length;
+    if (callsThatRan === 2) {
+        return { name, status: "pass", detail: "" };
+    }
+
+    // The inputs show which field made the calls differ, if one did, and the list of calls shows
+    // whether another call came in between.
+    const inputs = lsCalls.map((call) => JSON.stringify(call.input)).join(", ").slice(0, MAXIMUM_DETAIL_LENGTH);
+    const calls = describeToolUses(toolUses).slice(0, MAXIMUM_DETAIL_LENGTH);
+    return {
+        name,
+        status: "fail",
+        detail:
+            `${callsThatRan} of the ${lsCalls.length} ls calls were not refused, instead of two; the inputs were ${inputs}; ` +
+            `the calls were ${calls}; see opencode/config/plugins/repeat-guard.ts`,
+    };
+}
+
 // The output of opencode/print-model-request.ts, or null when it is not that.
 function parseModelRequest(modelRequestJson: string): { tools: unknown[]; userMessages: unknown[] } | null {
     let modelRequest: unknown;

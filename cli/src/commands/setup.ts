@@ -6,7 +6,7 @@ import {
     DEFAULT_HARNESS_SETTINGS,
     MINIMUM_CONTEXT_TOKENS,
     SSH_HOST_PATTERN,
-    loadConfig,
+    loadOwnConfig,
     saveConfig,
     type HarnessConfig,
     type HarnessSettings,
@@ -310,6 +310,9 @@ async function askModel(
             testCommands: {},
             projectRules: {},
             protectedFiles: [],
+            packages: [],
+            profile: null,
+            profiles: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         };
         if (!(await endpointAnswers(draftConfig))) {
@@ -478,7 +481,7 @@ async function contextThatFitsOnGpu(model: ModelSettings, startTokens: number): 
     if (base === null) {
         return { contextTokens: startTokens, partOnCpu: false };
     }
-    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [], testCommands: {}, projectRules: {}, protectedFiles: [], harness: DEFAULT_HARNESS_SETTINGS });
+    const serverUrl = modelServerUrl({ projectsDir: "", model, tunnel: null, rulesFile: null, timeZone: "UTC", languages: [], testCommands: {}, projectRules: {}, protectedFiles: [], packages: [], profile: null, profiles: {}, harness: DEFAULT_HARNESS_SETTINGS });
     const fit = await largestContextOnGpu(serverUrl, base, model.sampling, startTokens, info);
     if (fit.kind === "fits") {
         if (fit.contextTokens < startTokens) {
@@ -617,22 +620,25 @@ async function askRulesFile(host: HostInfo, projectsDir: string, options: SetupO
     );
 }
 
-type KeptSettings = Pick<HarnessConfig, "languages" | "testCommands" | "projectRules" | "protectedFiles" | "harness">;
+type KeptSettings = Pick<HarnessConfig, "languages" | "packages" | "profile" | "profiles" | "testCommands" | "projectRules" | "protectedFiles" | "harness">;
 
 // Setup asks nothing about these settings, so a new config keeps the ones the old
 // config named.
 function settingsOfExistingConfig(host: HostInfo): KeptSettings {
     try {
-        const existing = loadConfig(host);
+        const existing = loadOwnConfig(host);
         return {
             languages: existing.languages,
+            packages: existing.packages,
+            profile: existing.profile,
+            profiles: existing.profiles,
             testCommands: existing.testCommands,
             projectRules: existing.projectRules,
             protectedFiles: existing.protectedFiles,
             harness: existing.harness,
         };
     } catch {
-        return { languages: [], testCommands: {}, projectRules: {}, protectedFiles: [], harness: DEFAULT_HARNESS_SETTINGS };
+        return { languages: [], testCommands: {}, projectRules: {}, protectedFiles: [], packages: [], profile: null, profiles: {}, harness: DEFAULT_HARNESS_SETTINGS };
     }
 }
 
@@ -793,7 +799,7 @@ export async function runSetup(host: HostInfo, options: SetupOptions): Promise<n
     let config: HarnessConfig;
     if (fs.existsSync(configPath)) {
         info(`Using the settings in ${configPath}`);
-        config = await checkContextOfConfig(host, loadConfig(host), options);
+        config = await checkContextOfConfig(host, loadOwnConfig(host), options);
     } else {
         config = await createConfig(host, options);
     }

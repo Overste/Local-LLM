@@ -6,6 +6,7 @@ import { languageCode, translate } from "./language.js";
 const STEP_TEXTS = [
     ["starting the tunnel to", "Verbinding met de andere pc starten"],
     ["starting the Ollama container", "De Ollama-container starten"],
+    ["building the container of the agent", "De container van de agent bouwen"],
     ["starting the relay and the proxy", "De afgeschermde verbinding met het model starten"],
     ["starting the test runner", "De testomgeving starten"],
     ["waiting for the model server", "Wachten tot het model antwoordt"],

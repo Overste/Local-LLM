@@ -47,6 +47,7 @@ test("the general help names every command", () => {
     for (const commandName of commandNames) {
         expect(result.stdout).toMatch(new RegExp(`^  ${commandName} `, "m"));
     }
+    expect(result.stdout).toContain("--profile <name>");
 });
 
 test("-h and help show the same as --help", () => {

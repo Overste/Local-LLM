@@ -198,7 +198,7 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         EDITOR_MAY_USE_LINUX_PATHS: host.os === "win32" ? "no" : "yes",
         CONTAINER_USER: containerUser(runtime, host, context.userIds),
         TZ: config.timeZone,
-        EXTRA_PACKAGES: extraPackages([...config.languages, ...context.foundLanguages]),
+        EXTRA_PACKAGES: extraPackages([...config.languages, ...context.foundLanguages], config.packages),
         RUN_DIR: context.runDir,
         FOUND_CODE: foundCode,
         TEST_SOCKET: testSocket,

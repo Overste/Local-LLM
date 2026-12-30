@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_HARNESS_SETTINGS } from "../src/config.ts";
 import type { ComposeContext } from "../src/docker.ts";
-import { findLanguages, readFoundLanguages, updateFoundLanguages } from "../src/found-languages.ts";
+import { buildImage, findLanguages, readFoundLanguages, updateFoundLanguages } from "../src/found-languages.ts";
 import { currentHost } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
+import { catchHarnessError } from "./hosts.ts";
 
 const host = currentHost();
 let tempDir = "";
@@ -45,6 +46,9 @@ function contextWith(languages: string[], foundLanguages: string[]): ComposeCont
             testCommands: {},
             projectRules: {},
             protectedFiles: [],
+            packages: [],
+            profile: null,
+            profiles: {},
             harness: DEFAULT_HARNESS_SETTINGS,
         },
         projectsDir,
@@ -60,7 +64,7 @@ function contextWith(languages: string[], foundLanguages: string[]): ComposeCont
 // Records the packages of each build.
 function buildRunner(builds: string[], status: number): CommandRunner {
     return (_command, args, options) => {
-        expect(args.slice(-3)).toEqual(["build", "--quiet", "opencode"]);
+        expect(args.slice(-2)).toEqual(["build", "opencode"]);
         builds.push(options?.env?.EXTRA_PACKAGES ?? "");
         return { status, stdout: "", stderr: "no internet" };
     };
@@ -121,4 +125,43 @@ test("readFoundLanguages leaves out what this version does not know", () => {
     expect(readFoundLanguages(host, runDir)).toEqual(["go"]);
     fs.writeFileSync(path.join(runDir, "found-languages.json"), "not json");
     expect(readFoundLanguages(host, runDir)).toEqual([]);
+});
+
+test("a CMake project gets C++, and a Mix project Elixir", () => {
+    addFile("engine", "CMakeLists.txt");
+    addFile("chat", "mix.exs");
+    expect([...findLanguages(projectsDir, host).keys()].sort()).toEqual(["cpp", "elixir"]);
+});
+
+test("buildImage builds with the packages of the config", () => {
+    const builds: string[] = [];
+    const context = contextWith([], []);
+    context.config.packages = ["ghc"];
+    buildImage(context, false, buildRunner(builds, 0));
+    expect(builds).toEqual(["ghc"]);
+});
+
+test("buildImage names a package that Debian does not have", () => {
+    const messages = ["E: Unable to locate package cobolt", "E: Package 'cobolt' has no installation candidate"];
+    for (const message of messages) {
+        const runner: CommandRunner = () => ({ status: 1, stdout: `#9 0.5 ${message}`, stderr: "failed to solve" });
+        const error = catchHarnessError(() => buildImage(contextWith([], []), false, runner));
+        expect(error.what).toBe("Debian has no package cobolt");
+        expect(error.fix).toContain("packages");
+    }
+    expect(catchHarnessError(() => buildImage(contextWith([], []), false, buildRunner([], 1))).what).toContain("no internet");
+});
+
+test("buildImage lets Docker print what apt-get says, and shows only the end of it", () => {
+    let buildArgs: string[] = [];
+    const lines = Array.from({ length: 200 }, (_value, index) => `line ${index}`).join("\n");
+    const runner: CommandRunner = (_command, args) => {
+        buildArgs = args;
+        return { status: 1, stdout: "", stderr: lines };
+    };
+    const error = catchHarnessError(() => buildImage(contextWith([], []), false, runner));
+    // With --quiet, Docker leaves out the output of the commands in the Dockerfile.
+    expect(buildArgs).not.toContain("--quiet");
+    expect(error.what).toContain("line 199");
+    expect(error.what).not.toContain("line 100\n");
 });

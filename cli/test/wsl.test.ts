@@ -6,13 +6,13 @@ import { linuxHost, windowsHost } from "./hosts.ts";
 const wslHost = { ...linuxHost, env: { ...linuxHost.env, WSL_DISTRO_NAME: "Ubuntu" } };
 
 test("in WSL, wslpath gives the Windows name of the projects folder", () => {
-    const calls: string[][] = [];
-    const wslpath: CommandRunner = (command, args) => {
-        calls.push([command, ...args]);
+    const calls: unknown[] = [];
+    const wslpath: CommandRunner = (command, args, options) => {
+        calls.push([command, args, options]);
         return { status: 0, stdout: "E:\\projects\n", stderr: "" };
     };
     expect(windowsProjectsDir("/mnt/e/projects", wslHost, wslpath)).toBe("E:\\projects");
-    expect(calls).toEqual([["wslpath", "-w", "/mnt/e/projects"]]);
+    expect(calls).toEqual([["wslpath", ["-w", "/mnt/e/projects"], { cwd: "/" }]]);
 });
 
 test("without wslpath the start goes on with the Linux name", () => {

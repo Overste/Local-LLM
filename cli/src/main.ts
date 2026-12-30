@@ -10,7 +10,8 @@ import { runUp } from "./commands/up.ts";
 import { runUpdate } from "./commands/update.ts";
 import { runVerify } from "./commands/verify.ts";
 import { loadConfig } from "./config.ts";
-import { TOOL_VERSION } from "./constants.ts";
+import { PROFILE_VARIABLE, TOOL_NAME, TOOL_VERSION } from "./constants.ts";
+import { repairCurrentFolder } from "./current-folder.ts";
 import { commandHelp, GENERAL_HELP, requestedHelp } from "./help.ts";
 import { currentHost } from "./host.ts";
 import { formatError, HarnessError } from "./output.ts";
@@ -119,9 +120,28 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
     return USAGE_ERROR;
 }
 
+// Takes --profile <name> from before or right after the command. Further on it belongs to the command
+// itself, such as "opencode", which passes its arguments on.
+export function takeProfileOption(argv: string[]): { profile: string | null; args: string[] } {
+    const index = argv.slice(0, 2).indexOf("--profile");
+    if (index === -1) {
+        return { profile: null, args: argv };
+    }
+    const profile = argv[index + 1];
+    if (profile === undefined) {
+        throw new HarnessError("--profile needs a name", `such as: ${TOOL_NAME} --profile big up`);
+    }
+    return { profile, args: [...argv.slice(0, index), ...argv.slice(index + 2)] };
+}
+
 export async function main(argv: string[]): Promise<number> {
     try {
-        return await dispatch(argv[0], argv.slice(1));
+        const { profile, args } = takeProfileOption(argv);
+        if (profile !== null) {
+            // Each command reads the config itself, also one that it starts.
+            process.env[PROFILE_VARIABLE] = profile;
+        }
+        return await dispatch(args[0], args.slice(1));
     } catch (error) {
         if (error instanceof HarnessError) {
             process.stderr.write(`${formatError(error)}\n`);
@@ -132,5 +152,6 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+    repairCurrentFolder();
     process.exit(await main(process.argv.slice(2)));
 }
