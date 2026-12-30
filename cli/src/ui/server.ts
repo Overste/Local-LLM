@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { EmbeddedFile } from "../assets.ts";
 import type { ConfigChange } from "../commands/config-set.ts";
+import { isRecord } from "../config.ts";
 import { formatError, HarnessError } from "../output.ts";
 import type { UiHelp } from "./help.ts";
 import { isJobName, type JobRunner } from "./job.ts";
@@ -19,6 +20,7 @@ export interface UiServerOptions {
     readHelp: () => UiHelp;
     models: ModelManager;
     saveSettings: (changes: ConfigChange[]) => SaveAnswer;
+    saveRules: (text: string, previousText: string) => void;
 }
 
 const MAXIMUM_REQUEST_BYTES = 64 * 1024;
@@ -123,6 +125,15 @@ async function saveSettings(request: Request, options: UiServerOptions): Promise
     return jsonResponse(200, options.saveSettings(changes));
 }
 
+async function saveRules(request: Request, options: UiServerOptions): Promise<Response> {
+    const rules = await readBodyField(request, "rules");
+    if (!isRecord(rules) || typeof rules.text !== "string" || typeof rules.previousText !== "string") {
+        throw new RequestError(400, "rules must have a text and a previousText");
+    }
+    options.saveRules(rules.text, rules.previousText);
+    return jsonResponse(200, {});
+}
+
 async function readModelName(request: Request): Promise<string> {
     const name = await readBodyField(request, "name");
     if (typeof name !== "string" || !MODEL_NAME_PATTERN.test(name)) {
@@ -193,6 +204,9 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/settings" && request.method === "POST") {
         return saveSettings(request, options);
+    }
+    if (urlPath === "/api/rules" && request.method === "POST") {
+        return saveRules(request, options);
     }
     if (urlPath === "/api/models" || urlPath.startsWith("/api/models/")) {
         return answerAboutModels(request, options.models);

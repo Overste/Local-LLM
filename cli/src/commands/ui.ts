@@ -7,6 +7,7 @@ import { readHelp } from "../ui/help.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
+import { saveRules } from "../ui/rules.ts";
 import { startUiServer } from "../ui/server.ts";
 import { readSettings, saveSettings } from "../ui/settings.ts";
 import { readStatus } from "../ui/status.ts";
@@ -37,6 +38,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         readSettings: () => readSettings(host),
         readHelp: () => readHelp(host),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
+        saveRules: (text, previousText) => saveRules(host, text, previousText, runCommand),
     });
 
     const address = pageAddress(host, server.port, token);
