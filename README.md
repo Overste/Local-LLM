@@ -15,7 +15,8 @@ on your machine, or on one you reach by SSH. Nothing leaves your machines.
 These hold on every OS. `verify` checks that the container has no route out
 except the proxy, cannot reach the host and cannot look up names on the
 internet, that the proxy
-blocks `/api/pull`, that Ollama has its cloud turned off, that `build` refuses a
+blocks `/api/pull`, that Ollama has its cloud turned off, that `llama-server`
+fetches no image from the internet, that `build` refuses a
 chained, substituted or redirected command, a command on a new line or behind
 an environment variable or a git option, that `explore` and `review` refuse a
 command outside their list, that `build` refuses the writes to protected files
@@ -31,8 +32,9 @@ read-only root and limits for processes, memory and its folders in memory,
 that it has OpenCode's config, your
 rules, the agents and the plugins, that OpenCode reads no agents or config
 from a project, that
-OpenCode's config points at the proxy, and that the model
-replies and returns a tool call. It also checks that `build` gets the code that a
+OpenCode's config points at the proxy, that `llama-server`
+has the context of the config, and that the model replies and returns a tool
+call. It also checks that `build` gets the code that a
 search finds, and with [`testCommands`](#configuration) that the test runner cannot
 change a project and has no network. It does not check the other guarantees:
 those come from the tool's code and config.
@@ -71,6 +73,19 @@ those come from the tool's code and config.
    container gets one SSH key of its own, which the server lets reach the
    model's port and nothing else. See [A model on another machine](#a-model-on-another-machine).
 
+## Compared with other tools
+
+As their own documentation described them in December 2026:
+
+| Tool | Better there | Better here |
+|---|---|---|
+| [Junie Local](https://junie.jetbrains.com/docs/junie-local.html) | Installs the model and its server itself, for a GPU with 24 GB, or 12 GB as a preview | Its documentation names no sandbox. Here the agent runs in a container without internet, with any model that calls tools |
+| [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) | A virtual machine per agent, many agents to choose from | Local models are experimental there, and its balanced network policy lets AI services, package sources and code hosts through. Here only your model answers |
+| [little-coder](https://github.com/itayinbarr/little-coder) | More aids for small models, such as a limit on thinking | Its list of allowed commands is no sandbox, as it says itself. Here the container is |
+
+Choose another tool when you want a cloud model, or an agent that installs
+packages or looks things up on the internet by itself: this one cannot.
+
 ## Requirements
 
 - **Docker**: Docker Desktop on Windows and macOS, Docker Engine on Linux
@@ -106,9 +121,9 @@ those come from the tool's code and config.
   `--no-mmproj` with `-hf`, which downloads a projector when the model has
   one. With a projector, `llama-server` fetches an image, audio or video URL
   in a request from the internet, also a URL that a process in the container
-  sends through the proxy, and the URL can carry your code. `verify` does not
-  check this. Ollama reads only images inside the request. For another server
-  that reads images, check that it fetches no URL from a request.
+  sends through the proxy, and the URL can carry your code. `verify`
+  checks it. Ollama reads only images inside the request. For another server
+  that reads images, check yourself that it fetches no URL from a request.
 
 No WSL distribution, bash or Node is needed.
 
@@ -812,6 +827,10 @@ container of their own, `test-runner`, which sees your projects read-only, tests
 a copy and has no network at all. See [Security](#security).
 
 - Install the dependencies yourself first (`composer install`, `npm install`).
+- The command can check the types too. The syntax check after an edit finds no
+  type error, and OpenCode starts no language server. For TypeScript use
+  `npx tsc --noEmit && npm test`, and for PHP with PHPStan in the project
+  `vendor/bin/phpstan analyse --no-progress && vendor/bin/phpunit`.
 - Tests that need the internet, a database or another service fail there. Name a
   command that leaves them out, such as `vendor/bin/phpunit --testsuite unit`.
 - PHP has the extensions intl, mbstring, sqlite3 and xml, next to those of
@@ -948,8 +967,9 @@ new OpenCode version can stop it without any message.
 again and again, such as an edit that fails the same way each time, until its
 steps run out. The plugin `repeat-guard.ts` refuses the third identical call
 in a row in a session, before it runs, and tells the agent to change its
-approach. A call with other input in between starts the count again. `verify`
-checks it as well.
+approach. It does the same with two or three calls that take turns: their third
+round is refused. A call with other input in between starts the count again.
+`verify` checks the third identical call.
 
 **A session gets its name without the model.** OpenCode asks the model for a
 name when a session starts. A local model works on one request at a time, so

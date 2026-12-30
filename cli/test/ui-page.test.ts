@@ -92,7 +92,11 @@ test("a check never looks right when it did not finish or skipped the agent", ()
     expect(describeCheck(finishedJob("full-check", false, [FAULT]), "10:01").text).toBe("Om 10:01: 1 probleem gevonden.");
 });
 
-const verifySource = fs.readFileSync(path.resolve(import.meta.dir, "..", "src", "commands", "verify.ts"), "utf8");
+// The files with the names of the checks.
+const sourceDir = path.resolve(import.meta.dir, "..", "src");
+const verifySource =
+    fs.readFileSync(path.join(sourceDir, "commands", "verify.ts"), "utf8") +
+    fs.readFileSync(path.join(sourceDir, "server-checks.ts"), "utf8");
 
 test("each check that the page translates is one that verify prints", () => {
     for (const group of CHECK_GROUPS) {
