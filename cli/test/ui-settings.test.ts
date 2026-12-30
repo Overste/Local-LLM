@@ -7,7 +7,7 @@ import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { readRules, saveRules } from "../src/ui/rules.ts";
 import { foundLanguages, readSettings, saveSettings } from "../src/ui/settings.ts";
-import { describeFoundLanguages, fieldOfServerError, findChanges, findErrors, findField, GROUPS, hasChanges, isSectionShown, isShown, makeDraft, SECTIONS } from "../ui/settings-form.js";
+import { describeFoundLanguages, draftWithModel, fieldOfServerError, findChanges, findErrors, findField, GROUPS, hasChanges, isSectionShown, isShown, makeDraft, SECTIONS } from "../ui/settings-form.js";
 import { linuxHost } from "./hosts.ts";
 
 // findmnt answers nothing, so no folder counts as a network drive.
@@ -51,9 +51,10 @@ function errorOf(name: string, value: unknown, hostOs = "linux"): string | undef
     return (findErrors(makeDraft(config), draft, hostOs) as Record<string, string>)[name];
 }
 
-test("the page has a field for each setting, except the tunnel and the name of the built model", () => {
+// The page chooses a profile, and "config set" makes one.
+test("the page has a field for each setting, except the tunnel, the profiles and the name of the built model", () => {
     const names = SECTIONS.flatMap((section) => section.fields.map((field) => field.name));
-    const { tunnel: _tunnel, model, harness, ...others } = config;
+    const { tunnel: _tunnel, profiles: _profiles, model, harness, ...others } = config;
     const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
     const { steps, reasoningEffort, ...harnessFields } = harness;
     const expected = [
@@ -286,4 +287,15 @@ test("the page names the languages that it found, each with the file that shows 
     expect(found).toEqual([{ language: "cpp", file: "CMakeLists.txt" }, { language: "go", file: "shop/backend/go.mod" }]);
     expect(describeFoundLanguages(found)).toBe("Nu gevonden in je projecten: C en C++ (CMakeLists.txt), Go (shop/backend/go.mod).");
     expect(describeFoundLanguages([])).toBe("Nu gevonden in je projecten: geen andere talen.");
+});
+
+test("a profile is chosen, and turned off when the user picks another model", () => {
+    config = { ...config, profiles: { big: { model: { ollamaBase: "qwen3.8:27b" } }, careful: { harness: { steps: { build: 100 } } } } };
+    saveConfig(host, config);
+    config = saveOnPage({ profile: "big" });
+    expect(config.profile).toBe("big");
+    expect(draftWithModel(config, "gpt-oss:20b")).toMatchObject({ model: "gpt-oss:20b", profile: "" });
+    config = saveOnPage({ profile: "careful" });
+    expect(draftWithModel(config, "gpt-oss:20b")).toMatchObject({ model: "gpt-oss:20b", profile: "careful" });
+    expect(saveOnPage({ profile: "" }).profile).toBeNull();
 });

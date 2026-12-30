@@ -13,6 +13,8 @@ const localOllamaConfig: HarnessConfig = {
     projectRules: {},
     protectedFiles: [],
     packages: [],
+    profile: null,
+    profiles: {},
     harness: DEFAULT_HARNESS_SETTINGS,
 };
 
