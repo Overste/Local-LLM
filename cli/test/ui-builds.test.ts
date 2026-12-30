@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CommandResult } from "../src/process-runner.ts";
 import { BUILT_SERVICES, parseDockerSize, readBuilds, releasedCacheIds, removeBuilds } from "../src/ui/builds.ts";
-import { describeBuild, describeCache, describeRemoval, formatSize } from "../ui/system-text.js";
+import { describeBuild, describeBuildGroups, describeCache, describeRemoval, formatSize } from "../ui/system-text.js";
 
 const OLD_AGENT = "sha256:aaa";
 const OLD_RELAY = "sha256:bbb";
@@ -102,6 +102,9 @@ test("the page says in Dutch what goes away", () => {
     expect(describeBuild({ ...build, isInUse: true }).detail).toContain("gebruikt deze build nog");
     expect(describeBuild({ ...build, uniqueBytes: null }).detail).toContain("niet bekend");
     expect(describeRemoval([build, { ...build, uniqueBytes: null }])).toContain("minstens 1,5 GB");
+    const relay = { ...build, service: "relay" };
+    expect(describeBuildGroups([build, relay, build])).toEqual(["Agent: 2 oude builds", "Doorgeefluik naar het model: 1 oude build"]);
+    expect(describeBuildGroups([build])[0]).toStartWith("Agent. Van ");
     expect(describeCache(300 * 1024 ** 2)).toContain("300 MB");
     expect(describeCache(237)).toBe("");
     expect(formatSize(0)).toBe("0 MB");

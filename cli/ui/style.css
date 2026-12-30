@@ -866,6 +866,16 @@ progress::-moz-progress-bar {
     overflow: auto;
 }
 
+/* Many old builds scroll inside the card, so the page itself stays short. */
+#builds-list {
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+#builds-show-all {
+    margin-top: 12px;
+}
+
 .builds-actions {
     margin: 16px 0 12px;
 }

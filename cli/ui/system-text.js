@@ -87,6 +87,23 @@ export function describeBuild(build) {
     return { name, detail: translate("Van {time}, {size}", { time, size: formatSize(build.uniqueBytes) }) };
 }
 
+// What goes away, with one line for each kind of build: a line for each build could be a long list.
+export function describeBuildGroups(builds) {
+    if (builds.length === 1) {
+        const description = describeBuild(builds[0]);
+        return [`${description.name}. ${description.detail}`];
+    }
+    const services = [...new Set(builds.map((build) => build.service))];
+    return services.map((service) => {
+        const count = builds.filter((build) => build.service === service).length;
+        const name = translate(SERVICE_NAMES[service] ?? service);
+        if (count === 1) {
+            return translate("{name}: 1 oude build", { name });
+        }
+        return translate("{name}: {count} oude builds", { name, count });
+    });
+}
+
 // Two old builds can share a part that no other image has. Docker counts it for neither of them, so
 // more can come free than the sum.
 export function describeRemoval(builds) {

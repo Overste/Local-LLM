@@ -2,7 +2,10 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
-import { describeBuild, describeCache, describeContainer, describeRemoval } from "./system-text.js";
+import { describeBuild, describeBuildGroups, describeCache, describeContainer, describeRemoval } from "./system-text.js";
+
+// The newest old builds, which the page shows before the user asks for all of them.
+const FIRST_BUILD_COUNT = 3;
 
 let containers = null;
 // The container that restarts now, or null.
@@ -11,6 +14,7 @@ let builds = null;
 // The old builds that the page asks to confirm, or an empty list.
 let buildsToConfirm = [];
 let isRemoving = false;
+let showsAllBuilds = false;
 
 function makeNamedButton(className, text, name, onClick) {
     const label = translate(text);
@@ -122,18 +126,14 @@ function askToRemove(chosenBuilds) {
     element("builds-remove-now").focus();
 }
 
-function makeBuildText(build) {
+function makeBuildRow(build) {
     const description = describeBuild(build);
+    const row = document.createElement("li");
     const text = makeElement("div", "row-text", description.name);
     text.append(makeElement("span", "small", description.detail));
-    return text;
-}
-
-function makeBuildRow(build) {
-    const row = document.createElement("li");
-    row.append(makeBuildText(build));
+    row.append(text);
     if (!build.isInUse) {
-        const button = makeNamedButton("button", "Verwijderen", describeBuild(build).name, () => askToRemove([build]));
+        const button = makeNamedButton("button", "Verwijderen", description.name, () => askToRemove([build]));
         button.disabled = isRemoving;
         row.append(button);
     }
@@ -142,11 +142,15 @@ function makeBuildRow(build) {
 
 function showBuilds() {
     const removableBuilds = builds.oldBuilds.filter((build) => !build.isInUse);
-    let rows = builds.oldBuilds.map(makeBuildRow);
+    const shownBuilds = showsAllBuilds ? builds.oldBuilds : builds.oldBuilds.slice(0, FIRST_BUILD_COUNT);
+    let rows = shownBuilds.map(makeBuildRow);
     if (rows.length === 0) {
         rows = [makeTextRow(translate("Er zijn geen oude builds"))];
     }
     element("builds-list").replaceChildren(...rows);
+    element("builds-show-all").hidden = builds.oldBuilds.length <= FIRST_BUILD_COUNT;
+    element("builds-show-all").setAttribute("aria-expanded", String(showsAllBuilds));
+    setText("builds-show-all", showsAllBuilds ? translate("Minder tonen") : translate("Alle {count} tonen", { count: builds.oldBuilds.length }));
     element("builds-remove-all").hidden = removableBuilds.length < 2;
     element("builds-remove-all").disabled = isRemoving;
     setText("builds-message", isRemoving ? translate("Bezig met verwijderen…") : "");
@@ -155,11 +159,7 @@ function showBuilds() {
     element("builds-confirm").hidden = buildsToConfirm.length === 0;
     if (buildsToConfirm.length > 0) {
         setText("builds-confirm-text", describeRemoval(buildsToConfirm));
-        element("builds-confirm-list").replaceChildren(...buildsToConfirm.map((build) => {
-            const item = document.createElement("li");
-            item.append(makeBuildText(build));
-            return item;
-        }));
+        element("builds-confirm-list").replaceChildren(...describeBuildGroups(buildsToConfirm).map((text) => makeElement("li", "", text)));
     }
 }
 
@@ -187,6 +187,10 @@ export async function refreshBuilds() {
 
 element("container-log-close").addEventListener("click", () => {
     element("container-log").hidden = true;
+});
+element("builds-show-all").addEventListener("click", () => {
+    showsAllBuilds = !showsAllBuilds;
+    showBuilds();
 });
 element("builds-remove-all").addEventListener("click", () => {
     askToRemove(builds.oldBuilds.filter((build) => !build.isInUse));
