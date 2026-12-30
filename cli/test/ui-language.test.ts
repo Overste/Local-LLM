@@ -39,10 +39,10 @@ function textsInScripts(): string[] {
     return texts.filter((text) => text !== "");
 }
 
-// The same texts of index.html that language-page.js translates: each element with a text of its own,
+// The same texts of a page that language-page.js translates: each element with a text of its own,
 // with the elements in it, and each aria-label.
-function textsInPage(): string[] {
-    const body = readUiFile("index.html").split("<body>")[1].split("</body>")[0];
+function textsInPage(fileName: string): string[] {
+    const body = readUiFile(fileName).split("<body>")[1].split("</body>")[0];
     const texts = [...body.matchAll(/aria-label="([^"]+)"/g)].map((match) => match[1]);
     const openElements: { start: number; hasOwnText: boolean }[] = [];
     let textEnd = -1;
@@ -76,7 +76,7 @@ afterEach(() => {
 });
 
 test("each text of the page has a translation, and no translation is left over", () => {
-    const texts = new Set([...textsInScripts(), ...textsInPage(), "Afscherming", "Je projecten", "Model en agent"]);
+    const texts = new Set([...textsInScripts(), ...textsInPage("index.html"), ...textsInPage("view.html"), "Afscherming", "Je projecten", "Model en agent"]);
     const translatable = [...texts].filter((text) => !NOT_TRANSLATED.includes(text)).toSorted();
     for (const language of LANGUAGES.filter((candidate) => candidate.code !== "nl")) {
         expect(Object.keys(language.texts).toSorted()).toEqual(translatable);

@@ -19,6 +19,15 @@ export function hasToken() {
     return token !== null;
 }
 
+// These two are for view.js, which gets its token for a password.
+export function saveToken(newToken) {
+    sessionStorage.setItem(TOKEN_KEY, newToken);
+}
+
+export function removeToken() {
+    sessionStorage.removeItem(TOKEN_KEY);
+}
+
 // The server answered with an error. When it does not answer at all, fetch throws a TypeError.
 export class ServerError extends Error {
     constructor(status, message) {

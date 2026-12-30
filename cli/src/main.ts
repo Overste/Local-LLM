@@ -43,10 +43,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
         return 0;
     }
     if (command === "ui") {
-        if (args.length > 0 && !(args.length === 1 && args[0] === "--no-browser")) {
+        if (args.some((argument) => argument !== "--no-browser" && argument !== "--network")) {
             return reportWrongUsage(command);
         }
-        await runUi(currentHost(), { opensBrowser: args[0] !== "--no-browser" });
+        await runUi(currentHost(), {
+            opensBrowser: !args.includes("--no-browser"),
+            sharesView: args.includes("--network"),
+        });
         return 0;
     }
     if (command === "opencode") {

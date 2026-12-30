@@ -514,7 +514,7 @@ and examples of one command, and does not run it.
 | `up` | Starts the relay and the proxy, and the tunnel for a remote model. For Ollama, builds the `agent` model from `model.ollamaBase`. Starts a stopped [Ollama container](#ollama-in-a-container) first |
 | `verify [--no-agent]` | Runs the checks listed under [What it guarantees](#what-it-guarantees). `--no-agent` skips the tool-call check and the checks of the build and plan agents; the chat-reply check still needs the model |
 | `down` | Stops the containers that `up` started, until the next `up`. The model server keeps running |
-| `ui [--no-browser]` | Opens a page in your browser with the status and buttons to start, stop and check. See [The page in your browser](#the-page-in-your-browser) |
+| `ui [--no-browser] [--network]` | Opens a page in your browser with the status and buttons to start, stop and check. See [The page in your browser](#the-page-in-your-browser) |
 | `opencode [args]` | Starts OpenCode in this terminal, in the project you are in, or else in the projects folder. Arguments go to OpenCode, whose own help is `local-llm exec opencode --help` |
 | `acp` | Starts OpenCode for an editor, over ACP. Stdout holds nothing but ACP messages |
 | `new-project [name]` | Creates a project folder with a git repository |
@@ -574,6 +574,44 @@ address.
   for a model goes to ollama.com.
 - The page can start only those commands, manage the models in Ollama and change
   the config, which has no field that turns off a safety guarantee.
+
+### Look from another device
+
+`local-llm ui --network` also opens a second page, on port 8377, for the other
+devices on your network, such as your phone. It shows whether everything runs,
+the model, a download, the last check and the numbers of your GPU and memory.
+The command prints the address and a password. Without `--network` this page
+does not exist.
+
+- It can only show. A server of its own answers it, which has no function that
+  changes, starts or stops something. The page above stays on this computer.
+- It does not show your projects folder, settings, coding rules or the messages
+  of errors.
+- The password is new at each start. After 10 wrong ones, everyone who is not
+  in yet waits up to a minute.
+- The connection is `http`, so it is not encrypted. Someone who can listen in on your
+  network can read the password and see the same page. Use it only on a
+  network that you trust, and never open port 8377 in your router.
+- It runs until you press Ctrl-C, also when nobody looks.
+
+On Windows and Linux, a firewall may ask or need to let port 8377 through.
+Under WSL, Windows stands between your network and WSL. The command then prints
+what to run in PowerShell as administrator:
+
+- By default WSL has a network of its own. `netsh interface portproxy` passes the
+  port on to WSL, and a firewall rule lets only your own network in, when
+  Windows calls it a private network. WSL can get another address after a restart, so
+  then run the `netsh` line that the command prints again.
+- With `networkingMode=mirrored` in `.wslconfig` (Windows 11 22H2 or newer), WSL shares the
+  addresses of Windows. One firewall rule is enough, and it stays right.
+
+To close the port in Windows again, run what applies in PowerShell as administrator:
+
+```powershell
+netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=8377
+Remove-NetFirewallRule -Name LocalLLMView
+Remove-NetFirewallHyperVRule -Name LocalLLMView   # only in the mirrored mode
+```
 
 ## Configuration
 
