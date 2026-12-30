@@ -72,6 +72,20 @@ export interface HarnessSettings {
     // Whether build and plan get the code that a search finds for the first message of a session:
     // see opencode/config/plugins/found-code.ts.
     foundCode: boolean;
+    // How long each agent thinks. null leaves it to model.reasoningEffort. See
+    // opencode/config/plugins/agent-thinking.ts.
+    reasoningEffort: AgentReasoningEffort;
+    // The most memory that the opencode container may use, and so may the test runner.
+    memoryGigabytes: number;
+    // A run of the command in testCommands stops after this many minutes.
+    testMinutes: number;
+}
+
+export interface AgentReasoningEffort {
+    build: string | null;
+    plan: string | null;
+    explore: string | null;
+    review: string | null;
 }
 
 export interface AgentSteps {
@@ -90,9 +104,22 @@ export const DEFAULT_HARNESS_SETTINGS: HarnessSettings = {
     outputTokens: 16384,
     contextShare: 0.75,
     foundCode: true,
+    reasoningEffort: { build: null, plan: null, explore: null, review: null },
+    memoryGigabytes: 8,
+    testMinutes: 5,
 };
 
-const HARNESS_FIELD_NAMES = ["steps", "toolOutputLines", "toolOutputBytes", "outputTokens", "contextShare", "foundCode"];
+const HARNESS_FIELD_NAMES = [
+    "steps",
+    "toolOutputLines",
+    "toolOutputBytes",
+    "outputTokens",
+    "contextShare",
+    "foundCode",
+    "reasoningEffort",
+    "memoryGigabytes",
+    "testMinutes",
+];
 
 export const MINIMUM_CONTEXT_TOKENS = 2048;
 const MAXIMUM_KEEP_ALIVE_MINUTES = 1440;
@@ -254,13 +281,13 @@ function parseKeepAliveMinutes(value: unknown, source: string): number | null {
 
 const REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-function parseReasoningEffort(value: unknown, source: string): string | null {
+function parseReasoningEffort(value: unknown, source: string, field: string): string | null {
     // A config from before this field has none.
     if (value === undefined || value === null) {
         return null;
     }
     if (typeof value !== "string" || !REASONING_EFFORTS.includes(value)) {
-        throw configError(source, "model.reasoningEffort", `must be null or one of ${REASONING_EFFORTS.join(", ")}, not ${describeValue(value)}`);
+        throw configError(source, field, `must be null or one of ${REASONING_EFFORTS.join(", ")}, not ${describeValue(value)}`);
     }
     return value;
 }
@@ -293,7 +320,7 @@ function parseModel(value: unknown, source: string): ModelSettings {
         ollamaBase: requireNullableNonEmptyString(model.ollamaBase, source, "model.ollamaBase"),
         sampling: parseSampling(model.sampling, source),
         keepAliveMinutes: parseKeepAliveMinutes(model.keepAliveMinutes, source),
-        reasoningEffort: parseReasoningEffort(model.reasoningEffort, source),
+        reasoningEffort: parseReasoningEffort(model.reasoningEffort, source, "model.reasoningEffort"),
         draftTokens: parseDraftTokens(model.draftTokens, source),
     };
 }
@@ -375,16 +402,33 @@ function parseTestCommands(value: unknown, source: string): Record<string, strin
     return result;
 }
 
+function refuseUnknownAgents(settings: Record<string, unknown>, source: string, field: string): void {
+    for (const name of Object.keys(settings)) {
+        if (!(AGENT_NAMES as readonly string[]).includes(name)) {
+            throw configError(source, `${field}.${name}`, `is not an agent; use ${AGENT_NAMES.join(", ")}`);
+        }
+    }
+}
+
+function parseAgentReasoningEffort(value: unknown, source: string): AgentReasoningEffort {
+    const result: AgentReasoningEffort = { ...DEFAULT_HARNESS_SETTINGS.reasoningEffort };
+    if (value === undefined) {
+        return result;
+    }
+    const efforts = requireRecord(value, source, "harness.reasoningEffort");
+    refuseUnknownAgents(efforts, source, "harness.reasoningEffort");
+    for (const name of AGENT_NAMES) {
+        result[name] = parseReasoningEffort(efforts[name], source, `harness.reasoningEffort.${name}`);
+    }
+    return result;
+}
+
 function parseSteps(value: unknown, source: string): AgentSteps {
     if (value === undefined) {
         return { ...DEFAULT_HARNESS_SETTINGS.steps };
     }
     const steps = requireRecord(value, source, "harness.steps");
-    for (const name of Object.keys(steps)) {
-        if (!(AGENT_NAMES as readonly string[]).includes(name)) {
-            throw configError(source, `harness.steps.${name}`, `is not an agent; use ${AGENT_NAMES.join(", ")}`);
-        }
-    }
+    refuseUnknownAgents(steps, source, "harness.steps");
 
     const result: AgentSteps = { ...DEFAULT_HARNESS_SETTINGS.steps };
     for (const name of AGENT_NAMES) {
@@ -398,7 +442,7 @@ function parseSteps(value: unknown, source: string): AgentSteps {
 function parseHarness(value: unknown, source: string, contextTokens: number): HarnessSettings {
     // A config from before this field has none: OpenCode gets the defaults.
     if (value === undefined) {
-        return { ...DEFAULT_HARNESS_SETTINGS, steps: { ...DEFAULT_HARNESS_SETTINGS.steps } };
+        return structuredClone(DEFAULT_HARNESS_SETTINGS);
     }
     const harness = requireRecord(value, source, "harness");
 
@@ -412,6 +456,7 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     const result: HarnessSettings = {
         ...DEFAULT_HARNESS_SETTINGS,
         steps: parseSteps(harness.steps, source),
+        reasoningEffort: parseAgentReasoningEffort(harness.reasoningEffort, source),
     };
     if (harness.toolOutputLines !== undefined) {
         result.toolOutputLines = requireInteger(harness.toolOutputLines, source, "harness.toolOutputLines", 50, 10000);
@@ -424,6 +469,12 @@ function parseHarness(value: unknown, source: string, contextTokens: number): Ha
     }
     if (harness.foundCode !== undefined) {
         result.foundCode = requireBoolean(harness.foundCode, source, "harness.foundCode");
+    }
+    if (harness.memoryGigabytes !== undefined) {
+        result.memoryGigabytes = requireInteger(harness.memoryGigabytes, source, "harness.memoryGigabytes", 2, 256);
+    }
+    if (harness.testMinutes !== undefined) {
+        result.testMinutes = requireInteger(harness.testMinutes, source, "harness.testMinutes", 1, 120);
     }
     if (harness.outputTokens !== undefined) {
         result.outputTokens = requireInteger(harness.outputTokens, source, "harness.outputTokens", 256, null);
@@ -504,6 +555,10 @@ export function applyOverride(base: HarnessConfig, override: unknown, source: st
         if (harnessOverride.steps !== undefined) {
             const stepsOverride = requireRecord(harnessOverride.steps, source, "harness.steps");
             harness.steps = { ...base.harness.steps, ...stepsOverride };
+        }
+        if (harnessOverride.reasoningEffort !== undefined) {
+            const effortOverride = requireRecord(harnessOverride.reasoningEffort, source, "harness.reasoningEffort");
+            harness.reasoningEffort = { ...base.harness.reasoningEffort, ...effortOverride };
         }
         merged.harness = harness;
     }

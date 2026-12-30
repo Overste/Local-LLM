@@ -152,6 +152,17 @@ export function hasTestCommands(config: HarnessConfig): boolean {
     return Object.keys(config.testCommands).length > 0;
 }
 
+// Only the agents with a value of their own, for the plugin agent-thinking.ts.
+function chosenReasoningEfforts(config: HarnessConfig): Record<string, string> {
+    const chosen: Record<string, string> = {};
+    for (const [agent, effort] of Object.entries(config.harness.reasoningEffort)) {
+        if (effort !== null) {
+            chosen[agent] = effort;
+        }
+    }
+    return chosen;
+}
+
 export function composeEnvironment(context: ComposeContext): Record<string, string> {
     const { host, config, runtime } = context;
     const hostPath = pathFor(host);
@@ -188,6 +199,9 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         RUN_DIR: context.runDir,
         FOUND_CODE: foundCode,
         TEST_SOCKET: testSocket,
+        AGENT_THINKING: JSON.stringify(chosenReasoningEfforts(config)),
+        MEMORY_LIMIT: `${config.harness.memoryGigabytes}g`,
+        TEST_TIME_LIMIT_SECONDS: String(config.harness.testMinutes * 60),
     };
 
     const tunnel = config.tunnel;

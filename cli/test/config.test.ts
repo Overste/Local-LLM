@@ -248,3 +248,24 @@ test("reasoningEffort and draftTokens are optional, and a wrong value is refused
         expect(() => applyOverride(config, { model }, "override.json", linuxHost)).toThrow(/model\.(reasoningEffort|draftTokens) must be/);
     }
 });
+
+test("each agent can have its own reasoning effort, and an override changes only the ones it names", () => {
+    const harness = { reasoningEffort: { build: "none", plan: "high" } };
+    const config = parseConfig({ ...validConfig, harness }, "config.json", linuxHost);
+    expect(config.harness.reasoningEffort).toEqual({ build: "none", plan: "high", explore: null, review: null });
+    const overridden = applyOverride(config, { harness: { reasoningEffort: { build: "low" } } }, "override.json", linuxHost);
+    expect(overridden.harness.reasoningEffort).toEqual({ build: "low", plan: "high", explore: null, review: null });
+
+    const parse = (reasoningEffort: unknown) => () => parseConfig({ ...validConfig, harness: { reasoningEffort } }, "/x/config.json", linuxHost);
+    expect(parse({ build: "a lot" })).toThrow(/harness\.reasoningEffort\.build must be null or one of none/);
+    expect(parse({ general: "low" })).toThrow(/harness\.reasoningEffort\.general is not an agent/);
+});
+
+test("memoryGigabytes and testMinutes have a default and a range", () => {
+    const parse = (harness: unknown) => parseConfig({ ...validConfig, harness }, "/x/config.json", linuxHost).harness;
+    expect(parse({}).memoryGigabytes).toBe(8);
+    expect(parse({}).testMinutes).toBe(5);
+    expect(parse({ memoryGigabytes: 16, testMinutes: 20 })).toMatchObject({ memoryGigabytes: 16, testMinutes: 20 });
+    expect(() => parse({ memoryGigabytes: 0 })).toThrow(/harness\.memoryGigabytes must be an integer from 2 to 256/);
+    expect(() => parse({ testMinutes: 0 })).toThrow(/harness\.testMinutes must be an integer from 1 to 120/);
+});

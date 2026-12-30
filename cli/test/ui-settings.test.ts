@@ -54,7 +54,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
     const names = [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields.map((field) => field.name));
     const { tunnel: _tunnel, model, harness, ...others } = config;
     const { name: _name, ollamaBase: _ollamaBase, sampling: _sampling, ...modelFields } = model;
-    const { steps, ...harnessFields } = harness;
+    const { steps, reasoningEffort, ...harnessFields } = harness;
     const expected = [
         ...Object.keys(others),
         "model",
@@ -62,6 +62,7 @@ test("the page has a field for each setting, except the tunnel and the name of t
         ...["temperature", "top_p", "top_k", "min_p"].map((name) => `model.sampling.${name}`),
         ...Object.keys(harnessFields).map((name) => `harness.${name}`),
         ...Object.keys(steps).map((name) => `harness.steps.${name}`),
+        ...Object.keys(reasoningEffort).map((name) => `harness.reasoningEffort.${name}`),
     ];
     expect(names.toSorted()).toEqual(expected.toSorted());
 });

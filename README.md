@@ -607,7 +607,7 @@ checkout, see [Run from source](#run-from-source).
 | `tunnel.useAgent` | `true` to use the SSH agent. Linux and macOS only |
 | `rulesFile` | The path of your coding rules, or `null` |
 | `timeZone` | The time zone of the container |
-| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare` and `foundCode`. See below |
+| `harness` | Optional limits for OpenCode: `steps`, `toolOutputLines`, `toolOutputBytes`, `outputTokens`, `contextShare`, `foundCode`, `reasoningEffort`, `memoryGigabytes` and `testMinutes`. See below |
 | `languages` | Runtimes that are always in the container, such as `["go", "rust"]`: `go`, `java`, `ruby` or `rust`. The ones your projects use are added without it. Optional; empty by default |
 | `testCommands` | The command that tests each project, such as `{"my-app": "vendor/bin/phpunit"}`. Optional; empty by default. See [the harness](#the-harness) |
 
@@ -683,6 +683,9 @@ that is left out keeps its default:
 | `outputTokens` | 16384 | at least 256, below OpenCode's share of the context | The most tokens the model writes in one answer |
 | `contextShare` | 0.75 | 0.5 to 0.95 | The part of `model.contextTokens` that OpenCode counts with. It estimates tokens up to 25% too low for code |
 | `foundCode` | `true` | `true` or `false` | Whether `build` and `plan` start with the code that a search finds for your first message. See [the harness](#the-harness) |
+| `reasoningEffort.build`, `.plan`, `.explore`, `.review` | `null` | as `model.reasoningEffort` | How long one agent thinks, such as `high` for `plan` and `none` for `build`. `null` keeps `model.reasoningEffort` |
+| `memoryGigabytes` | 8 | 2 to 256 | The most memory of the container, and of the one that runs the tests. Stay below the memory of your computer, or the limit protects nothing |
+| `testMinutes` | 5 | 1 to 120 | A run of a command in `testCommands` stops after this time |
 
 For example, for a model with 131072 tokens of context:
 
@@ -697,7 +700,8 @@ For example, for a model with 131072 tokens of context:
 
 The steps go into the `steps:` line of each agent file, which the CLI writes
 to the run folder with every other line unchanged; the permission rules of the
-agents are not configurable. A change applies at the next run of OpenCode. A command keeps its last
+agents are not configurable. A change applies at the next run of OpenCode, and for the
+tests after `up`. A command keeps its last
 lines, where a test run shows its result; other tools keep their first. The
 full output stays in a file in the container. `read` is not cut this way: it
 reads a long file in parts.
@@ -797,7 +801,8 @@ a copy and has no network at all. See [Security](#security).
   Debian's `php-cli`.
 - A test that failed before the change is reported too. The agent is told to
   leave it and to tell you.
-- A run stops after 5 minutes. Name a faster command for a slow suite.
+- A run stops after 5 minutes. Name a faster command for a slow suite, or set
+  `harness.testMinutes` in the config higher.
 - The first run copies the whole project, with its dependencies, to a Docker
   volume. Later runs copy what changed.
 
@@ -1453,7 +1458,7 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   projects folder they can only write to folders in memory, such as `/tmp`
   and the home folder, which are empty at each start. A limit of 1024
   processes stops a command that starts processes without end. A limit of
-  8 GB of memory, and of 1 GB for `/tmp` and for the home folder, stops one
+  8 GB of memory (`harness.memoryGigabytes`), and of 1 GB for `/tmp` and for the home folder, stops one
   that fills the memory, which the model server and your computer also need:
   the kernel stops the command, which then ends with exit code 137, or the
   write fails because the folder is full. There is no CPU limit: rootless Docker
@@ -1463,7 +1468,7 @@ deep. The editor is trusted, so the line went to the agent unchanged.
   container `test-runner`, which has no network, not even the one to the model,
   sees the projects folder read-only and runs the tests in a copy. It has the
   same limits as the OpenCode container: no capabilities, a read-only root, 1024
-  processes and 8 GB of memory. The agent reaches it only through a unix socket,
+  processes and the same memory. The agent reaches it only through a unix socket,
   and can only name files: the command comes from your config. That command
   does run files of the project that the agent may change, such as a script in
   `package.json`. What a test prints, the agent reads. The copies have no size

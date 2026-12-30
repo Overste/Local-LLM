@@ -3,6 +3,26 @@
 
 const NO_CHOICE = "";
 
+const THINKING_CHOICES = [
+    { value: "none", label: "Niet" },
+    { value: "minimal", label: "Heel kort" },
+    { value: "low", label: "Kort" },
+    { value: "medium", label: "Gemiddeld" },
+    { value: "high", label: "Lang" },
+    { value: "xhigh", label: "Heel lang" },
+    { value: "max", label: "Zo lang mogelijk" },
+];
+
+function agentThinkingField(agent, label) {
+    return {
+        name: `harness.reasoningEffort.${agent}`,
+        kind: "choice",
+        label,
+        choices: [{ value: NO_CHOICE, label: "Zoals hierboven" }, ...THINKING_CHOICES],
+        help: `Alleen voor agent ${agent}.`,
+    };
+}
+
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server.
 export const SECTIONS = [
@@ -91,18 +111,13 @@ export const MORE_SECTIONS = [
                 name: "model.reasoningEffort",
                 kind: "choice",
                 label: "Nadenken voor het antwoord",
-                choices: [
-                    { value: NO_CHOICE, label: "Het model kiest" },
-                    { value: "none", label: "Niet" },
-                    { value: "minimal", label: "Heel kort" },
-                    { value: "low", label: "Kort" },
-                    { value: "medium", label: "Gemiddeld" },
-                    { value: "high", label: "Lang" },
-                    { value: "xhigh", label: "Heel lang" },
-                    { value: "max", label: "Zo lang mogelijk" },
-                ],
+                choices: [{ value: NO_CHOICE, label: "Het model kiest" }, ...THINKING_CHOICES],
                 help: "Een model kent niet elke waarde. Kent het deze niet, dan kiest het zelf.",
             },
+            agentThinkingField("build", "Nadenken bij bouwen"),
+            agentThinkingField("plan", "Nadenken bij plannen"),
+            agentThinkingField("explore", "Nadenken bij code verkennen"),
+            agentThinkingField("review", "Nadenken bij nakijken"),
             { name: "model.draftTokens", kind: "number", label: "Vooruit gokken, in tokens", minimum: 0, maximum: 16, optional: true, onlyOllama: true, help: "Sneller, maar het kost geheugen. 0 zet het uit." },
             { name: "model.sampling.temperature", kind: "number", label: "Temperatuur", minimum: 0, maximum: 2, decimals: true, optional: true, onlyOllama: true, help: "Van 0 tot en met 2. Lager is voorspelbaarder." },
             { name: "model.sampling.top_p", kind: "number", label: "Top P", minimum: 0, maximum: 1, decimals: true, optional: true, onlyOllama: true, help: "Van 0 tot en met 1. Lager geeft minder variatie." },
@@ -112,12 +127,14 @@ export const MORE_SECTIONS = [
     },
     {
         title: "Limieten",
-        explanation: "Hoeveel tekst er tegelijk naar het model gaat. Te veel maakt het trager en vergeetachtiger.",
+        explanation: "Te veel tekst tegelijk maakt het model trager en vergeetachtiger.",
         fields: [
             { name: "harness.toolOutputLines", kind: "number", label: "Uitvoer per opdracht, in regels", minimum: 50, maximum: 10000, help: "Standaard 400." },
             { name: "harness.toolOutputBytes", kind: "number", label: "Uitvoer per opdracht, in KB", minimum: 4, maximum: 1024, unit: 1024, help: "Standaard 16. De laagste van de twee telt." },
             { name: "harness.outputTokens", kind: "number", label: "Langste antwoord, in tokens", minimum: 256, maximum: null, help: "Standaard 16384." },
             { name: "harness.contextShare", kind: "number", label: "Deel van de context, in procent", minimum: 50, maximum: 95, unit: 0.01, help: "Standaard 75. De rest is reserve." },
+            { name: "harness.memoryGigabytes", kind: "number", label: "Geheugen van de container, in GB", minimum: 2, maximum: 256, help: "Standaard 8. Minder op een kleine pc, meer voor een groot project." },
+            { name: "harness.testMinutes", kind: "number", label: "Langste testrun, in minuten", minimum: 1, maximum: 120, help: "Standaard 5." },
         ],
     },
 ];
