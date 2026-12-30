@@ -6,7 +6,7 @@ import { downloadOllamaModel, type DownloadProgress } from "../model-download.ts
 import { modelServerUrl } from "../model-server.ts";
 import { formatError, HarnessError } from "../output.ts";
 import type { CommandRunner } from "../process-runner.ts";
-import { listVersions, searchModels, type ModelVersion } from "./model-search.ts";
+import { listVersions, searchModels, type FoundModel, type ModelVersion } from "./model-search.ts";
 
 const REQUEST_TIMEOUT_MS = 3000;
 const REMOVE_TIMEOUT_MS = 30_000;
@@ -126,8 +126,8 @@ export class ModelManager {
         };
     }
 
-    search(text: string): Promise<string[]> {
-        return searchModels(text);
+    search(text: string, askedAbilities: string[]): Promise<FoundModel[]> {
+        return searchModels(text, askedAbilities);
     }
 
     versions(name: string): Promise<ModelVersion[]> {

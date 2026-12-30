@@ -61,7 +61,14 @@ interface Answer {
 // node:http instead of fetch, which does not let a test choose the Host header.
 function send(method: string, path: string, headers: Record<string, string> = {}, body = ""): Promise<Answer> {
     return new Promise((resolve, reject) => {
-        const allHeaders = { Host: `192.168.1.20:${server.port}`, "Content-Type": "application/json", ...headers };
+        // node:http sends the body of a DELETE without its length. The server can then take that body for
+        // the start of the next request on the same connection, and answers it with 400.
+        const allHeaders = {
+            Host: `192.168.1.20:${server.port}`,
+            "Content-Type": "application/json",
+            "Content-Length": String(Buffer.byteLength(body)),
+            ...headers,
+        };
         const request = http.request({ host: "127.0.0.1", port: server.port, method, path, headers: allHeaders }, (response) => {
             let text = "";
             response.setEncoding("utf8");

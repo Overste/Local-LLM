@@ -29,15 +29,6 @@ function agentThinkingField(agent, label) {
 // The agent gets the rules with every request, so long rules leave less room for code.
 const MAXIMUM_RULES_LENGTH = 20_000;
 
-const LANGUAGE_CHOICES = [
-    { value: "cpp", label: "C en C++" },
-    { value: "elixir", label: "Elixir" },
-    { value: "go", label: "Go" },
-    { value: "java", label: "Java" },
-    { value: "ruby", label: "Ruby" },
-    { value: "rust", label: "Rust" },
-];
-
 // The page translates the texts here when it shows them.
 // Each field has the name that it has in the config, except "model", which is model.ollamaBase for
 // Ollama and model.name for another server. The page shows moreSections only when the user opens them.
@@ -103,23 +94,11 @@ export const GROUPS = [
         moreSections: [
             {
                 title: "Programmeertalen",
-                explanation: "Dit gaat vanzelf. Node, PHP en Python zitten er altijd in. C, C++, Elixir, Go, Java, Ruby en Rust komen erbij zodra een project ze gebruikt.",
-                showsFoundLanguages: true,
+                explanation: "Hiermee kan de agent je code uitvoeren en testen. Een taal die Local-LLM in je projecten vindt, komt er vanzelf bij. Mist er iets, zoek het dan op en voeg het toe.",
+                showsPrograms: true,
                 fields: [
-                    {
-                        name: "languages",
-                        kind: "choices",
-                        label: "Altijd installeren",
-                        choices: LANGUAGE_CHOICES,
-                        help: "Alleen nodig voor een taal die Local-LLM niet zelf vindt, zoals Java in een project met Gradle.",
-                    },
-                    {
-                        name: "packages",
-                        kind: "lines",
-                        label: "Andere talen en programma’s",
-                        example: "Bijvoorbeeld:\nghc\nlua5.4",
-                        help: "Zet elk pakket van Debian op een nieuwe regel, zoals ghc voor Haskell, lua5.4 voor Lua of r-base-core voor R. Op packages.debian.org zoek je de naam op. Wat daar niet staat, zoals C# of Dart, kan er niet in.",
-                    },
+                    { name: "languages", kind: "programs", label: "Talen" },
+                    { name: "packages", kind: "programs", label: "Pakketten van Debian" },
                 ],
             },
             {
@@ -296,18 +275,6 @@ export const SECTIONS = GROUPS.flatMap((group) => [...group.sections, ...group.m
 
 const SAMPLING_PREFIX = "model.sampling.";
 
-/** @param {{ language: string, file: string }[]} foundLanguages */
-export function describeFoundLanguages(foundLanguages) {
-    if (foundLanguages.length === 0) {
-        return translate("Nu gevonden in je projecten: geen andere talen.");
-    }
-    const names = foundLanguages.map(({ language, file }) => {
-        const choice = LANGUAGE_CHOICES.find((candidate) => candidate.value === language);
-        return `${translate(choice.label)} (${file})`;
-    });
-    return translate("Nu gevonden in je projecten: {languages}.", { languages: names.join(", ") });
-}
-
 const ALL_FIELDS = SECTIONS.flatMap((section) => section.fields);
 
 export function findField(name) {
@@ -336,7 +303,7 @@ function textToNumber(text) {
 }
 
 // What the fields hold when the page opens: text for most of them, true or false for a switch, and a
-// list for the languages and the projects. rulesText is null when the file with the rules cannot be read.
+// list for the languages, the packages and the projects. rulesText is null when the file with the rules cannot be read.
 /** @returns {Record<string, any>} */
 export function makeDraft(config, rulesText) {
     /** @type {Record<string, any>} */

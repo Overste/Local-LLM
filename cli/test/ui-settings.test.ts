@@ -7,7 +7,9 @@ import { currentHost, type HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { readRules, saveRules } from "../src/ui/rules.ts";
 import { foundLanguages, readSettings, saveSettings } from "../src/ui/settings.ts";
-import { describeFoundLanguages, draftWithModel, fieldOfServerError, findChanges, findErrors, findField, GROUPS, hasChanges, isSectionShown, isShown, makeDraft, SECTIONS } from "../ui/settings-form.js";
+import { draftWithModel, fieldOfServerError, findChanges, findErrors, findField, GROUPS, hasChanges, isSectionShown, isShown, makeDraft, SECTIONS } from "../ui/settings-form.js";
+import { PROGRAMS } from "../ui/program-list.js";
+import { addProgram, removeProgram } from "../ui/programs.js";
 import { linuxHost } from "./hosts.ts";
 
 // findmnt answers nothing, so no folder counts as a network drive.
@@ -73,9 +75,9 @@ test("the page has a field for each setting, except the tunnel, the profiles and
 });
 
 test("each large text field shows an example while it is empty", () => {
-    const fieldNames = SECTIONS.flatMap((section) => section.fields.map((field) => field.name));
-    const textFields = fieldNames.map(findField).filter((field) => field.kind === "lines" || field.kind === "long-text");
-    expect(textFields.map((field) => field.name)).toContain("packages");
+    const fields: { name: string; kind: string; example?: string }[] = SECTIONS.flatMap((section) => section.fields);
+    const textFields = fields.filter((field) => field.kind === "lines" || field.kind === "long-text");
+    expect(textFields.map((field) => field.name)).toContain("protectedFiles");
     for (const field of textFields) {
         expect(field.example, field.name).toBeString();
     }
@@ -214,7 +216,7 @@ test("the models to choose leave out the one that up builds", async () => {
 test("each field but a choice explains itself", () => {
     for (const section of SECTIONS) {
         for (const field of section.fields as { name: string; kind: string; help?: string }[]) {
-            const isExplainedBySection = ["choice", "choices", "model"].includes(field.kind);
+            const isExplainedBySection = ["choice", "programs", "model"].includes(field.kind);
             expect(isExplainedBySection || field.help !== undefined, field.name).toBe(true);
         }
     }
@@ -282,20 +284,30 @@ test.skipIf(process.platform === "win32")("rules that changed on disk are not re
     expect(() => saveRules(host, "- three", "", noCommands)).toThrow("could not read");
 });
 
-test("the extra packages are saved, one on each line", () => {
-    config = saveOnPage({ packages: "ghc\nlua5.4\n" });
-    expect(config.packages).toEqual(["ghc", "lua5.4"]);
+test("an added program is saved, and a removed one is gone", () => {
+    const lua = PROGRAMS.find((program) => program.name === "Lua")!;
+    const rust = PROGRAMS.find((program) => program.name === "Rust")!;
+    const draft = makeDraft(config);
+    for (const program of [lua, rust]) {
+        const { field, value } = addProgram(program, draft);
+        draft[field] = value;
+    }
+    config = saveOnPage({ languages: draft.languages, packages: draft.packages });
+    expect(config.languages).toEqual(["rust"]);
+    expect(config.packages).toEqual(["lua5.4"]);
+
+    const removed = removeProgram(lua, makeDraft(config));
+    config = saveOnPage({ [removed.field]: removed.value });
+    expect(config.packages).toEqual([]);
 });
 
-test("the page names the languages that it found, each with the file that shows it", () => {
+test("the server gives the languages that it found, each with the file that shows it", () => {
     const projectsDir = path.join(tempDir, "projects");
     fs.mkdirSync(path.join(projectsDir, "shop", "backend"), { recursive: true });
     fs.writeFileSync(path.join(projectsDir, "shop", "backend", "go.mod"), "");
     fs.writeFileSync(path.join(projectsDir, "CMakeLists.txt"), "");
     const found = foundLanguages(projectsDir, currentHost());
     expect(found).toEqual([{ language: "cpp", file: "CMakeLists.txt" }, { language: "go", file: "shop/backend/go.mod" }]);
-    expect(describeFoundLanguages(found)).toBe("Nu gevonden in je projecten: C en C++ (CMakeLists.txt), Go (shop/backend/go.mod).");
-    expect(describeFoundLanguages([])).toBe("Nu gevonden in je projecten: geen andere talen.");
 });
 
 test("a profile is chosen, and turned off when the user picks another model", () => {

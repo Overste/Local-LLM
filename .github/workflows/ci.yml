@@ -196,8 +196,11 @@ jobs:
           # The search reads web pages of ollama.com, which can change at any time. That is no
           # reason to stop a merge, so this only warns.
           versions="$(api "$server/api/models/versions?name=qwen2.5" | jq '[.versions[] | select(.downloadGigabytes != null)] | length' || echo 0)"
-          found="$(api "$server/api/models/search?text=qwen" | jq '.names | length' || echo 0)"
+          found="$(api "$server/api/models/search?text=qwen" | jq '[.models[] | select(.abilities != null)] | length' || echo 0)"
           echo "ollama.com: $found models found, $versions versions of qwen2.5 with a size"
+          for query in "text=qwen" "text=" "text=&ability=thinking&ability=vision"; do
+            echo "$query: $(api "$server/api/models/search?$query" | jq -c '[.models[] | [.name, .abilities]]' || true)"
+          done
           if [ "${found:-0}" = 0 ] || [ "${versions:-0}" = 0 ]; then
             echo "::warning::The search on ollama.com finds nothing: see cli/src/ui/model-search.ts"
           fi
@@ -301,6 +304,21 @@ jobs:
           output="$(dist/local-llm-linux-x64 up 2>&1 || true)"
           echo "$output"
           grep -q "Debian has no package no-such-language" <<<"$output"
+      # The page offers these packages by an ordinary name, such as ghc for Haskell. Debian must have each.
+      - name: Check that Debian has the programs that the page offers
+        run: |
+          packages="$(bun -e 'import { PROGRAMS } from "./cli/ui/program-list.js"; console.log(PROGRAMS.flatMap((program) => program.packageName ?? []).join(" "))')"
+          docker run --rm --env PACKAGES="$packages" debian:trixie sh -c '
+            apt-get update > /dev/null
+            missing=""
+            for package in $PACKAGES; do
+              apt-get install --simulate --no-install-recommends "$package" > /dev/null 2>&1 || missing="$missing $package"
+            done
+            echo "Not in Debian:$missing"
+            echo "Packages of the languages that the page says are not in Debian:"
+            apt-cache search --names-only "^(dotnet|dart|flutter|julia|nim|zig)"
+            test -z "$missing"
+          '
       # The first installation from the page. Without Ollama, setup finds the fake model, which passes
       # the checks of the agent too.
       - name: Install through the page's server

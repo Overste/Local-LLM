@@ -601,7 +601,11 @@ as the command prints it. To add a language, write a file such as
 
 Under Modellen (Models) you download a model with Ollama, choose the one that the agent
 uses, or remove one. You can search ollama.com, also for suggestions while you
-type, so that site sees what you type there and your internet address. Ollama has no API for that search, so the page
+type, so that site sees what you type there and your internet address. You see only
+models that can use tools and that have a version for your own computer. You can also
+filter on the size of the download, on what fits in your NVIDIA GPU, and on models
+that think or view images. For the sizes, the page reads the page of each found model
+on ollama.com too. Ollama has no API for that search, so the page
 reads the website, and a change there can break it. The full name of a model,
 such as `gemma4:e4b`, then still works. A model that runs on ollama.com itself
 is refused.
@@ -819,8 +823,10 @@ internet: a build that downloads dependencies, such as `go mod download`,
 the project, such as with `go mod vendor` or `cargo vendor`. Without its
 language, `go-lint` and `rb-lint` say "Not checked".
 
-For a language that is not in this table, name its Debian packages in
-`packages`:
+On the page of `local-llm ui`, under Instellingen (Settings), you add a language or
+program by its ordinary name, such as Haskell, and see everything that the container
+holds. In a terminal, name the Debian packages of a language that is not in this table
+in `packages`:
 
 ```sh
 local-llm config set packages '["ghc", "lua5.4"]'

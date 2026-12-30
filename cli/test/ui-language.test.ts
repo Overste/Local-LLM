@@ -9,13 +9,13 @@ import { groupChecks, stepText } from "../ui/texts.js";
 
 const UI_FOLDER = path.resolve(import.meta.dir, "..", "ui");
 
-// These hold the names of verify and the translations themselves.
-const FILES_WITH_OTHER_TEXTS = ["texts.js", "language.js", "texts-en.js"];
+// These hold the names of verify, the names of programs and the translations themselves.
+const FILES_WITH_OTHER_TEXTS = ["texts.js", "program-list.js", "language.js", "texts-en.js"];
 
 // Texts that are the same in each language, and words that the page never shows.
 const NOT_TRANSLATED = [
     "Local-LLM", "local-llm opencode", "OpenCode", "Ollama", "Docker", "Status", "Model", "GPU", "Containers", "Agent",
-    "Elixir", "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
+    "Filters", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
     "macOS", "sudo apt install openssh-server",
     "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim", "VS Code",
     "OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE", "OLLAMA_MAX_LOADED_MODELS", "OLLAMA_NUM_PARALLEL",

@@ -505,6 +505,53 @@ summary {
     min-width: 0;
 }
 
+.form-programs {
+    flex: 2 1 420px;
+    min-width: 0;
+}
+
+.program-results,
+.program-list {
+    padding: 0;
+    list-style: none;
+}
+
+.program-results {
+    margin-top: 8px;
+    padding: 0 16px;
+    border: 1.5px solid var(--line-soft);
+    border-radius: 10px;
+}
+
+.program-list-title {
+    margin: 24px 0 0;
+    font-size: 16px;
+}
+
+.program-row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 60px;
+    padding: 8px 0;
+    border-bottom: 1.5px solid var(--line-soft);
+}
+
+.program-row:last-child {
+    border-bottom: 0;
+}
+
+.program-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.program-name {
+    display: block;
+    font-weight: 600;
+}
+
 .form-ollama .rows {
     margin-top: 0;
 }
@@ -844,6 +891,26 @@ textarea.field {
 
 .search {
     margin-top: 6px;
+}
+
+.model-filters {
+    margin-top: 20px;
+}
+
+.model-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    align-items: end;
+    margin-top: 6px;
+}
+
+.model-size {
+    flex: 0 1 260px;
+}
+
+.version-row {
+    padding-left: 24px;
 }
 
 .list-top {

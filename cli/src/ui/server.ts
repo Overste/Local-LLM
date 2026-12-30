@@ -194,7 +194,8 @@ async function answerAboutModels(request: Request, models: ModelManager): Promis
         return jsonResponse(200, await models.read());
     }
     if (action === "GET /api/models/search") {
-        return jsonResponse(200, { names: await models.search(url.searchParams.get("text") ?? "") });
+        const text = url.searchParams.get("text") ?? "";
+        return jsonResponse(200, { models: await models.search(text, url.searchParams.getAll("ability")) });
     }
     if (action === "GET /api/models/versions") {
         return jsonResponse(200, { versions: await models.versions(url.searchParams.get("name") ?? "") });
