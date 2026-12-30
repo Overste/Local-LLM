@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+    createPathRewriter,
     rewriteLine,
     rewritePaths,
     toContainerPath,
@@ -120,4 +121,41 @@ test("a message other than initialize is unchanged", () => {
         params: { cwd: "/projects/app", clientCapabilities: { fs: { readTextFile: true }, terminal: true } },
     });
     expect(withoutHostCapabilities("not an object")).toBe("not an object");
+});
+
+// Under WSL the projects folder has a Linux name and a Windows name.
+const wslDirs = { linuxProjectsDir: "/mnt/e/projects", windowsProjectsDir: "E:\\projects" };
+const wslHomeDirs = {
+    linuxProjectsDir: "/home/ann/projects",
+    windowsProjectsDir: "\\\\wsl.localhost\\Ubuntu\\home\\ann\\projects",
+};
+
+test("under WSL an editor that sends Windows paths gets Windows paths back", () => {
+    const rewriter = createPathRewriter(wslDirs, true);
+    expect(rewriter.toAgent({ params: { cwd: "e:\\projects\\app" } })).toEqual({ params: { cwd: "/mnt/e/projects/app" } });
+    expect(rewriter.toEditor({ path: "/mnt/e/projects/app/a.ts" })).toEqual({ path: "E:\\projects\\app\\a.ts" });
+});
+
+test("under WSL an editor that sends Linux paths gets Linux paths back", () => {
+    const rewriter = createPathRewriter(wslDirs, true);
+    const request = { params: { cwd: "/mnt/e/projects/app" } };
+    const update = { path: "/mnt/e/projects/app/a.ts" };
+    expect(rewriter.toAgent(request)).toEqual(request);
+    expect(rewriter.toEditor(update)).toEqual(update);
+});
+
+test("a project in the files of WSL maps both ways", () => {
+    const rewriter = createPathRewriter(wslHomeDirs, true);
+    const editorMessage = {
+        cwd: "\\\\wsl.localhost\\Ubuntu\\home\\ann\\projects\\app",
+        uri: "file://wsl.localhost/Ubuntu/home/ann/projects/app/a.ts",
+    };
+    const agentMessage = { cwd: "/home/ann/projects/app", uri: "file:///home/ann/projects/app/a.ts" };
+    expect(rewriter.toAgent(editorMessage)).toEqual(agentMessage);
+    expect(rewriter.toEditor(agentMessage)).toEqual(editorMessage);
+});
+
+test("on Windows the editor gets Windows paths before it has sent one", () => {
+    const rewriter = createPathRewriter(dirs, false);
+    expect(rewriter.toEditor({ cwd: "/projects/app" })).toEqual({ cwd: "C:\\Users\\Jan de Vries\\Projecten\\app" });
 });

@@ -34,6 +34,7 @@ const windowsComposeContext: ComposeContext = {
         windowsHost,
     ),
     projectsDir: windowsProjectsDir,
+    windowsProjectsDir,
     runtime: { kind: "docker-desktop", rootless: false, operatingSystem: "Docker Desktop" },
     filesDir: "/files",
     runDir: "/run-dir",

@@ -221,8 +221,14 @@
                 <section class="card">
                     <h2>Koppelen aan je editor</h2>
                     <p>Je kunt de agent ook in je editor gebruiken. Kies je editor, kopieer de instelling en start de editor opnieuw.</p>
-                    <p class="help-warning" id="help-wsl" hidden>Local-LLM draait op deze pc in WSL. Deze koppeling werkt alleen met een editor die zelf ook in WSL draait. Met een editor op Windows gebruik je de agent in de terminal.</p>
                     <p id="help-message" class="bad" aria-live="polite"></p>
+                    <div id="help-windows" hidden>
+                        <h3>Je editor draait op Windows</h3>
+                        <p>Local-LLM draait op deze pc in WSL. Je editor op Windows start de agent daar. Je kunt een project gewoon openen vanaf een Windows-schijf, zoals E:.</p>
+                        <p class="help-warning">Dit is nieuw en nog niet op een echte pc getest. Werkt het niet, gebruik de agent dan in de terminal.</p>
+                        <div id="help-windows-editors"></div>
+                        <h3>Je editor draait in WSL</h3>
+                    </div>
                     <div id="help-editors"></div>
                 </section>
 

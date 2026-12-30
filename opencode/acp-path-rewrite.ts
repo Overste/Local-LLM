@@ -140,6 +140,38 @@ export function rewritePaths(message: unknown, rewrite: (text: string) => string
     return rewritePathFields(message, "", rewrite);
 }
 
+export interface MessagePathRewriter {
+    toAgent(message: unknown): unknown;
+    toEditor(message: unknown): unknown;
+}
+
+// Under WSL the editor can run on Windows, which names a file E:\projects\app, or in WSL, which
+// names it /mnt/e/projects/app. The agent has to answer with the names that the editor uses. So
+// with editorMayUseLinuxPaths, the editor gets Windows paths only after it has sent one itself.
+export function createPathRewriter(dirs: ProjectDirs, editorMayUseLinuxPaths: boolean): MessagePathRewriter {
+    let editorUsesWindowsPaths = !editorMayUseLinuxPaths;
+
+    function pathToAgent(path: string): string {
+        const containerPath = toContainerPath(path, dirs);
+        if (containerPath !== path) {
+            editorUsesWindowsPaths = true;
+        }
+        return containerPath;
+    }
+
+    function pathToEditor(path: string): string {
+        if (!editorUsesWindowsPaths) {
+            return path;
+        }
+        return toWindowsPath(path, dirs);
+    }
+
+    return {
+        toAgent: (message) => rewritePaths(message, pathToAgent),
+        toEditor: (message) => rewritePaths(message, pathToEditor),
+    };
+}
+
 // Reads one ACP line as a message, passes it through rewriteMessage and returns
 // the result as a line.
 export function rewriteLine(line: string, rewriteMessage: (message: unknown) => unknown): string {

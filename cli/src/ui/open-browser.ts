@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import type { HostInfo } from "../host.ts";
+import { wslDistro } from "../wsl.ts";
 
 export function runsInWsl(host: HostInfo): boolean {
-    return host.os === "linux" && host.env.WSL_DISTRO_NAME !== undefined;
+    return wslDistro(host) !== null;
 }
 
 export function browserCommand(host: HostInfo, url: string): string[] {

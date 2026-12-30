@@ -8,6 +8,12 @@ const EDITOR_NOTES = {
     Neovim: "Hiervoor heb je de plugin CodeCompanion nodig.",
 };
 
+// For an editor on Windows, when Local-LLM runs in WSL.
+const WINDOWS_EDITOR_NOTES = {
+    Zed: "Heb je de map in Zed via WSL geopend? Gebruik dan de instelling voor Zed onder ‘Je editor draait in WSL’.",
+    JetBrains: "Werkt alleen met JetBrains Air. Dat zit vanaf versie 2026.3 in bijvoorbeeld PhpStorm en WebStorm. De oudere AI Assistant kan geen agent in WSL starten.",
+};
+
 let isShown = false;
 
 function selectText(textElement) {
@@ -43,7 +49,7 @@ function makeCopyBox(text, buttonLabel) {
     return box;
 }
 
-function makeEditor(entry) {
+function makeEditor(entry, notes) {
     const box = document.createElement("details");
     const place = makeElement("p", "", translate("Zet dit in: "));
     place.append(makeElement("span", "mono", entry.settingsFile));
@@ -51,7 +57,7 @@ function makeEditor(entry) {
         makeElement("summary", "", entry.editor),
         place,
         makeCopyBox(entry.snippet, translate("Instelling voor {editor} kopiëren", { editor: entry.editor })),
-        makeElement("p", "field-help", translate(EDITOR_NOTES[entry.editor] ?? "")),
+        makeElement("p", "field-help", translate(notes[entry.editor] ?? "")),
     );
     return box;
 }
@@ -67,8 +73,9 @@ export async function openHelp() {
     }
     try {
         const help = await callServer("/api/help");
-        element("help-wsl").hidden = !help.runsInWsl;
-        element("help-editors").replaceChildren(...help.editors.map(makeEditor));
+        element("help-windows").hidden = help.windowsEditors.length === 0;
+        element("help-windows-editors").replaceChildren(...help.windowsEditors.map((entry) => makeEditor(entry, WINDOWS_EDITOR_NOTES)));
+        element("help-editors").replaceChildren(...help.editors.map((entry) => makeEditor(entry, EDITOR_NOTES)));
         setText("help-message", "");
         isShown = true;
     } catch (error) {

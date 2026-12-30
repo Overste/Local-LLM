@@ -14,15 +14,14 @@
 //   bridge rewrites the ACP fields that hold a path or a file URI under the
 //   projects folder, in both directions. Every other string is text or file
 //   content and stays as it is. On Linux and macOS both folders are the same, so
-//   no path changes.
+//   no path changes. Under WSL the editor can run on Windows or in WSL: see
+//   createPathRewriter.
 
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import {
+    createPathRewriter,
     rewriteLine,
-    rewritePaths,
-    toContainerPath,
-    toWindowsPath,
     withoutEditorMcpServers,
     withoutHostCapabilities,
 } from "./acp-path-rewrite.ts";
@@ -48,6 +47,7 @@ if (command === undefined) {
 }
 
 const dirs: ProjectDirs = { linuxProjectsDir, windowsProjectsDir };
+const pathRewriter = createPathRewriter(dirs, process.env.EDITOR_MAY_USE_LINUX_PATHS === "yes");
 
 // Calls handleLine for each line of the stream, and handleEnd after the last
 // one. Only "\n" ends a line. Node's readline also ends a line at U+2028 and
@@ -97,7 +97,7 @@ readLines(
         const rewrittenLine = rewriteLine(line, (message) => {
             const withoutCapabilities = withoutHostCapabilities(message);
             const messageForContainer = withoutEditorMcpServers(withoutCapabilities);
-            return rewritePaths(messageForContainer, (text) => toContainerPath(text, dirs));
+            return pathRewriter.toAgent(messageForContainer);
         });
         child.stdin.write(rewrittenLine + "\n");
     },
@@ -110,7 +110,7 @@ readLines(
 readLines(
     child.stdout,
     (line) => {
-        const rewrittenLine = rewriteLine(line, (message) => rewritePaths(message, (text) => toWindowsPath(text, dirs)));
+        const rewrittenLine = rewriteLine(line, (message) => pathRewriter.toEditor(message));
         process.stdout.write(rewrittenLine + "\n");
     },
     () => {
