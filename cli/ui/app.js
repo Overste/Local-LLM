@@ -1,5 +1,6 @@
 // First: it chooses the language before the other files make anything.
 import "./language-page.js";
+import "./theme.js";
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
 import { openHelp } from "./help-page.js";

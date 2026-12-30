@@ -2,6 +2,7 @@
 // tests can run it. It runs in the container under Node with type stripping, so
 // it holds only erasable TypeScript: no enums, no namespaces, no parameter properties.
 
+import { posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export interface ProjectDirs {
@@ -138,6 +139,89 @@ function rewritePathFields(value: unknown, fieldName: string, rewrite: (text: st
 
 export function rewritePaths(message: unknown, rewrite: (text: string) => string): unknown {
     return rewritePathFields(message, "", rewrite);
+}
+
+export interface MessagePathRewriter {
+    toAgent(message: unknown): unknown;
+    toEditor(message: unknown): unknown;
+}
+
+// Windows knows the files of a WSL distro under both names. wslpath gives one of them, and the
+// editor may use the other.
+const WSL_SHARE_NAMES = ["\\\\wsl.localhost\\", "\\\\wsl$\\"];
+
+function namesOnWindows(windowsProjectsDir: string): string[] {
+    for (const shareName of WSL_SHARE_NAMES) {
+        if (isInFolder(windowsProjectsDir, shareName.slice(0, -1), true)) {
+            const pathInShare = windowsProjectsDir.slice(shareName.length);
+            return WSL_SHARE_NAMES.map((name) => name + pathInShare);
+        }
+    }
+    return [windowsProjectsDir];
+}
+
+// Under WSL the editor can run on Windows, which names a file E:\projects\app, or in WSL, which
+// names it /mnt/e/projects/app. The agent has to answer with the names that the editor uses. So
+// with editorMayUseLinuxPaths, the editor gets Windows paths only after it has sent one itself.
+// They start with the name of the projects folder that the editor used last.
+export function createPathRewriter(dirs: ProjectDirs, editorMayUseLinuxPaths: boolean): MessagePathRewriter {
+    const possibleDirs = namesOnWindows(dirs.windowsProjectsDir).map((windowsProjectsDir) => ({ ...dirs, windowsProjectsDir }));
+    let editorUsesWindowsPaths = !editorMayUseLinuxPaths;
+    let editorDirs = dirs;
+
+    function pathToAgent(path: string): string {
+        for (const candidate of possibleDirs) {
+            const containerPath = toContainerPath(path, candidate);
+            if (containerPath !== path) {
+                editorUsesWindowsPaths = true;
+                editorDirs = candidate;
+                return containerPath;
+            }
+        }
+        return path;
+    }
+
+    function pathToEditor(path: string): string {
+        if (!editorUsesWindowsPaths) {
+            return path;
+        }
+        return toWindowsPath(path, editorDirs);
+    }
+
+    return {
+        toAgent: (message) => rewritePaths(message, pathToAgent),
+        toEditor: (message) => rewritePaths(message, pathToEditor),
+    };
+}
+
+// The requests that open a project, with its folder in params.cwd.
+const OPEN_PROJECT_METHODS = ["session/new", "session/load", "session/resume", "session/fork"];
+
+// The JSON-RPC error code "Invalid params".
+const INVALID_PARAMS = -32602;
+
+// The container has no folder outside the projects folder, and OpenCode does not say so in a way
+// that helps. Returns the error for the editor, or null when the message may go on to OpenCode.
+// message has its container paths already.
+export function projectOutsideError(message: unknown, dirs: ProjectDirs): Record<string, unknown> | null {
+    if (!isRecord(message) || !isRecord(message.params)) {
+        return null;
+    }
+    const folder = message.params.cwd;
+    if (!OPEN_PROJECT_METHODS.includes(String(message.method)) || typeof folder !== "string") {
+        return null;
+    }
+    // normalize resolves "..", which could lead out of the folder.
+    if (isInFolder(posix.normalize(folder), dirs.linuxProjectsDir, false)) {
+        return null;
+    }
+
+    let projectsFolder = dirs.windowsProjectsDir;
+    if (!hasSameFolders(dirs) && dirs.linuxProjectsDir !== "/projects") {
+        projectsFolder = `${dirs.windowsProjectsDir} (in WSL: ${dirs.linuxProjectsDir})`;
+    }
+    const text = `Local-LLM cannot open ${folder}: it sees only the projects in ${projectsFolder}. Move the project to that folder, or change the projects folder with: local-llm ui`;
+    return { jsonrpc: "2.0", id: message.id, error: { code: INVALID_PARAMS, message: text } };
 }
 
 // Reads one ACP line as a message, passes it through rewriteMessage and returns

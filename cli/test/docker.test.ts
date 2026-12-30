@@ -43,6 +43,7 @@ function windowsContext(projectsDir: string): ComposeContext {
         host: windowsHost,
         config: buildConfig(windowsHost, projectsDir, null),
         projectsDir,
+        windowsProjectsDir: projectsDir,
         runtime: desktop,
         filesDir: "/files",
         runDir: "/run-dir",
@@ -56,6 +57,7 @@ function linuxContext(projectsDir: string): ComposeContext {
         host: linuxHost,
         config: buildConfig(linuxHost, projectsDir, null),
         projectsDir,
+        windowsProjectsDir: projectsDir,
         runtime: desktop,
         filesDir: "/files",
         runDir: "/run-dir",
@@ -110,11 +112,19 @@ test("Windows mounts the projects folder at /projects and keeps spaces", () => {
     expect(environment.PROJECTS_DIR_HOST).toBe("C:\\Users\\Jan de Vries\\Projecten");
     expect(environment.PROJECTS_DIR).toBe("/projects");
     expect(environment.WINDOWS_PROJECTS_DIR).toBe("C:\\Users\\Jan de Vries\\Projecten");
+    expect(environment.EDITOR_MAY_USE_LINUX_PATHS).toBe("no");
 });
 test("Linux mounts the projects folder at the same path, so the ACP bridge maps no path", () => {
     const environment = composeEnvironment(linuxContext("/home/zoë/Projects"));
     expect(environment.PROJECTS_DIR).toBe("/home/zoë/Projects");
     expect(environment.WINDOWS_PROJECTS_DIR).toBe("/home/zoë/Projects");
+});
+test("under WSL the ACP bridge gets the Windows name of the projects folder", () => {
+    const context = { ...linuxContext("/mnt/e/projects"), windowsProjectsDir: "E:\\projects" };
+    const environment = composeEnvironment(context);
+    expect(environment.PROJECTS_DIR).toBe("/mnt/e/projects");
+    expect(environment.WINDOWS_PROJECTS_DIR).toBe("E:\\projects");
+    expect(environment.EDITOR_MAY_USE_LINUX_PATHS).toBe("yes");
 });
 test("the image versions come from the constants", () => {
     const environment = composeEnvironment(linuxContext("/home/ann/Projects"));

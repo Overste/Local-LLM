@@ -1,12 +1,31 @@
+/* Each color as light-dark(light, dark). The system chooses, unless the user chose at the top. */
 :root {
-    --ground: #e6ecef;
-    --ink: #12263a;
-    --ink-soft: #33485a;
-    --ink-quiet: #465a6a;
-    --blue: #0a5e8a;
-    --fault: #a03a07;
-    --fault-ground: #fbe6d8;
-    --line: #8496a3;
+    color-scheme: light dark;
+    --ground: light-dark(#e6ecef, #0f1a24);
+    --surface: light-dark(#fff, #1a2936);
+    --ink: light-dark(#12263a, #e8eff4);
+    --ink-soft: light-dark(#33485a, #c3d0da);
+    --ink-quiet: light-dark(#465a6a, #a8b8c4);
+    --ink-example: light-dark(#5f7080, #93a5b3);
+    --panel: light-dark(#12263a, #2d475d);
+    --panel-quiet: light-dark(#526473, #3a4753);
+    --blue: light-dark(#0a5e8a, #74bfe8);
+    --blue-fill: light-dark(#0a5e8a, #1a76a8);
+    --fault: light-dark(#a03a07, #ffab85);
+    --fault-line: light-dark(#b0420a, #e8794a);
+    --fault-ground: light-dark(#fbe6d8, #43261a);
+    --fault-ink: light-dark(#5c2a10, #ffd9c7);
+    --field-fault: light-dark(#fff8f4, #33221c);
+    --line: light-dark(#8496a3, #6b8091);
+    --line-soft: light-dark(#d5dee4, #33485a);
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 * {
@@ -65,7 +84,7 @@ h3 {
     gap: 4px 12px;
     align-items: baseline;
     padding: 24px 0;
-    border-bottom: 1.5px solid #b9c6cf;
+    border-bottom: 1.5px solid var(--line-soft);
 }
 
 .product {
@@ -82,12 +101,18 @@ h3 {
     padding: 24px 0;
 }
 
-.language {
+.page-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-left: auto;
+}
+
+.page-choice {
     padding: 6px 8px;
     border: 1.5px solid var(--line);
     border-radius: 8px;
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font: inherit;
     font-size: 15px;
@@ -136,7 +161,7 @@ main > .summary-text {
     padding: 0 20px;
     border: 2px solid var(--ink);
     border-radius: 10px;
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font: inherit;
     font-weight: 600;
@@ -144,8 +169,8 @@ main > .summary-text {
 }
 
 .button.main {
-    border-color: var(--blue);
-    background: var(--blue);
+    border-color: var(--blue-fill);
+    background: var(--blue-fill);
     color: #fff;
 }
 
@@ -176,12 +201,15 @@ nav a {
 }
 
 nav a[aria-current="page"] {
-    background: #fff;
+    background: var(--surface);
 }
 
 .button:focus-visible,
+.info-button:focus-visible,
+.chooser-entry:focus-visible,
 nav a:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible {
     outline: 3px solid #f0a35e;
@@ -192,7 +220,7 @@ summary:focus-visible {
     min-width: 0;
     padding: 20px;
     border-radius: 14px;
-    background: #fff;
+    background: var(--surface);
 }
 
 .confirm {
@@ -204,7 +232,7 @@ summary:focus-visible {
     padding: 20px 24px;
     border: 2px solid var(--ink);
     border-radius: 14px;
-    background: #fff;
+    background: var(--surface);
 }
 
 .confirm p {
@@ -219,7 +247,7 @@ summary:focus-visible {
 
 .problem h2 {
     margin-bottom: 8px;
-    color: #8a3105;
+    color: var(--fault);
 }
 
 .problem ol {
@@ -232,7 +260,7 @@ summary:focus-visible {
 
 .problem .mono {
     margin-top: 14px;
-    color: #5c2a10;
+    color: var(--fault-ink);
 }
 
 .mono {
@@ -344,12 +372,12 @@ summary:focus-visible {
 .agent {
     padding: 20px;
     border-radius: 12px;
-    background: #526473;
+    background: var(--panel-quiet);
     color: #fff;
 }
 
 .agent.ready {
-    background: var(--ink);
+    background: var(--panel);
 }
 
 .promise {
@@ -415,7 +443,7 @@ summary {
 }
 
 .skipped {
-    color: #5a6b79;
+    color: var(--ink-quiet);
 }
 
 .settings-form {
@@ -442,7 +470,7 @@ details.form-card {
 
 .form-section + .form-section,
 #settings-more .form-section {
-    border-top: 1.5px solid #d5dee4;
+    border-top: 1.5px solid var(--line-soft);
 }
 
 #settings-more {
@@ -479,12 +507,17 @@ details.form-card {
     min-height: 46px;
     margin-top: 6px;
     padding: 0 12px;
-    border: 1.5px solid #7b8d9b;
+    border: 1.5px solid var(--line);
     border-radius: 8px;
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font-size: 16px;
     font-weight: 400;
+}
+
+.field::placeholder {
+    color: var(--ink-example);
+    opacity: 1;
 }
 
 textarea.field {
@@ -498,8 +531,8 @@ textarea.field {
 }
 
 .field[aria-invalid="true"] {
-    border: 2px solid #b0420a;
-    background: #fff8f4;
+    border: 2px solid var(--fault-line);
+    background: var(--field-fault);
 }
 
 textarea.field {
@@ -549,11 +582,60 @@ textarea.field {
     margin-top: 14px;
 }
 
-.project-rows-label {
-    margin-bottom: 10px;
+.label-row {
+    position: relative;
+    display: flex;
+    min-height: 24px;
+    gap: 6px;
+    align-items: center;
+}
+
+.info-button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1.5px solid var(--blue);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--blue);
+    font: 600 14px/1 Georgia, serif;
+    cursor: pointer;
+}
+
+.info.open .info-button {
+    background: var(--blue-fill);
+    color: #fff;
+}
+
+.info-text {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 2;
+    display: none;
+    width: max-content;
+    max-width: min(100%, 52ch);
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--panel);
+    color: #fff;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.info.open .info-text {
+    display: block;
+}
+
+/* Not on a touch screen, where a tap would keep it open. */
+@media (hover: hover) {
+    .info:hover .info-text {
+        display: block;
+    }
 }
 
 .project-rows {
+    margin-top: 10px;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -568,6 +650,75 @@ textarea.field {
     width: 100%;
 }
 
+.project-row.with-browse {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto auto;
+}
+
+.path-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: end;
+}
+
+.path-row .field {
+    flex: 1 1 260px;
+    width: auto;
+}
+
+.chooser {
+    width: min(640px, calc(100vw - 32px));
+    padding: 24px 28px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.chooser[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.chooser::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+
+.chooser .mono {
+    overflow-wrap: anywhere;
+}
+
+.chooser-box {
+    height: min(360px, 45vh);
+    overflow-y: auto;
+    border: 1.5px solid var(--line-soft);
+    border-radius: 8px;
+}
+
+.chooser-list {
+    padding: 6px;
+    list-style: none;
+}
+
+.chooser-entry {
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.chooser-entry:hover {
+    background: var(--ground);
+}
+
 .save-bar {
     position: sticky;
     bottom: 0;
@@ -578,7 +729,7 @@ textarea.field {
     justify-content: space-between;
     padding: 16px 28px;
     border-radius: 14px;
-    background: var(--ink);
+    background: var(--panel);
     color: #fff;
 }
 
@@ -614,7 +765,7 @@ textarea.field {
     align-items: center;
     justify-content: space-between;
     padding: 16px 0;
-    border-bottom: 1.5px solid #d5dee4;
+    border-bottom: 1.5px solid var(--line-soft);
 }
 
 .model-row:last-child {
@@ -785,14 +936,14 @@ progress {
     margin-bottom: 6px;
     border: 0;
     border-radius: 7px;
-    background: #d5dee4;
+    background: var(--line-soft);
     accent-color: var(--blue);
     appearance: none;
     overflow: hidden;
 }
 
 progress::-webkit-progress-bar {
-    background: #d5dee4;
+    background: var(--line-soft);
 }
 
 progress::-webkit-progress-value {
@@ -814,7 +965,7 @@ progress::-moz-progress-bar {
     gap: 16px;
     justify-content: space-between;
     padding: 8px 0;
-    border-top: 1.5px solid #d5dee4;
+    border-top: 1.5px solid var(--line-soft);
 }
 
 .rows li:first-child {
@@ -885,7 +1036,8 @@ progress::-moz-progress-bar {
 }
 
 @media (max-width: 860px) {
-    .project-row {
+    .project-row,
+    .project-row.with-browse {
         grid-template-columns: minmax(0, 1fr);
         justify-items: start;
     }
@@ -946,7 +1098,7 @@ progress::-moz-progress-bar {
     gap: 12px;
     align-items: flex-start;
     padding: 12px;
-    border: 1.5px solid #c3cdd5;
+    border: 1.5px solid var(--line);
     border-radius: 8px;
     cursor: pointer;
 }

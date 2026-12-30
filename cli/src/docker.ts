@@ -38,6 +38,9 @@ export interface ComposeContext {
     host: HostInfo;
     config: HarnessConfig;
     projectsDir: string;
+    // The projects folder as an editor on Windows names it. Outside Windows and WSL it equals
+    // projectsDir. See windowsProjectsDir in wsl.ts.
+    windowsProjectsDir: string;
     runtime: DockerRuntime;
     filesDir: string;
     runDir: string;
@@ -190,9 +193,9 @@ export function composeEnvironment(context: ComposeContext): Record<string, stri
         RELAY_TARGET: relay.target,
         PROJECTS_DIR_HOST: context.projectsDir,
         PROJECTS_DIR: containerProjectsDir(context.projectsDir, host),
-        // The projects folder as the editor names it, for the ACP bridge. Outside Windows it
-        // equals PROJECTS_DIR, so the bridge changes no path there.
-        WINDOWS_PROJECTS_DIR: context.projectsDir,
+        // Both for the ACP bridge, which translates the paths of an editor on Windows.
+        WINDOWS_PROJECTS_DIR: context.windowsProjectsDir,
+        EDITOR_MAY_USE_LINUX_PATHS: host.os === "win32" ? "no" : "yes",
         CONTAINER_USER: containerUser(runtime, host, context.userIds),
         TZ: config.timeZone,
         EXTRA_PACKAGES: extraPackages([...config.languages, ...context.foundLanguages]),
