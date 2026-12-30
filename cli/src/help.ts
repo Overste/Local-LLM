@@ -15,7 +15,7 @@ commands:
   acp          start OpenCode for an editor, over ACP
   exec         run a command in the OpenCode container
   verify       check the safety guarantees
-  config       print the loaded config as JSON, or look for errors in it
+  config       print the loaded config as JSON, look for errors in it, or change it
   setup        ask the questions, save the config, then run up and verify
   new-project  make a new project folder with a git repository
   update       for a run from source: git pull, then up with the new version
@@ -89,16 +89,20 @@ examples:
   ${TOOL_NAME} verify --no-agent
 `;
 
-const CONFIG_HELP = `usage: ${TOOL_NAME} config [check]
+const CONFIG_HELP = `usage: ${TOOL_NAME} config [check | set <field> <value> ...]
 
 Prints the loaded config as JSON.
 
   check  look for errors in the config instead, and say how to fix each one.
          It starts no container and ends with status 1 when there is an error
+  set    change one or more fields. It checks the whole config first, and saves nothing
+         when there is an error. It says when you have to run up afterwards
 
 examples:
   ${TOOL_NAME} config
   ${TOOL_NAME} config check
+  ${TOOL_NAME} config set model.contextTokens 65536
+  ${TOOL_NAME} config set testCommands.my-app "npm test"
 `;
 
 const SETUP_HELP = `usage: ${TOOL_NAME} setup [--yes]

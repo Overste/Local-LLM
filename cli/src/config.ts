@@ -541,11 +541,27 @@ export function loadConfig(host: HostInfo): HarnessConfig {
     return applyOverride(config, overrideFile.value, overrideFile.filePath, host);
 }
 
-export function saveConfig(host: HostInfo, config: HarnessConfig): string {
+// Writes a new file next to the old one and then puts it in its place, so a crash halfway leaves the
+// old config whole. A link, such as one into a folder with dotfiles, keeps pointing at the file.
+export function writeConfigFile(host: HostInfo, value: unknown): string {
     const filePath = configFilePath(host);
     fs.mkdirSync(pathFor(host).dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, `${JSON.stringify(config, null, 4)}\n`);
+    const targetPath = fs.existsSync(filePath) ? fs.realpathSync(filePath) : filePath;
+    const newPath = `${targetPath}.${process.pid}.new`;
+    try {
+        fs.writeFileSync(newPath, `${JSON.stringify(value, null, 4)}\n`);
+        if (fs.existsSync(targetPath)) {
+            fs.chmodSync(newPath, fs.statSync(targetPath).mode);
+        }
+        fs.renameSync(newPath, targetPath);
+    } finally {
+        fs.rmSync(newPath, { force: true });
+    }
     return filePath;
+}
+
+export function saveConfig(host: HostInfo, config: HarnessConfig): string {
+    return writeConfigFile(host, config);
 }
 
 // OpenCode estimates tokens up to 25% too low for code, so by default it gets three quarters of

@@ -1,4 +1,5 @@
 import { runConfigCheck } from "./commands/config-check.ts";
+import { runConfigSet } from "./commands/config-set.ts";
 import { runAcp, runExec, runOpencode } from "./commands/opencode.ts";
 import { runNewProject } from "./commands/new-project.ts";
 import { runSetup } from "./commands/setup.ts";
@@ -50,6 +51,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<nu
     if (command === "config") {
         if (args.length === 1 && args[0] === "check") {
             return runConfigCheck(currentHost());
+        }
+        if (args[0] === "set") {
+            const fieldsAndValues = args.slice(1);
+            if (fieldsAndValues.length === 0 || fieldsAndValues.length % 2 !== 0) {
+                return reportWrongUsage(command);
+            }
+            return runConfigSet(currentHost(), fieldsAndValues);
         }
         if (args.length > 0) {
             return reportWrongUsage(command);
