@@ -178,6 +178,7 @@ export const ENGLISH_TEXTS = {
     "Gekozen model": "Chosen model",
     "Staat er al": "Already here",
     "Aanbevolen": "Recommended",
+    "Niets gevonden": "Nothing found",
     "Gevonden": "Found",
     "Je gebruikt een andere server dan Ollama. Download en kies een model in die server zelf, en vul de naam in bij Instellingen.": "You use another server than Ollama. Download and choose a model in that server itself, and fill in its name under Settings.",
     "Ollama geeft geen antwoord. Kijk bij Status wat je kunt doen.": "Ollama does not answer. See under Status what you can do.",
