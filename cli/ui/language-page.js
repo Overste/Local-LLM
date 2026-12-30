@@ -1,21 +1,9 @@
 // Chooses the language and translates the texts in index.html. app.js imports this file first, so the
 // language is known before another file shows a text.
+import { readCookie, saveCookie } from "./cookies.js";
 import { chooseLanguage, languageCode, LANGUAGES, setLanguage, translate } from "./language.js";
 
-// A cookie, because the page is on another port each time and the browser keeps other storage per port.
 const COOKIE_NAME = "local-llm-language";
-const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
-
-function readSavedLanguage() {
-    const cookie = document.cookie.split("; ").find((candidate) => candidate.startsWith(`${COOKIE_NAME}=`));
-    return cookie === undefined ? "" : cookie.slice(COOKIE_NAME.length + 1);
-}
-
-// An empty code removes the choice, so the language of the system applies again.
-function saveLanguage(code) {
-    const maximumAge = code === "" ? 0 : ONE_YEAR_IN_SECONDS;
-    document.cookie = `${COOKIE_NAME}=${code}; max-age=${maximumAge}; path=/; SameSite=Strict`;
-}
 
 function hasOwnText(element) {
     return [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "");
@@ -42,14 +30,14 @@ function showLanguageChoice() {
     for (const language of LANGUAGES) {
         select.add(new Option(language.name, language.code));
     }
-    select.value = readSavedLanguage();
+    select.value = readCookie(COOKIE_NAME);
     select.addEventListener("change", () => {
-        saveLanguage(select.value);
+        saveCookie(COOKIE_NAME, select.value);
         location.reload();
     });
 }
 
-setLanguage(chooseLanguage(readSavedLanguage(), navigator.languages));
+setLanguage(chooseLanguage(readCookie(COOKIE_NAME), navigator.languages));
 document.documentElement.lang = languageCode();
 translateElement(document.body);
 showLanguageChoice();
