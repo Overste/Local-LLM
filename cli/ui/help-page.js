@@ -4,7 +4,7 @@ import { callServer } from "./server.js";
 
 const EDITOR_NOTES = {
     Zed: "Heb je al andere agents in Zed? Zet dan alleen de regel met OpenCode erbij, onder agent_servers.",
-    JetBrains: "Werkt vanaf versie 2025.3, bijvoorbeeld in PhpStorm of WebStorm. Bestaat het bestand nog niet, maak het dan aan.",
+    JetBrains: "Werkt vanaf versie 2025.3, bijvoorbeeld in PhpStorm of WebStorm.",
     Neovim: "Hiervoor heb je de plugin CodeCompanion nodig.",
 };
 
@@ -43,7 +43,55 @@ function makeCopyBox(text, buttonLabel) {
     return box;
 }
 
-function makeEditor(entry) {
+async function changeJetBrains(box) {
+    try {
+        const change = await callServer("/api/help/jetbrains", {});
+        let text = translate("De agent staat in het bestand. Start je editor opnieuw.");
+        if (change.backupPath !== null) {
+            text += ` ${translate("Je vorige bestand staat in {backupPath}.", { backupPath: change.backupPath })}`;
+        }
+        box.replaceChildren(makeElement("p", "good lines", text));
+    } catch (error) {
+        console.error(error);
+        box.replaceChildren(makeElement("p", "bad lines", translate("Dat is niet gelukt. De reden, in het Engels:\n{reason}", { reason: error.message })));
+    }
+}
+
+// Asks first, because the file belongs to the editor and can hold other agents.
+function askJetBrainsChange(box, filePath, state) {
+    let question = translate("Local-LLM maakt het bestand {filePath}, met daarin deze agent.", { filePath });
+    if (state === "not-added") {
+        question = translate(
+            "Local-LLM zet deze agent in {filePath}. Je andere agents en instellingen blijven staan. Eerst komt er een kopie van het bestand naast te staan.",
+            { filePath },
+        );
+    }
+    const confirmButton = makeButton("button main", translate("Bestand wijzigen"), () => changeJetBrains(box));
+    const cancelButton = makeButton("button", translate("Annuleren"), () => showJetBrainsButton(box, filePath, state));
+    const buttons = makeElement("div", "buttons", "");
+    buttons.append(confirmButton, cancelButton);
+    box.replaceChildren(makeElement("p", "", question), buttons);
+    confirmButton.focus();
+}
+
+function showJetBrainsButton(box, filePath, state) {
+    box.replaceChildren(makeButton("button", translate("Laat Local-LLM dit in het bestand zetten"), () => askJetBrainsChange(box, filePath, state)));
+}
+
+function makeJetBrainsChange(filePath, state) {
+    const box = makeElement("div", "file-change", "");
+    box.setAttribute("aria-live", "polite");
+    if (state === "added") {
+        box.append(makeElement("p", "good", translate("De agent staat al in dit bestand.")));
+    } else if (state === "unreadable") {
+        box.append(makeElement("p", "", translate("Local-LLM kan dit bestand niet zelf wijzigen, omdat het geen gewone JSON is. Zet de instelling er zelf in.")));
+    } else {
+        showJetBrainsButton(box, filePath, state);
+    }
+    return box;
+}
+
+function makeEditor(entry, jetBrainsState) {
     const box = document.createElement("details");
     const place = makeElement("p", "", translate("Zet dit in: "));
     place.append(makeElement("span", "mono", entry.settingsFile));
@@ -53,6 +101,10 @@ function makeEditor(entry) {
         makeCopyBox(entry.snippet, translate("Instelling voor {editor} kopiëren", { editor: entry.editor })),
         makeElement("p", "field-help", translate(EDITOR_NOTES[entry.editor] ?? "")),
     );
+    // In WSL the page cannot know which file the editor reads.
+    if (entry.editor === "JetBrains" && jetBrainsState !== "wsl") {
+        box.append(makeJetBrainsChange(entry.settingsFile, jetBrainsState));
+    }
     return box;
 }
 
@@ -68,7 +120,7 @@ export async function openHelp() {
     try {
         const help = await callServer("/api/help");
         element("help-wsl").hidden = !help.runsInWsl;
-        element("help-editors").replaceChildren(...help.editors.map(makeEditor));
+        element("help-editors").replaceChildren(...help.editors.map((entry) => makeEditor(entry, help.jetBrains)));
         setText("help-message", "");
         isShown = true;
     } catch (error) {
