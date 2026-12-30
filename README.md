@@ -549,6 +549,9 @@ tunnel, which `setup` arranges. The page saves only what you changed, with the
 same checks as `config set`, and says when you have to start again to use it.
 You also type [your coding rules](#your-coding-rules) there. The page keeps them
 in `coding-rules.md` in the config folder, or in the file that `rulesFile` names.
+A file that you choose there is copied into the text box, because a browser does not
+tell the page its path. To keep using a file of your own, name it in `rulesFile`.
+The rules of one project are in the same part of the page.
 
 Under Systeem (System) you see the memory of your GPU, whether the loaded model fits in
 it, the memory and disk of your computer, the containers and the versions. The

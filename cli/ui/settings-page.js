@@ -14,6 +14,8 @@ import {
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
 
+const MAXIMUM_RULES_FILE_BYTES = 100_000;
+
 const WIDE_KINDS = ["path", "projects", "lines", "long-text"];
 
 let settings = null;
@@ -90,6 +92,60 @@ function makeLongText(field) {
     input.disabled = settings.rules.text === null;
     input.addEventListener("input", () => changeDraft(field.name, input.value));
     return input;
+}
+
+// A browser gives the text of a chosen file, but not its path. So the rules become a copy.
+async function copyRulesFrom(file, input, note) {
+    if (file.size > MAXIMUM_RULES_FILE_BYTES) {
+        note.textContent = translate("{fileName} is te groot voor codeerregels.", { fileName: file.name });
+        return;
+    }
+    let text;
+    try {
+        text = await file.text();
+    } catch (error) {
+        console.error(error);
+        note.textContent = translate("{fileName} is niet te lezen.", { fileName: file.name });
+        return;
+    }
+    if (text.includes("\0")) {
+        note.textContent = translate("{fileName} is geen tekstbestand.", { fileName: file.name });
+        return;
+    }
+    const question = translate("Er staan al regels in het tekstvak. Wil je die vervangen door de regels uit {fileName}?", { fileName: file.name });
+    if (input.value.trim() !== "" && !window.confirm(question)) {
+        return;
+    }
+    input.value = text;
+    changeDraft("rulesText", input.value);
+    note.textContent = translate("De regels uit {fileName} staan in het tekstvak. Klik op Opslaan om ze te bewaren.", { fileName: file.name });
+}
+
+function makeRulesFilePicker(input) {
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".md,.markdown,.txt,text/plain,text/markdown";
+    fileInput.hidden = true;
+    const note = makeElement("p", "field-help", "");
+    note.setAttribute("aria-live", "polite");
+    fileInput.addEventListener("change", async () => {
+        const [file] = fileInput.files;
+        if (file !== undefined) {
+            await copyRulesFrom(file, input, note);
+        }
+        // Without this, choosing the same file again changes nothing.
+        fileInput.value = "";
+    });
+    const button = makeButton("button", translate("Bestand kiezen"), () => fileInput.click());
+    button.disabled = input.disabled;
+    const picker = makeElement("div", "file-picker", "");
+    picker.append(
+        button,
+        fileInput,
+        makeElement("p", "field-help", translate("Heb je al een bestand met regels? Kies het, dan komt een kopie in het tekstvak. Het bestand zelf blijft zoals het is.")),
+        note,
+    );
+    return picker;
 }
 
 // A list when the server gave the names of its models, or else a field to type the name in.
@@ -221,6 +277,9 @@ function makeField(field) {
     if (field.help !== undefined) {
         fieldElement.append(makeElement("p", "field-help", translate(field.help, { rulesFile: settings.rules.filePath, agent: field.agent })));
     }
+    if (field.kind === "long-text") {
+        fieldElement.append(makeRulesFilePicker(fieldElement.querySelector("textarea")));
+    }
     return fieldElement;
 }
 
@@ -286,7 +345,7 @@ function showState() {
 
 function takeSettings(newSettings) {
     settings = newSettings;
-    saved = makeDraft(settings.config, settings.rules.text ?? "");
+    saved = makeDraft(settings.config, settings.rules.text);
     draft = structuredClone(saved);
     serverErrors = {};
     if (settings.rules.text === null) {

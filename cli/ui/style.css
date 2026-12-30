@@ -545,6 +545,10 @@ textarea.field {
     accent-color: var(--blue);
 }
 
+.file-picker {
+    margin-top: 14px;
+}
+
 .project-rows-label {
     margin-bottom: 10px;
 }
