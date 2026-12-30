@@ -60,7 +60,7 @@
                     <p>Draait je model op deze pc, maar op een andere poort? Typ dan <span class="mono">local-llm setup</span> in de terminal.</p>
                     <button type="button" class="button main" id="install-look-again">Opnieuw kijken</button>
                 </div>
-                <p>Draait je model op een andere pc? <a href="#andere-pc">Verbind die pc in vier stappen</a>.</p>
+                <p>Draait je model op een andere pc? <a href="#andere-pc">Verbind die pc in drie stappen</a>.</p>
                 <p id="install-problem" class="bad lines" aria-live="polite"></p>
                 <form class="card install" id="install-form" hidden>
                     <div>
@@ -212,64 +212,52 @@
             </section>
             <div class="help">
                 <section class="card">
-                    <h2>1. Zet de andere pc klaar</h2>
-                    <div class="other-fields">
-                        <div>
-                            <label class="field-label" for="other-system">Systeem van de andere pc</label>
-                            <select class="field" id="other-system">
-                                <option value="linux">Ubuntu of Debian</option>
-                                <option value="mac">macOS</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="field-label" for="other-server">Modelserver</label>
-                            <select class="field" id="other-server">
-                                <option value="ollama">Ollama</option>
-                                <option value="openai-compatible">Andere server, zoals LM Studio</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="field-label" for="other-port">Poort van de modelserver</label>
-                            <input class="field" id="other-port" inputmode="numeric" autocomplete="off" value="11434" aria-describedby="other-port-error">
-                            <p class="field-error" id="other-port-error" aria-live="polite"></p>
-                        </div>
-                    </div>
-                    <p>Zorg dat de modelserver daar draait en minstens één model heeft. Laat hem alleen op de pc zelf luisteren. Dat doet Ollama vanzelf.</p>
-                    <div id="other-ssh-linux">
-                        <p>Zet daar ook SSH aan. Typ dit in een terminal op de andere pc:</p>
-                        <p data-copy>sudo apt install openssh-server</p>
-                    </div>
-                    <p id="other-ssh-mac" hidden>Zet daar ook SSH aan: open Systeeminstellingen, ga naar Algemeen en dan Delen, en zet Inloggen op afstand aan.</p>
-                    <p class="field-help">Is de andere pc een Windows-pc? Die kan deze pagina nog niet instellen.</p>
-                </section>
-                <section class="card">
-                    <h2>2. Geef deze pc toegang</h2>
-                    <p>Plak dit in een terminal op de andere pc. Deze pc kan daarna alleen bij het model, niet bij bestanden of andere programma’s.</p>
+                    <h2>1. Geef deze pc toegang</h2>
+                    <p>Zorg dat Ollama op de andere pc draait en minstens één model heeft. Plak daarna dit in een terminal op die pc. Deze pc kan dan alleen bij het model, niet bij bestanden of andere programma’s.</p>
+                    <p id="other-ssh-linux">Staat SSH daar nog niet aan, dan zet het commando dat aan. Het vraagt dan om je wachtwoord van die pc.</p>
+                    <p id="other-ssh-mac" hidden>Zet op de Mac eerst SSH aan: open Systeeminstellingen, ga naar Algemeen en dan Delen, en zet Inloggen op afstand aan.</p>
                     <div id="other-access"></div>
-                    <p>Je ziet dan een adres en een vingerafdruk. Die heb je bij stap 3 nodig.</p>
+                    <details>
+                        <summary>Een Mac, een andere modelserver of een andere poort</summary>
+                        <div class="other-fields">
+                            <div>
+                                <label class="field-label" for="other-system">Systeem van de andere pc</label>
+                                <select class="field" id="other-system">
+                                    <option value="linux">Ubuntu of Debian</option>
+                                    <option value="mac">macOS</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="other-server">Modelserver</label>
+                                <select class="field" id="other-server">
+                                    <option value="ollama">Ollama</option>
+                                    <option value="openai-compatible">Andere server, zoals LM Studio</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label" for="other-port">Poort van de modelserver</label>
+                                <input class="field" id="other-port" inputmode="numeric" autocomplete="off" value="11434" aria-describedby="other-port-error">
+                                <p class="field-error" id="other-port-error" aria-live="polite"></p>
+                            </div>
+                        </div>
+                        <p class="field-help">Een andere pc met Windows kan deze pagina nog niet instellen.</p>
+                    </details>
                 </section>
                 <form class="card" id="other-form">
-                    <h2>3. Maak verbinding</h2>
+                    <h2>2. Maak verbinding</h2>
                     <div>
-                        <label class="field-label" for="other-address">Adres van de andere pc</label>
+                        <label class="field-label" for="other-address">De laatste regel die je op de andere pc ziet</label>
                         <div class="search">
-                            <input class="field mono" id="other-address" autocomplete="off" spellcheck="false" placeholder="ann@192.168.1.20" aria-describedby="other-address-error">
+                            <input class="field mono" id="other-address" autocomplete="off" spellcheck="false" placeholder="ann@192.168.1.20 SHA256:…" aria-describedby="other-address-error other-address-help">
                             <button type="submit" class="button main" id="other-connect">Verbinden</button>
                         </div>
                         <p class="field-error" id="other-address-error" aria-live="polite"></p>
+                        <p class="field-help" id="other-address-help">Na het plakken maakt Local-LLM vanzelf verbinding. Aan de code achter het adres herkent het de goede pc.</p>
                     </div>
                     <p id="other-result" class="lines" aria-live="polite"></p>
-                    <div class="copy-box" id="other-fingerprint-box" hidden>
-                        <p>Vergelijk deze vingerafdruk met die op de andere pc. Zo weet je zeker dat je met de goede pc verbindt.</p>
-                        <p class="mono strong" id="other-fingerprint"></p>
-                        <div class="copy-actions">
-                            <button type="button" class="button main" id="other-trust">Ze zijn gelijk</button>
-                            <button type="button" class="button" id="other-distrust">Ze verschillen</button>
-                        </div>
-                    </div>
                 </form>
                 <form class="card install" id="other-model-form" hidden>
-                    <h2>4. Kies een model</h2>
+                    <h2>3. Kies een model</h2>
                     <div id="other-folder-box" hidden>
                         <label class="field-label" for="other-folder">Projectenmap op deze pc</label>
                         <input class="field mono" id="other-folder" autocomplete="off" spellcheck="false" aria-describedby="other-folder-error other-folder-help">

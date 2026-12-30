@@ -2,7 +2,7 @@ import { element, setText } from "./elements.js";
 import { makeCopyBox } from "./help-page.js";
 import { makeModelChoice } from "./install-form.js";
 import { translate } from "./language.js";
-import { accessCommand, addressError, describeProblem, otherModelChoices, portError } from "./other-computer-text.js";
+import { accessCommand, describeProblem, otherModelChoices, parseConnectionLine, portError } from "./other-computer-text.js";
 import { callServer } from "./server.js";
 
 const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
@@ -13,14 +13,6 @@ let afterStart = async () => {};
 // The place that answered, so a field that changes later does not change what is saved.
 let connectedPlace = null;
 
-function readPlace() {
-    return {
-        address: element("other-address").value.trim(),
-        serverKind: element("other-server").value,
-        port: Number(element("other-port").value.trim()),
-    };
-}
-
 function showFailure(error) {
     console.error(error);
     setText("other-problem", translate("Dat is niet gelukt. De reden, in het Engels:\n{reason}", { reason: error.message }));
@@ -29,7 +21,6 @@ function showFailure(error) {
 function forgetConnection() {
     connectedPlace = null;
     setText("other-result", "");
-    element("other-fingerprint-box").hidden = true;
     element("other-model-form").hidden = true;
 }
 
@@ -64,32 +55,40 @@ function showModels(models) {
     setText("other-result", translate("De verbinding werkt."));
 }
 
+// The first time, this computer does not know the other one yet. It keeps the key of the other one only
+// when that belongs to the fingerprint in the line that the user pasted.
+async function connectAndTrust(place, fingerprint) {
+    const answer = await callServer("/api/other-computer/connect", { place });
+    if (answer.connected || answer.fingerprint !== fingerprint) {
+        return answer;
+    }
+    await callServer("/api/other-computer/trust", { hostKey: { place, fingerprint } });
+    return callServer("/api/other-computer/connect", { place });
+}
+
 async function connect() {
     setText("other-problem", "");
     forgetConnection();
-    const place = readPlace();
-    setText("other-address-error", addressError(place.address));
-    setText("other-port-error", portError(element("other-port").value.trim()));
-    if (addressError(place.address) !== "") {
+    const line = parseConnectionLine(element("other-address").value);
+    setText("other-address-error", line === null ? translate("Plak de hele regel, met het adres en de code die met SHA256 begint.") : "");
+    if (line === null) {
         element("other-address").focus();
         return;
     }
-    if (portError(element("other-port").value.trim()) !== "") {
+    const portText = element("other-port").value.trim();
+    if (portError(portText) !== "") {
         element("other-port").focus();
         return;
     }
 
+    const place = { address: line.address, serverKind: element("other-server").value, port: Number(portText) };
     element("other-connect").disabled = true;
     setText("other-result", translate("Bezig met verbinden…"));
     try {
-        const answer = await callServer("/api/other-computer/connect", { place });
+        const answer = await connectAndTrust(place, line.fingerprint);
         if (answer.connected) {
             connectedPlace = place;
             showModels(answer.models);
-        } else if (answer.fingerprint !== null) {
-            setText("other-result", "");
-            setText("other-fingerprint", answer.fingerprint);
-            element("other-fingerprint-box").hidden = false;
         } else {
             setText("other-result", describeProblem(answer, place.address, place.port));
         }
@@ -99,22 +98,6 @@ async function connect() {
     } finally {
         element("other-connect").disabled = false;
     }
-}
-
-async function trust() {
-    try {
-        const hostKey = { place: readPlace(), fingerprint: element("other-fingerprint").textContent };
-        await callServer("/api/other-computer/trust", { hostKey });
-    } catch (error) {
-        showFailure(error);
-        return;
-    }
-    await connect();
-}
-
-function distrust() {
-    forgetConnection();
-    setText("other-result", translate("Er is niets bewaard. Kijk of het adres klopt: waarschijnlijk antwoordt er een andere pc."));
 }
 
 async function useModel() {
@@ -170,7 +153,6 @@ export async function openOtherComputer(whenStarted) {
         element("other-current").hidden = answer.current === null;
         if (answer.current !== null) {
             setText("other-current-text", translate("Je gebruikt nu het model op {address}.", { address: answer.current.address }));
-            element("other-address").value ||= answer.current.address;
         }
         await showAccessCommand();
     } catch (error) {
@@ -188,13 +170,17 @@ element("other-port").addEventListener("change", () => {
     forgetConnection();
     void showAccessCommand();
 });
-element("other-address").addEventListener("input", forgetConnection);
+element("other-address").addEventListener("input", (event) => {
+    forgetConnection();
+    // Someone who types the line uses the button.
+    if (event.inputType === "insertFromPaste" && parseConnectionLine(element("other-address").value) !== null) {
+        void connect();
+    }
+});
 element("other-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void connect();
 });
-element("other-trust").addEventListener("click", trust);
-element("other-distrust").addEventListener("click", distrust);
 element("other-model-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void useModel();

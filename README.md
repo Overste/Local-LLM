@@ -372,15 +372,15 @@ your computer too, so an editor's own AI features can use it. That port must
 be free. No port of the model server opens to your network.
 
 The easiest way is `local-llm ui`: the page **Settings** links to **Model on
-another computer**. It works for a first installation too, and takes four steps:
+another computer**. It works for a first installation too, and takes three steps:
 
-1. Turn on SSH on the other computer, with the model server running there.
-2. Paste one command in a terminal there. It gives this computer access to the
-   model's port only, and prints the address and the fingerprint of that
-   computer.
-3. Fill in the address and compare the fingerprint. The page then tries the
-   connection.
-4. Choose a model that is on the other computer.
+1. Paste one command in a terminal on the other computer, with the model server
+   running there. It installs the SSH server when there is none, gives this
+   computer access to the model's port only, and prints one line with the
+   address and the fingerprint of that computer.
+2. Paste that line on the page. It connects only when the computer at that
+   address has that fingerprint, and then tries the model server.
+3. Choose a model that is on the other computer.
 
 The page picks a free port on this computer, so a local Ollama can stay
 (`tunnel.remotePort` holds the port on the other computer). It gives the agent
@@ -411,7 +411,7 @@ and macOS. For another system, use `setup` and the line below.
   copy of the key in the container gives no shell on the server.
 - **`setup` shows the line only when it creates the key.** After a change of
   `model.port` or `tunnel.remotePort`, update the `permitopen` port in that line
-  on the server by hand, or run the command of step 2 on the page again.
+  on the server by hand, or run the command of step 1 on the page again.
 - **The server's SSH daemon must allow TCP forwarding**
   (`AllowTcpForwarding`). Ubuntu does by default, Alpine does not.
 - **Only that key goes into the container**, with `~/.ssh/known_hosts` and

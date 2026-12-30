@@ -9,7 +9,7 @@ import type { CommandRunner } from "../src/process-runner.ts";
 import { addToKnownHosts, loginProblem } from "../src/ssh-connection.ts";
 import { tunnelKeyPath } from "../src/tunnel-key.ts";
 import { agentNameOf, OtherComputer, parsePlace } from "../src/ui/other-computer.ts";
-import { accessCommand, addressError, describeProblem, portError } from "../ui/other-computer-text.js";
+import { accessCommand, describeProblem, parseConnectionLine, portError } from "../ui/other-computer-text.js";
 
 const noCommands: CommandRunner = () => ({ status: 1, stdout: "", stderr: "" });
 const PLACE = { address: "ann@192.168.1.20", serverKind: "ollama" as const, port: 11434 };
@@ -102,8 +102,8 @@ test("a new machine gets a line of its own in known_hosts", () => {
 
 test.skipIf(process.platform === "win32")("the command for the other computer keeps the keys that are there", () => {
     const run = (line: string): void => {
-        // Without the address and the fingerprint, which need the network and an SSH server.
-        const command = accessCommand(line, "linux").split(' && \\\necho "')[0];
+        // Without the first part, which can install SSH, and the last one, which needs an SSH server.
+        const command = accessCommand(line, "linux").split(' && \\\n').slice(1, -1).join(" && ");
         expect(spawnSync("sh", ["-c", command], { env: { ...process.env, HOME: homeDir } }).status).toBe(0);
     };
     const filePath = path.join(homeDir, ".ssh", "authorized_keys");
@@ -114,10 +114,13 @@ test.skipIf(process.platform === "win32")("the command for the other computer ke
     expect(fs.readdirSync(path.dirname(filePath))).toEqual(["authorized_keys"]);
 });
 
-test("the page checks the address and the port", () => {
-    expect(addressError("ann@192.168.1.20")).toBe("");
-    expect(addressError("192.168.1.20")).not.toBe("");
-    expect(addressError("-o@pc")).not.toBe("");
+test("the page checks the pasted line and the port", () => {
+    const fingerprint = `SHA256:${"a".repeat(43)}`;
+    expect(parseConnectionLine(` ann@192.168.1.20 ${fingerprint}\n`)).toEqual({ address: "ann@192.168.1.20", fingerprint });
+    expect(parseConnectionLine("ann@192.168.1.20")).toBeNull();
+    expect(parseConnectionLine(`-o@pc ${fingerprint}`)).toBeNull();
+    // A line that was copied only in part.
+    expect(parseConnectionLine("ann@192.168.1.20 SHA256:abc")).toBeNull();
     expect(portError("11434")).toBe("");
     expect(portError("70000")).not.toBe("");
     const answer = { problem: "changed-machine", detail: "" };
