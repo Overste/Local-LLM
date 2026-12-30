@@ -52,6 +52,12 @@ export const SECTIONS = [
         explanation: "Het AI-model dat de agent gebruikt, en het programma waarin dat model draait: de modelserver.",
         fields: [
             {
+                name: "profile",
+                kind: "profile",
+                label: "Profiel",
+                help: "Met een profiel wissel je in één keer naar een ander model met eigen instellingen. Wat in het profiel staat, gaat voor op de instellingen op deze pagina. Een profiel maak je in de terminal, bijvoorbeeld: local-llm config set profiles.groot '{\"model\": {\"ollamaBase\": \"qwen3.8:27b\"}}'",
+            },
+            {
                 name: "model.serverKind",
                 kind: "choice",
                 label: "Modelserver",
@@ -309,6 +315,21 @@ export function makeDraft(config, rulesText) {
     draft.builtModel = config.model.ollamaBase === null ? "agent" : config.model.name;
     draft.hasUnreadableRules = rulesText === null;
     return structuredClone(draft);
+}
+
+// The draft when the user picks this model on the page Modellen. A profile with a model of its own would
+// win from it, so that one is turned off.
+export function draftWithModel(config, modelName) {
+    const draft = { ...makeDraft(config), model: modelName };
+    if (config.profile !== null && config.profiles[config.profile].model !== undefined) {
+        draft.profile = NO_CHOICE;
+    }
+    return draft;
+}
+
+export function profileChoices(profiles) {
+    const names = Object.keys(profiles).sort();
+    return [{ value: NO_CHOICE, label: "Geen profiel" }, ...names.map((name) => ({ value: name, label: name }))];
 }
 
 export function isShown(field, draft) {

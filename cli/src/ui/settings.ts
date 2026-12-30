@@ -49,14 +49,14 @@ export function isSettingChanges(value: unknown): value is ConfigChange[] {
     });
 }
 
-async function modelsToChoose(config: HarnessConfig): Promise<string[]> {
+async function modelsToChoose(config: HarnessConfig, host: HostInfo): Promise<string[]> {
     let names: string[];
     try {
         names = await listModels(config);
     } catch {
         return [];
     }
-    const builtNames = builtModelNames(config);
+    const builtNames = builtModelNames(config, host);
     return names.filter((name) => !builtNames.some((builtName) => sameModelName(name, builtName))).sort();
 }
 
@@ -78,7 +78,7 @@ export async function readSettings(host: HostInfo): Promise<UiSettings> {
         filePath: configFile.filePath,
         os: host.os,
         config,
-        models: await modelsToChoose(config),
+        models: await modelsToChoose(config, host),
         rules: readRules(host, config.rulesFile),
         foundLanguages: foundLanguages(config.projectsDir, host),
     };

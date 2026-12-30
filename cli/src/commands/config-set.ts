@@ -35,6 +35,8 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     timeZone: "text",
     languages: "json",
     packages: "json",
+    profile: "text-or-null",
+    profiles: "json",
     testCommands: "json",
     projectRules: "json",
     protectedFiles: "json",
@@ -64,8 +66,12 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "harness.testMinutes": "json",
 };
 
-// These settings hold one text per project, such as "testCommands.my-app".
-const PROJECT_SETTINGS = ["testCommands", "projectRules"];
+// These settings hold one value for each name, such as "testCommands.my-app" or "profiles.big".
+const NAMED_SETTINGS: Record<string, FieldKind> = {
+    testCommands: "text",
+    projectRules: "text",
+    profiles: "json",
+};
 
 export interface ConfigChange {
     // Such as "model.port", or "testCommands.my-app" for the command of one project.
@@ -77,33 +83,34 @@ export type ConfigChangeResult =
     | { saved: true; warnings: HarnessError[]; needsUp: boolean }
     | { saved: false; errors: HarnessError[] };
 
-// The setting and the project of a name such as "testCommands.my-app", or null for another field. A
-// project folder may hold a dot, such as "my.app", so its name is not split.
-function namesOfProjectField(field: string): [string, string] | null {
-    for (const setting of PROJECT_SETTINGS) {
-        const project = field.slice(setting.length + 1);
-        if (field.startsWith(`${setting}.`) && project !== "") {
-            return [setting, project];
+// The setting and the name in a field such as "testCommands.my-app", or null for another field. A
+// name may hold a dot, such as "my.app", so it is not split.
+function namesOfNamedField(field: string): [string, string] | null {
+    for (const setting of Object.keys(NAMED_SETTINGS)) {
+        const name = field.slice(setting.length + 1);
+        if (field.startsWith(`${setting}.`) && name !== "") {
+            return [setting, name];
         }
     }
     return null;
 }
 
 function fieldKind(field: string): FieldKind {
-    if (namesOfProjectField(field) !== null) {
-        return "text";
+    const names = namesOfNamedField(field);
+    if (names !== null) {
+        return NAMED_SETTINGS[names[0]];
     }
     if (!Object.hasOwn(FIELD_KINDS, field)) {
         throw new HarnessError(
             `${field} is not a setting`,
-            `use one of: ${Object.keys(FIELD_KINDS).join(", ")}, ${PROJECT_SETTINGS.map((setting) => `${setting}.<project>`).join(", ")}`,
+            `use one of: ${Object.keys(FIELD_KINDS).join(", ")}, ${Object.keys(NAMED_SETTINGS).map((setting) => `${setting}.<name>`).join(", ")}`,
         );
     }
     return FIELD_KINDS[field];
 }
 
 function namesInField(field: string): string[] {
-    return namesOfProjectField(field) ?? field.split(".");
+    return namesOfNamedField(field) ?? field.split(".");
 }
 
 export function parseFieldValue(field: string, text: string): unknown {
@@ -165,7 +172,7 @@ export function changeConfig(host: HostInfo, changes: ConfigChange[], runner: Co
 
     writeConfigFile(host, newValue);
     const configBefore = findConfigProblems(configFile, host).config;
-    return { saved: true, warnings: findWarnings(newFile, host), needsUp: needsUp(configBefore, problems.config) };
+    return { saved: true, warnings: findWarnings(newFile, host), needsUp: needsUp(configBefore, problems.config, host) };
 }
 
 // The arguments are pairs of a field and its value.

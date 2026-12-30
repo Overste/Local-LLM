@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
+import { builtModelNames, loadOwnConfig, parseConfig, saveConfig, type HarnessConfig } from "../src/config.ts";
 import type { HostInfo } from "../src/host.ts";
 import type { CommandRunner } from "../src/process-runner.ts";
 import { ModelManager } from "../src/ui/models.ts";
@@ -80,6 +80,18 @@ test("the list has the models of Ollama without the one that up builds", async (
     ]);
     expect(models.gpuGigabytes).toBe(8);
     expect(models.suggested.length).toBeGreaterThan(0);
+});
+
+test("the models of the profiles are in use too, and the chosen profile decides which one is chosen", async () => {
+    saveConfig(host, { ...config, profile: "small", profiles: { small: { model: { ollamaBase: "qwen3.5:9b" } } } });
+    const manager = new ModelManager(host, cardOf8Gigabytes);
+    expect((await manager.read()).installed).toEqual([
+        { name: "gemma4:e4b", gigabytes: 9, isChosen: false },
+        { name: "qwen3.5:9b", gigabytes: 6.6, isChosen: true },
+    ]);
+    for (const name of ["gemma4:e4b", "qwen3.5:9b", "agent-small"]) {
+        expect(manager.remove(name)).rejects.toThrow("the agent uses");
+    }
 });
 
 test("the card of this computer says nothing about a model on another one", async () => {
@@ -216,4 +228,9 @@ test("suggestions are models, or the versions of a model after its name", () => 
 test("the model of the review cannot be removed", async () => {
     saveConfig(host, { ...config, harness: { ...config.harness, review: { ...config.harness.review, model: "qwen3.5:9b" } } });
     expect(new ModelManager(host, cardOf8Gigabytes).remove("qwen3.5:9b")).rejects.toThrow("the agent uses");
+});
+
+test("the list leaves out the model that up builds for the review", async () => {
+    saveConfig(host, { ...config, model: { ...config.model, name: "coder" }, harness: { ...config.harness, review: { ...config.harness.review, model: "gemma4:e4b" } } });
+    expect(builtModelNames(loadOwnConfig(host), host)).toEqual(["coder", "coder-review"]);
 });
