@@ -311,7 +311,7 @@ export const ENGLISH_TEXTS = {
     "Koppelen aan je editor": "Connecting your editor",
     "Je kunt de agent ook in je editor gebruiken. Kies je editor, kopieer de instelling en start de editor opnieuw.": "You can also use the agent in your editor. Choose your editor, copy the setting and restart the editor.",
     "Je editor draait op Windows": "Your editor runs on Windows",
-    "Local-LLM draait op deze pc in WSL. Je editor op Windows start de agent daar. Je kunt een project gewoon openen vanaf een Windows-schijf, zoals E:.": "Local-LLM runs in WSL on this computer. Your editor on Windows starts the agent there. You can simply open a project from a Windows drive, such as E:.",
+    "Local-LLM draait op deze pc in WSL. Je editor op Windows start de agent daar. Je kunt een project gewoon openen vanaf elke Windows-schijf, zoals C: of D:.": "Local-LLM runs in WSL on this computer. Your editor on Windows starts the agent there. You can simply open a project from any Windows drive, such as C: or D:.",
     "Dit is nieuw en nog niet op een echte pc getest. Werkt het niet, gebruik de agent dan in de terminal.": "This is new and has not been tested on a real computer yet. If it does not work, use the agent in the terminal.",
     "Je editor draait in WSL": "Your editor runs in WSL",
     "Heb je de map in Zed via WSL geopend? Gebruik dan de instelling voor Zed onder ‘Je editor draait in WSL’.": "Did you open the folder in Zed through WSL? Then use the setting for Zed under ‘Your editor runs in WSL’.",

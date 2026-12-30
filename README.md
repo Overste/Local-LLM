@@ -349,7 +349,7 @@ For Neovim, `setup` prints a CodeCompanion adapter that runs
 - **An editor on Windows, with Local-LLM in WSL.** The page Hulp of
   `local-llm ui` shows the settings for Zed and for JetBrains Air (2026.3 or
   later), which start the agent in WSL. The project may be open by its Windows
-  path, such as `E:\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
+  path on any drive, such as `C:\Users\ann\projects\app` or `\\wsl.localhost\Ubuntu\home\ann\app`:
   the bridge rewrites it, and answers with Windows paths once the editor has
   sent one. The older name `\\wsl$\` is not rewritten. This has not been tested
   with a real editor yet.
