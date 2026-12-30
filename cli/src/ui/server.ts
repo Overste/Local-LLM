@@ -1,6 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import type { EmbeddedFile } from "../assets.ts";
+import type { ConfigChange } from "../commands/config-set.ts";
+import { formatError, HarnessError } from "../output.ts";
 import { isJobName, type JobRunner } from "./job.ts";
+import { isSettingChanges, type SaveAnswer, type UiSettings } from "./settings.ts";
 import type { UiStatus } from "./status.ts";
 
 export interface UiServerOptions {
@@ -8,6 +11,8 @@ export interface UiServerOptions {
     token: string;
     jobs: JobRunner;
     readStatus: () => Promise<UiStatus>;
+    readSettings: () => Promise<UiSettings>;
+    saveSettings: (changes: ConfigChange[]) => SaveAnswer;
 }
 
 const MAXIMUM_REQUEST_BYTES = 64 * 1024;
@@ -32,6 +37,16 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 function jsonResponse(status: number, value: unknown): Response {
     return Response.json(value, { status, headers: SECURITY_HEADERS });
+}
+
+// A request that the page would not send. The server answers with this status.
+class RequestError extends Error {
+    readonly status: number;
+
+    constructor(status: number, message: string) {
+        super(message);
+        this.status = status;
+    }
 }
 
 function hasToken(request: Request, token: string): boolean {
@@ -62,25 +77,41 @@ function fileResponse(files: EmbeddedFile[], urlPath: string): Response {
     return new Response(file.content, { headers: { ...SECURITY_HEADERS, "Content-Type": CONTENT_TYPES[extension] } });
 }
 
-async function startJob(request: Request, jobs: JobRunner): Promise<Response> {
+// The value of one name in the JSON object that the page sends.
+async function readBodyField(request: Request, fieldName: string): Promise<unknown> {
     // A form on another site cannot send this content type without asking first.
     if (request.headers.get("Content-Type") !== "application/json") {
-        return jsonResponse(415, { error: "send application/json" });
+        throw new RequestError(415, "send application/json");
     }
     let body: unknown;
     try {
         body = await request.json();
     } catch {
-        return jsonResponse(400, { error: "the body is not valid JSON" });
+        throw new RequestError(400, "the body is not valid JSON");
     }
-    const name = typeof body === "object" && body !== null ? (body as Record<string, unknown>).name : undefined;
+    if (typeof body !== "object" || body === null) {
+        return undefined;
+    }
+    return (body as Record<string, unknown>)[fieldName];
+}
+
+async function startJob(request: Request, jobs: JobRunner): Promise<Response> {
+    const name = await readBodyField(request, "name");
     if (!isJobName(name)) {
-        return jsonResponse(400, { error: "unknown job" });
+        throw new RequestError(400, "unknown job");
     }
     if (!jobs.start(name)) {
-        return jsonResponse(409, { error: "another job still runs" });
+        throw new RequestError(409, "another job still runs");
     }
     return jsonResponse(202, { job: jobs.currentJob });
+}
+
+async function saveSettings(request: Request, options: UiServerOptions): Promise<Response> {
+    const changes = await readBodyField(request, "changes");
+    if (!isSettingChanges(changes)) {
+        throw new RequestError(400, "changes must be a list of settings that the page may change");
+    }
+    return jsonResponse(200, options.saveSettings(changes));
 }
 
 async function answer(request: Request, port: number, options: UiServerOptions): Promise<Response> {
@@ -106,6 +137,12 @@ async function answer(request: Request, port: number, options: UiServerOptions):
     }
     if (urlPath === "/api/job" && request.method === "POST") {
         return startJob(request, options.jobs);
+    }
+    if (urlPath === "/api/settings" && request.method === "GET") {
+        return jsonResponse(200, await options.readSettings());
+    }
+    if (urlPath === "/api/settings" && request.method === "POST") {
+        return saveSettings(request, options);
     }
     return jsonResponse(404, { error: "not found" });
 }
@@ -134,6 +171,13 @@ export function startUiServer(options: UiServerOptions): UiServer {
             return response;
         },
         error(error) {
+            if (error instanceof RequestError) {
+                return jsonResponse(error.status, { error: error.message });
+            }
+            // Such as a config file that got an error in it since the page opened.
+            if (error instanceof HarnessError) {
+                return jsonResponse(500, { error: formatError(error) });
+            }
             process.stderr.write(`${error.stack ?? String(error)}\n`);
             return jsonResponse(500, { error: error.message });
         },

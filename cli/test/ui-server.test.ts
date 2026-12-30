@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import http from "node:http";
 import { UI_FILES } from "../src/generated/assets.ts";
+import { HarnessError } from "../src/output.ts";
 import { JobRunner } from "../src/ui/job.ts";
 import { startUiServer, type UiServer } from "../src/ui/server.ts";
 import type { UiStatus } from "../src/ui/status.ts";
@@ -8,16 +9,31 @@ import type { UiStatus } from "../src/ui/status.ts";
 const TOKEN = "the-right-token";
 const STATUS = { toolVersion: "1.2.3" } as UiStatus;
 
+let savedChanges: unknown[] = [];
+
 let server: UiServer;
 let startedCommands: string[][] = [];
 
 beforeEach(() => {
     startedCommands = [];
+    savedChanges = [];
     const jobs = new JobRunner((args) => {
         startedCommands.push(args);
         return new Promise(() => {});
     });
-    server = startUiServer({ files: UI_FILES, token: TOKEN, jobs, readStatus: async () => STATUS });
+    server = startUiServer({
+        files: UI_FILES,
+        token: TOKEN,
+        jobs,
+        readStatus: async () => STATUS,
+        readSettings: async () => {
+            throw new HarnessError("the config is broken", "repair it");
+        },
+        saveSettings: (changes) => {
+            savedChanges.push(...changes);
+            return { saved: true, warnings: [], needsUp: false };
+        },
+    });
 });
 
 afterEach(async () => {
@@ -53,7 +69,7 @@ function rightHeaders(): Record<string, string> {
 }
 
 test("the page and its files load without a token, and only from this server", async () => {
-    for (const path of ["/", "/app.js", "/situation.js", "/texts.js", "/style.css", "/icon.svg"]) {
+    for (const path of ["/", "/app.js", "/elements.js", "/server.js", "/settings-form.js", "/settings-page.js", "/situation.js", "/texts.js", "/style.css", "/icon.svg"]) {
         const answer = await send("GET", path, { Host: `localhost:${server.port}` });
         expect(answer.status).toBe(200);
         expect(answer.headers["content-security-policy"]).toContain("default-src 'none'");
@@ -116,4 +132,24 @@ test("only a request with the token counts as use", async () => {
     expect(server.lastUsedAt()).toBe(before);
     await send("GET", "/api/job", rightHeaders());
     expect(server.lastUsedAt()).toBeGreaterThan(before);
+});
+
+test("settings are saved only as a list of fields, and never those of the tunnel", async () => {
+    const headers = rightHeaders();
+    const change = { field: "model.port", value: 1234 };
+    expect((await send("POST", "/api/settings", headers, JSON.stringify({ changes: [change] }))).status).toBe(200);
+    expect(savedChanges).toEqual([change]);
+
+    const tunnelChanges = [{ field: "tunnel", value: null }, { field: "tunnel.sshHost", value: "evil" }];
+    for (const changes of [undefined, {}, ["model.port"], [{ field: "model.port" }], ...tunnelChanges.map((tunnelChange) => [change, tunnelChange])]) {
+        expect((await send("POST", "/api/settings", headers, JSON.stringify({ changes }))).status).toBe(400);
+    }
+    expect((await send("POST", "/api/settings", { ...headers, Authorization: "" }, JSON.stringify({ changes: [change] }))).status).toBe(401);
+    expect(savedChanges).toEqual([change]);
+});
+
+test("a config that cannot be read gives its error and fix", async () => {
+    const answer = await send("GET", "/api/settings", rightHeaders());
+    expect(answer.status).toBe(500);
+    expect(JSON.parse(answer.body).error).toBe("error: the config is broken\n  fix: repair it");
 });

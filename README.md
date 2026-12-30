@@ -505,6 +505,10 @@ model server run, and what to do when one does not. It has buttons to start,
 stop and check, which run `up`, `down` and `verify`. The page is in Dutch;
 an error of a command is shown in English, as the command prints it.
 
+Under Instellingen you change the [configuration](#configuration), except the
+tunnel, which `setup` arranges. The page saves only what you changed, with the
+same checks as `config set`, and says when you have to start again to use it.
+
 The command runs until you press Ctrl-C, or until nobody used the page for 30
 minutes. The containers keep running. With `--no-browser` it only prints the
 address.
@@ -517,8 +521,8 @@ address.
   moment in the list of processes.
 - The server refuses a request from another website, and the page loads
   nothing from the internet.
-- The page can start only those commands, and has no way to turn off a safety
-  guarantee.
+- The page can start only those commands and change only the config, which has
+  no field that turns off a safety guarantee.
 
 ## Configuration
 

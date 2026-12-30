@@ -1,0 +1,327 @@
+import { element, makeButton, makeElement, setText } from "./elements.js";
+import { callServer } from "./server.js";
+import {
+    fieldOfServerError,
+    findChanges,
+    findErrors,
+    hasChanges,
+    isShown,
+    makeDraft,
+    MORE_SECTIONS,
+    SECTIONS,
+} from "./settings-form.js";
+
+const DEFAULT_PORTS = { ollama: "11434", "openai-compatible": "1234" };
+
+let settings = null;
+let saved = null;
+let draft = null;
+// The errors that the server found at the last save, by the name of the field.
+let serverErrors = {};
+let generalError = "";
+let isSaving = false;
+let savedText = "";
+
+export function hasUnsavedSettings() {
+    return draft !== null && hasChanges(saved, draft);
+}
+
+function errorId(field) {
+    return `error-${field.name}`;
+}
+
+function inputId(field) {
+    return `field-${field.name}`;
+}
+
+function changeDraft(name, value) {
+    draft[name] = value;
+    delete serverErrors[name];
+    generalError = "";
+    savedText = "";
+    showState();
+}
+
+function makeInput(field) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = field.kind === "number" ? "field" : "field mono";
+    input.spellcheck = false;
+    if (field.kind === "number") {
+        input.inputMode = "decimal";
+    }
+    input.value = draft[field.name];
+    input.addEventListener("input", () => changeDraft(field.name, input.value));
+    return input;
+}
+
+function makeSelect(field, choices) {
+    const select = document.createElement("select");
+    select.className = "field";
+    for (const choice of choices) {
+        const option = new Option(choice.label, choice.value);
+        select.add(option);
+    }
+    select.value = draft[field.name];
+    select.addEventListener("change", () => {
+        changeDraft(field.name, select.value);
+        if (field.name === "model.serverKind") {
+            const isSavedServer = select.value === saved["model.serverKind"];
+            draft["model.port"] = isSavedServer ? saved["model.port"] : DEFAULT_PORTS[select.value];
+            // The other server has other models.
+            draft.model = isSavedServer ? saved.model : "";
+            showForm();
+            element(inputId(field)).focus();
+        }
+    });
+    return select;
+}
+
+// A list when the server gave the names of its models, or else a field to type the name in.
+function makeModelInput(field) {
+    const isSavedServer = draft["model.serverKind"] === saved["model.serverKind"];
+    if (!isSavedServer || settings.models.length === 0) {
+        return makeInput(field);
+    }
+    const names = settings.models.includes(draft.model) ? settings.models : [draft.model, ...settings.models];
+    return makeSelect(field, names.map((name) => ({ value: name, label: name })));
+}
+
+function makeCheckbox(label, isChecked, onChange) {
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = isChecked;
+    checkbox.addEventListener("change", () => onChange(checkbox.checked));
+    const wrapper = makeElement("label", "checkbox", "");
+    wrapper.append(checkbox, label);
+    return wrapper;
+}
+
+function makeChoices(field) {
+    const group = makeElement("div", "checkboxes", "");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", field.label);
+    for (const choice of field.choices) {
+        const checkbox = makeCheckbox(choice.label, draft[field.name].includes(choice.value), (isChecked) => {
+            const others = draft[field.name].filter((value) => value !== choice.value);
+            changeDraft(field.name, isChecked ? [...others, choice.value].sort() : others);
+        });
+        group.append(checkbox);
+    }
+    return group;
+}
+
+function makeTestRow(field, row, index) {
+    const rowElement = makeElement("div", "test-row", "");
+    for (const [name, label] of [["project", "Projectmap"], ["command", "Testcommando"]]) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "field mono";
+        input.spellcheck = false;
+        input.value = row[name];
+        input.addEventListener("input", () => {
+            row[name] = input.value;
+            changeDraft(field.name, draft[field.name]);
+        });
+        const wrapper = makeElement("label", "field-label", label);
+        wrapper.append(input);
+        rowElement.append(wrapper);
+    }
+    const removeButton = makeButton("button", "Verwijderen", () => {
+        changeDraft(field.name, draft[field.name].filter((_row, rowIndex) => rowIndex !== index));
+        showForm();
+    });
+    removeButton.setAttribute("aria-label", `Testcommando van ${row.project || "dit project"} verwijderen`);
+    rowElement.append(removeButton);
+    return rowElement;
+}
+
+function makeTests(field) {
+    const list = makeElement("div", "test-rows", "");
+    draft[field.name].forEach((row, index) => list.append(makeTestRow(field, row, index)));
+    const addButton = makeButton("button", "Project toevoegen", () => {
+        changeDraft(field.name, [...draft[field.name], { project: "", command: "" }]);
+        showForm();
+        document.querySelector(".test-row:last-of-type input").focus();
+    });
+    list.append(addButton);
+    return list;
+}
+
+function makeFieldInput(field) {
+    if (field.kind === "choice") {
+        return makeSelect(field, field.choices);
+    }
+    if (field.kind === "model") {
+        return makeModelInput(field);
+    }
+    return makeInput(field);
+}
+
+function makeField(field) {
+    const fieldElement = makeElement("div", field.kind === "path" || field.kind === "tests" ? "form-field wide" : "form-field", "");
+    if (field.kind === "tests") {
+        fieldElement.append(makeTests(field));
+    } else if (field.kind === "choices") {
+        fieldElement.append(makeChoices(field));
+    } else if (field.kind === "switch") {
+        fieldElement.append(makeCheckbox(field.label, draft[field.name], (isChecked) => changeDraft(field.name, isChecked)));
+    } else {
+        const label = makeElement("label", "field-label", field.label);
+        const input = makeFieldInput(field);
+        label.htmlFor = inputId(field);
+        input.id = inputId(field);
+        input.setAttribute("aria-describedby", errorId(field));
+        fieldElement.append(label, input);
+    }
+
+    const error = makeElement("p", "field-error", "");
+    error.id = errorId(field);
+    error.setAttribute("aria-live", "polite");
+    fieldElement.append(error);
+    if (field.help !== undefined) {
+        fieldElement.append(makeElement("p", "field-help", field.help));
+    }
+    return fieldElement;
+}
+
+function makeSection(section) {
+    const sectionElement = makeElement("section", "form-section", "");
+    const intro = makeElement("div", "form-intro", "");
+    intro.append(makeElement("h2", "", section.title), makeElement("p", "field-help", section.explanation));
+    const fields = makeElement("div", "form-fields", "");
+    for (const field of section.fields) {
+        if (isShown(field, draft)) {
+            fields.append(makeField(field));
+        }
+    }
+    sectionElement.append(intro, fields);
+    return sectionElement;
+}
+
+function showForm() {
+    element("settings-main").replaceChildren(...SECTIONS.map(makeSection));
+    element("settings-more").replaceChildren(...MORE_SECTIONS.map(makeSection));
+    showState();
+}
+
+function saveMessage(errorCount) {
+    if (isSaving) {
+        return "Bezig met opslaan…";
+    }
+    if (generalError !== "") {
+        return generalError;
+    }
+    if (errorCount === 1) {
+        return "Er is 1 fout. Verbeter die om op te slaan.";
+    }
+    if (errorCount > 1) {
+        return `Er zijn ${errorCount} fouten. Verbeter die om op te slaan.`;
+    }
+    if (hasUnsavedSettings()) {
+        return "Je hebt wijzigingen die nog niet zijn opgeslagen.";
+    }
+    return savedText === "" ? "Alles is opgeslagen." : savedText;
+}
+
+// Shows the errors and the bar with the buttons. The fields themselves stay, so the cursor does too.
+function showState() {
+    const errors = { ...serverErrors, ...findErrors(saved, draft, settings.os) };
+    for (const field of [...SECTIONS, ...MORE_SECTIONS].flatMap((section) => section.fields)) {
+        if (!isShown(field, draft)) {
+            continue;
+        }
+        const error = errors[field.name] ?? "";
+        setText(errorId(field), error);
+        element(inputId(field))?.setAttribute("aria-invalid", String(error !== ""));
+    }
+    if (MORE_SECTIONS.some((section) => section.fields.some((field) => errors[field.name] !== undefined))) {
+        element("settings-more-box").open = true;
+    }
+
+    const errorCount = Object.keys(errors).length;
+    setText("save-message", saveMessage(errorCount));
+    element("save").disabled = isSaving || errorCount > 0 || !hasUnsavedSettings();
+    element("discard").hidden = !hasUnsavedSettings();
+}
+
+function takeSettings(newSettings) {
+    settings = newSettings;
+    saved = makeDraft(settings.config);
+    draft = makeDraft(settings.config);
+    serverErrors = {};
+    generalError = "";
+    setText("settings-file", settings.filePath);
+    element("settings-form").hidden = false;
+    element("settings-problem").hidden = true;
+    showForm();
+}
+
+function serverErrorText(error) {
+    const reason = error.fix === null ? error.what : `${error.what}\nfix: ${error.fix}`;
+    if (error.field === "projectsDir") {
+        return `Deze map mag niet. De reden, in het Engels:\n${reason}`;
+    }
+    return `Local-LLM kan dit niet gebruiken. De reden, in het Engels:\n${reason}`;
+}
+
+function takeServerErrors(errors) {
+    for (const error of errors) {
+        const fieldName = fieldOfServerError(error.field);
+        if (fieldName === null) {
+            generalError = `Niet opgeslagen. ${serverErrorText(error)}`;
+        } else {
+            serverErrors[fieldName] = serverErrorText(error);
+        }
+    }
+}
+
+async function save() {
+    isSaving = true;
+    showState();
+    try {
+        const answer = await callServer("/api/settings", { changes: findChanges(saved, draft) });
+        if (answer.saved) {
+            takeSettings(await callServer("/api/settings"));
+            savedText = answer.needsUp
+                ? "Opgeslagen. Start opnieuw om de wijzigingen te gebruiken."
+                : "Opgeslagen. Dit geldt vanaf de volgende start van de agent.";
+        } else {
+            takeServerErrors(answer.errors);
+        }
+    } catch (error) {
+        console.error(error);
+        generalError = `Niet opgeslagen. ${error.message}`;
+    } finally {
+        isSaving = false;
+        showState();
+    }
+}
+
+// Reads the settings again each time the page opens, unless that would throw away what the user typed.
+export async function openSettings() {
+    if (hasUnsavedSettings()) {
+        return;
+    }
+    try {
+        takeSettings(await callServer("/api/settings"));
+    } catch (error) {
+        console.error(error);
+        element("settings-form").hidden = true;
+        element("settings-problem").hidden = false;
+        setText("settings-problem-detail", error.message);
+    }
+}
+
+element("save").addEventListener("click", save);
+element("discard").addEventListener("click", () => {
+    draft = structuredClone(saved);
+    serverErrors = {};
+    generalError = "";
+    showForm();
+});
+window.addEventListener("beforeunload", (event) => {
+    if (hasUnsavedSettings()) {
+        event.preventDefault();
+    }
+});

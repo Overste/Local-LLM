@@ -141,6 +141,8 @@ test("up is needed for what it builds or starts, not for what OpenCode reads at 
     expect(needsUpAfter("model.contextTokens", "65536")).toBe(true);
     expect(needsUpAfter("model.sampling.temperature", "0.6")).toBe(true);
     expect(needsUpAfter("model.keepAliveMinutes", "60")).toBe(false);
+    expect(needsUpAfter("model.reasoningEffort", "low")).toBe(false);
+    expect(needsUpAfter("model.draftTokens", "4")).toBe(true);
     expect(needsUpAfter("harness.steps.build", "80")).toBe(false);
     expect(needsUpAfter("projectsDir", "/srv/other")).toBe(false);
     expect(needsUpAfter("testCommands.my-app", "npm test")).toBe(true);

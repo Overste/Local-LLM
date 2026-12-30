@@ -25,6 +25,8 @@ const FIELD_KINDS: Record<string, FieldKind> = {
     "model.sampling.top_k": "json",
     "model.sampling.min_p": "json",
     "model.keepAliveMinutes": "json",
+    "model.reasoningEffort": "text-or-null",
+    "model.draftTokens": "json",
     tunnel: "json",
     "tunnel.sshHost": "text",
     "tunnel.sshKey": "text",
