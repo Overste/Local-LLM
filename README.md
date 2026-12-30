@@ -533,7 +533,8 @@ stop and check, which run `up`, `down` and `verify`.
 
 The page is in Dutch or English: the first of the languages of your browser that
 it knows, which are usually those of your system, or else English. At the top
-you can choose one yourself. An error of a command is always shown in English,
+you can choose one yourself, and choose between light and dark, which else also
+follows your system. An error of a command is always shown in English,
 as the command prints it. To add a language, write a file such as
 `cli/ui/texts-en.js` and add it to `LANGUAGES` in `cli/ui/language.js`.
 

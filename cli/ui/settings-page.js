@@ -1,4 +1,5 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
+import { makeInfo } from "./info.js";
 import { translate } from "./language.js";
 import { callServer } from "./server.js";
 import {
@@ -33,6 +34,10 @@ export function hasUnsavedSettings() {
 
 function errorId(field) {
     return `error-${field.name}`;
+}
+
+function helpId(field) {
+    return `help-${field.name}`;
 }
 
 function inputId(field) {
@@ -136,15 +141,10 @@ function makeRulesFilePicker(input) {
         // Without this, choosing the same file again changes nothing.
         fileInput.value = "";
     });
-    const button = makeButton("button", translate("Bestand kiezen"), () => fileInput.click());
+    const button = makeButton("button", translate("Regels uit een bestand kopiëren"), () => fileInput.click());
     button.disabled = input.disabled;
     const picker = makeElement("div", "file-picker", "");
-    picker.append(
-        button,
-        fileInput,
-        makeElement("p", "field-help", translate("Heb je al een bestand met regels? Kies het, dan komt een kopie in het tekstvak. Het bestand zelf blijft zoals het is.")),
-        note,
-    );
+    picker.append(button, fileInput, note);
     return picker;
 }
 
@@ -188,6 +188,7 @@ function makeLines(field) {
     textArea.className = "field mono";
     textArea.rows = 4;
     textArea.spellcheck = false;
+    textArea.placeholder = translate(field.example);
     textArea.value = draft[field.name];
     textArea.addEventListener("input", () => changeDraft(field.name, textArea.value));
     return textArea;
@@ -195,11 +196,16 @@ function makeLines(field) {
 
 function makeProjectRow(field, row, index) {
     const rowElement = makeElement("div", "project-row", "");
-    for (const [name, label] of [["project", "Projectmap"], ["value", field.valueLabel]]) {
+    const inputs = [
+        { name: "project", label: "Projectmap", example: "Zoals mijn-app" },
+        { name: "value", label: field.valueLabel, example: field.valueExample },
+    ];
+    for (const { name, label, example } of inputs) {
         const input = document.createElement("input");
         input.type = "text";
         input.className = "field mono";
         input.spellcheck = false;
+        input.placeholder = translate(example);
         input.value = row[name];
         input.addEventListener("input", () => {
             row[name] = input.value;
@@ -231,6 +237,8 @@ function makeProjects(field) {
     });
     list.append(addButton);
     list.id = inputId(field);
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", translate(field.label));
     return list;
 }
 
@@ -250,33 +258,45 @@ function makeFieldInput(field) {
     return makeInput(field);
 }
 
-function makeField(field) {
-    const fieldElement = makeElement("div", WIDE_KINDS.includes(field.kind) ? "form-field wide" : "form-field", "");
-    if (field.kind === "projects") {
-        if (field.showsLabel) {
-            fieldElement.append(makeElement("p", "field-label project-rows-label", translate(field.label)));
-        }
-        fieldElement.append(makeProjects(field));
-    } else if (field.kind === "choices") {
-        fieldElement.append(makeChoices(field));
-    } else if (field.kind === "switch") {
-        fieldElement.append(makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked)));
-    } else {
-        const label = makeElement("label", "field-label", translate(field.label));
-        const input = makeFieldInput(field);
-        label.htmlFor = inputId(field);
-        input.id = inputId(field);
-        input.setAttribute("aria-describedby", errorId(field));
-        fieldElement.append(label, input);
+// The label of the field, with its explanation behind an icon.
+function makeLabelRow(field, label) {
+    const row = makeElement("div", "label-row", "");
+    row.append(label);
+    if (field.help !== undefined) {
+        const help = translate(field.help, { rulesFile: settings.rules.filePath, agent: field.agent });
+        row.append(makeInfo(translate(field.label), help, helpId(field)));
     }
+    return row;
+}
 
+function makeError(field) {
     const error = makeElement("p", "field-error", "");
     error.id = errorId(field);
     error.setAttribute("aria-live", "polite");
-    fieldElement.append(error);
-    if (field.help !== undefined) {
-        fieldElement.append(makeElement("p", "field-help", translate(field.help, { rulesFile: settings.rules.filePath, agent: field.agent })));
+    return error;
+}
+
+function makeField(field) {
+    const fieldElement = makeElement("div", WIDE_KINDS.includes(field.kind) ? "form-field wide" : "form-field", "");
+    if (field.kind === "projects") {
+        const projects = makeProjects(field);
+        projects.setAttribute("aria-describedby", helpId(field));
+        fieldElement.append(makeLabelRow(field, makeElement("span", "field-label", translate(field.label))), projects);
+    } else if (field.kind === "choices") {
+        fieldElement.append(makeChoices(field));
+    } else if (field.kind === "switch") {
+        const label = makeCheckbox(translate(field.label), draft[field.name], (isChecked) => changeDraft(field.name, isChecked));
+        label.querySelector("input").setAttribute("aria-describedby", helpId(field));
+        fieldElement.append(makeLabelRow(field, label));
+    } else {
+        const label = makeElement("label", "field-label", translate(field.label));
+        label.htmlFor = inputId(field);
+        const input = makeFieldInput(field);
+        input.id = inputId(field);
+        input.setAttribute("aria-describedby", `${errorId(field)} ${helpId(field)}`);
+        fieldElement.append(makeLabelRow(field, label), input);
     }
+    fieldElement.append(makeError(field));
     if (field.kind === "long-text") {
         fieldElement.append(makeRulesFilePicker(fieldElement.querySelector("textarea")));
     }
