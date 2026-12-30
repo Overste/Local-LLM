@@ -1,5 +1,6 @@
 import { TOOL_NAME } from "./constants.ts";
 import { pathFor, type HostInfo } from "./host.ts";
+import { wslDistro } from "./wsl.ts";
 
 export interface EditorSnippet {
     editor: string;
@@ -27,6 +28,48 @@ export function jetBrainsFile(host: HostInfo): string {
 
 export function jetBrainsAgent(executablePath: string): { command: string; args: string[] } {
     return { command: executablePath, args: ["acp"] };
+}
+
+// VS Code opens a project in WSL with a part of itself that runs there and has settings of its own.
+function vsCodeSettingsFile(host: HostInfo): string {
+    const hostPath = pathFor(host);
+    if (wslDistro(host) !== null) {
+        return hostPath.join(host.homeDir, ".vscode-server", "data", "Machine", "settings.json");
+    }
+    if (host.os === "win32") {
+        const roamingDir = host.env.APPDATA ?? hostPath.join(host.homeDir, "AppData", "Roaming");
+        return hostPath.join(roamingDir, "Code", "User", "settings.json");
+    }
+    if (host.os === "darwin") {
+        return hostPath.join(host.homeDir, "Library", "Application Support", "Code", "User", "settings.json");
+    }
+    return hostPath.join(host.homeDir, ".config", "Code", "User", "settings.json");
+}
+
+// The extension lists agents of its own next to this one, such as an OpenCode that runs outside the
+// container. So the name here does not start with OpenCode.
+const VS_CODE_AGENT_NAME = "Local-LLM";
+const VS_CODE_EXTENSION = "formulahendry.acp-client";
+const VS_CODE_NOTE =
+    `Install the extension ACP Client (${VS_CODE_EXTENSION}) and choose ${VS_CODE_AGENT_NAME} in its list. The other agents there ` +
+    "run outside the container. The extension sends its maker the text of each command that the agent asks permission for, " +
+    "unless telemetry.telemetryLevel is off in the user settings of VS Code.";
+
+function vsCodeSnippet(command: string[]): string {
+    const [program, ...args] = command;
+    const settings = {
+        "telemetry.telemetryLevel": "off",
+        "acp.agents": { [VS_CODE_AGENT_NAME]: { command: program, args } },
+    };
+    return JSON.stringify(settings, null, 4);
+}
+
+// On Windows the extension puts the command and its arguments in one line for cmd.exe, without quotes.
+function quotedForCmd(text: string): string {
+    if (text.includes(" ")) {
+        return `"${text}"`;
+    }
+    return text;
 }
 
 function neovimConfigNote(host: HostInfo): string {
@@ -122,6 +165,12 @@ export function windowsEditorSnippets(executablePath: string, wslDistroName: str
             snippet: JSON.stringify(jetbrainsConfig, null, 4),
             note: "Needs JetBrains Air, which JetBrains IDEs have from 2026.3.",
         },
+        {
+            editor: "VS Code",
+            settingsFile: "%APPDATA%\\Code\\User\\settings.json",
+            snippet: vsCodeSnippet(acpCommandOnWindows(executablePath, wslDistroName).map(quotedForCmd)),
+            note: VS_CODE_NOTE,
+        },
     ];
 }
 
@@ -155,6 +204,12 @@ export function editorSnippets(executablePath: string, host: HostInfo): EditorSn
             settingsFile: neovimConfigNote(host),
             snippet: neovimSnippet(executablePath),
             note: "Uses the CodeCompanion plugin.",
+        },
+        {
+            editor: "VS Code",
+            settingsFile: vsCodeSettingsFile(host),
+            snippet: vsCodeSnippet([host.os === "win32" ? quotedForCmd(executablePath) : executablePath, "acp"]),
+            note: VS_CODE_NOTE,
         },
         {
             editor: "Terminal",

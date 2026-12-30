@@ -16,7 +16,7 @@ const FILES_WITH_OTHER_TEXTS = ["texts.js", "language.js", "texts-en.js"];
 const NOT_TRANSLATED = [
     "Local-LLM", "local-llm opencode", "OpenCode", "Ollama", "Docker", "Status", "Model", "GPU", "Containers", "Agent",
     "Go", "Java", "Ruby", "Rust", "Top P", "Top K", "Min P", "Tests", "Context, in tokens",
-    "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim",
+    "Content-Type", "Authorization", "POST", "Escape", "Zed", "JetBrains", "Neovim", "VS Code",
 ];
 
 function readUiFile(fileName: string): string {
