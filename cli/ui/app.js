@@ -1,5 +1,6 @@
 import { element, makeButton, makeElement, setText } from "./elements.js";
 import { callServer, hasToken, ServerError } from "./server.js";
+import { openHelp } from "./help-page.js";
 import { isDownloading, refreshModels } from "./models-page.js";
 import { openSettings } from "./settings-page.js";
 import { describeAgent, describeCheck, describeSituation, describeStopQuestion } from "./situation.js";
@@ -183,6 +184,7 @@ const PAGES = [
     { hash: "#modellen", id: "models" },
     { hash: "#instellingen", id: "settings" },
     { hash: "#systeem", id: "system" },
+    { hash: "#hulp", id: "help" },
 ];
 
 function openPageId() {
@@ -207,6 +209,9 @@ function showPage() {
     }
     if (openId === "system") {
         void refreshSystem();
+    }
+    if (openId === "help") {
+        void openHelp();
     }
 }
 

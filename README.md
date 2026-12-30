@@ -521,6 +521,10 @@ it, the memory and disk of your computer, the containers and the versions. The
 GPU is shown only for an NVIDIA card, and the loaded model only for Ollama.
 Under WSL, the memory is what WSL may use, not all of the computer.
 
+Hulp explains in Dutch how to use the agent, what it may do and what to try when
+something does not work. It has the setting for each [editor](#editors), with a
+button to copy it.
+
 The command runs until you press Ctrl-C, or until nobody used the page for 30
 minutes. The containers keep running. With `--no-browser` it only prints the
 address.

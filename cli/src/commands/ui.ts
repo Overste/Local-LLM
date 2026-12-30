@@ -3,6 +3,7 @@ import { UI_FILES } from "../generated/assets.ts";
 import type { HostInfo } from "../host.ts";
 import { info } from "../output.ts";
 import { runCommand } from "../process-runner.ts";
+import { readHelp } from "../ui/help.ts";
 import { JobRunner, startOwnCommand } from "../ui/job.ts";
 import { ModelManager } from "../ui/models.ts";
 import { openBrowser, runsInWsl } from "../ui/open-browser.ts";
@@ -34,6 +35,7 @@ export async function runUi(host: HostInfo, options: { opensBrowser: boolean }):
         readStatus: () => readStatus(host),
         readSystem: () => readSystem(host),
         readSettings: () => readSettings(host),
+        readHelp: () => readHelp(host),
         saveSettings: (changes) => saveSettings(host, changes, runCommand),
     });
 
