@@ -247,13 +247,17 @@ jobs:
       # "local-llm opencode --help" shows the help of local-llm and names this command for OpenCode's own.
       - name: Show OpenCode's own help
         run: dist/local-llm-linux-x64 exec opencode --help
-      # The default image above has no extra languages. This builds it with Go and Ruby, as the
-      # "languages" field of the config asks, and checks that their syntax checks run there.
+      # The default image above has no extra languages. This builds it with Go, which a go.mod asks
+      # for, and Ruby, which the "languages" field of the config asks for, and checks that their
+      # syntax checks run there. The proxy still runs, so "opencode" can start without a model.
       - name: Build the image with Go and Ruby and run their syntax checks
         env:
           LOCAL_LLM_CONFIG_OVERRIDE: ${{ runner.temp }}/languages.json
         run: |
-          echo '{"languages": ["go", "ruby"]}' > "$RUNNER_TEMP/languages.json"
+          echo '{"languages": ["ruby"]}' > "$RUNNER_TEMP/languages.json"
+          mkdir -p "$HOME/projects-ci/go-app"
+          printf 'module example.com/app\n' > "$HOME/projects-ci/go-app/go.mod"
+          dist/local-llm-linux-x64 opencode --version
           printf 'package main\n\nfunc main() {}\n' > "$HOME/projects-ci/good.go"
           printf 'package main\nfunc main() {\n' > "$HOME/projects-ci/broken.go"
           printf 'puts 1\n' > "$HOME/projects-ci/good.rb"

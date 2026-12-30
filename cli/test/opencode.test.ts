@@ -36,6 +36,7 @@ const windowsComposeContext: ComposeContext = {
     filesDir: "/files",
     runDir: "/run-dir",
     userIds: null,
+    foundLanguages: [],
 };
 
 const testOwner: ContainerOwner = { machine: "win32/DESKTOP-1/", pid: 4242 };

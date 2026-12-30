@@ -47,7 +47,8 @@ export interface HarnessConfig {
     tunnel: TunnelSettings | null;
     rulesFile: string | null;
     timeZone: string;
-    // Runtimes the opencode image holds besides Node, PHP and Python: see language-packs.ts.
+    // Runtimes the opencode image always holds besides Node, PHP and Python, also when no project uses
+    // them: see language-packs.ts.
     languages: string[];
     // The command that tests each project, by its folder below projectsDir, such as "my-app". A
     // project without one is not tested: see opencode/test-runner.ts.
@@ -145,7 +146,7 @@ const FIELD_FIXES: Record<string, string> = {
     "tunnel.useAgent": "set tunnel.useAgent to false, or to true to use the SSH agent",
     rulesFile: "set rulesFile to the full path of your coding rules, or to null",
     timeZone: 'set timeZone to a name such as "Europe/Amsterdam"',
-    languages: "correct the list, or remove languages: the container then holds Node, PHP and Python only",
+    languages: "correct the list, or remove languages: the container then gets only the languages that your projects use",
     testCommands: 'write each project folder with its command, such as { "my-app": "vendor/bin/phpunit" }, or remove testCommands',
     "harness.outputTokens": "lower harness.outputTokens or raise model.contextTokens, or remove harness.outputTokens for its default",
 };
@@ -329,7 +330,7 @@ function parseTunnel(value: unknown, source: string, host: HostInfo): TunnelSett
 }
 
 function parseLanguages(value: unknown, source: string): string[] {
-    // A config from before this field has none: the image holds Node, PHP and Python only.
+    // A config from before this field has none: it names no languages.
     if (value === undefined) {
         return [];
     }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { configFilePath, loadConfig, type HarnessConfig, type TunnelSettings } from "./config.ts";
 import { TOOL_NAME } from "./constants.ts";
 import { detectDockerRuntime, type ComposeContext, type UserIds } from "./docker.ts";
+import { readFoundLanguages } from "./found-languages.ts";
 import { EMBEDDED_FILES } from "./generated/assets.ts";
 import { filesDir, writeEmbeddedFiles } from "./assets.ts";
 import { configDir, dataDir, pathFor, type HostInfo } from "./host.ts";
@@ -140,5 +141,6 @@ export function prepareRun(host: HostInfo, runCommand: CommandRunner): ComposeCo
         filesDir: embeddedFilesDir,
         runDir,
         userIds: currentUserIds(),
+        foundLanguages: readFoundLanguages(host, runDir),
     };
 }
